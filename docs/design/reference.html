@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Burnarr component reference</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<style>
+  /* Page layout for this catalogue only; not part of the system. */
+  .page { max-width: 1240px; margin: 0 auto; padding: 56px 32px 96px; display: flex; flex-direction: column; gap: 56px; }
+  .page h1 { margin: 0; font: var(--type-display-xl); color: var(--neon-cyan); text-shadow: var(--glow-soft) var(--glow-cyan), 0 0 28px rgba(46,242,255,.35); }
+  .page h2 { margin: 0 0 20px; font: var(--type-display-md); font-size: 26px; color: var(--text-primary); }
+  .page h2 span { color: var(--neon-burn); }
+  .page h3 { margin: 0 0 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+  .grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .swatch { display: flex; flex-direction: column; gap: 6px; font: var(--type-small); color: var(--text-muted); }
+  .swatch div { height: 64px; border-radius: var(--radius-md); border: 1px solid rgba(157,176,216,.25); }
+  .icons { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); color: var(--neon-cyan); }
+  .icons figure { margin: 0; padding: 14px 0; display: flex; flex-direction: column; align-items: center; gap: 8px; background: var(--denim-800); border-radius: var(--radius-md); }
+  .icons svg { width: 28px; height: 28px; }
+  .icons figcaption { font: var(--type-small); font-family: var(--font-readout); font-size: 18px; color: var(--text-muted); }
+  .demo-dialog { position: relative; inset: auto; padding: 32px; border-radius: var(--radius-lg); background: var(--scrim); }
+</style>
+</head>
+<body class="denim">
+
+<!--
+  Icon sprite: the single source of Burnarr icon geometry.
+  24x24 grid, stroke 1.75, fill none, square caps. Use: <svg aria-hidden="true"><use href="#i-play"/></svg>
+  Icons marked "solid" are drawn with fill="currentColor" and no stroke.
+-->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><path d="M6 6h12v12H6z" fill="currentColor"/></symbol>
+    <symbol id="i-add" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M3 6h6l2 2h10v11H3zM12 11v5M9.5 13.5h5"/></symbol>
+    <symbol id="i-grip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/></symbol>
+    <symbol id="i-remove" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+    <symbol id="i-track" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M9 18V6l11-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+    <symbol id="i-disc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></symbol>
+    <symbol id="i-drive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="8" width="18" height="9" rx="1"/><path d="M7 13h6M17 13h.01"/></symbol>
+    <symbol id="i-eject" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M5 14l7-8 7 8zM5 19h14"/></symbol>
+    <symbol id="i-burn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 1-9z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 12l5 5L20 6"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 3l10 18H2zM12 10v5M12 18h.01"/></symbol>
+    <symbol id="i-error" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 12h.01M12 12h.01M18 12h.01"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></symbol>
+    <symbol id="i-logo" viewBox="0 0 76 76" fill="none" stroke="currentColor" stroke-width="5"><circle cx="38" cy="38" r="34"/><circle cx="38" cy="38" r="9"/></symbol>
+  </defs>
+</svg>
+
+<div class="page">
+
+<header class="row" style="justify-content:space-between; align-items:flex-end">
+  <div style="display:flex; flex-direction:column; gap:10px">
+    <h1>BURNARR</h1>
+    <span class="label" style="font-size:14px">Component reference · renders tokens.css + components.css</span>
+  </div>
+  <div class="well" style="font: 400 28px/1.1 var(--font-readout)">
+    <div class="readout--ok">TRK 08 · 33:32</div>
+    <div class="readout--play">CD-R 80 MIN · READY</div>
+  </div>
+</header>
+
+<section>
+  <h2><span>01</span> Colour</h2>
+  <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">
+    <div class="swatch"><div style="background:var(--denim-900)"></div>denim-900</div>
+    <div class="swatch"><div style="background:var(--denim-800)"></div>denim-800</div>
+    <div class="swatch"><div style="background:var(--denim-700)"></div>denim-700</div>
+    <div class="swatch"><div style="background:var(--denim-600)"></div>denim-600</div>
+    <div class="swatch"><div style="background:var(--denim-500)"></div>denim-500</div>
+    <div class="swatch"><div style="background:var(--denim-400)"></div>denim-400</div>
+    <div class="swatch"><div style="background:var(--denim-300)"></div>denim-300</div>
+    <div class="swatch"><div style="background:var(--neon-cyan); box-shadow:0 0 12px var(--glow-cyan)"></div>neon-cyan</div>
+    <div class="swatch"><div style="background:var(--neon-burn); box-shadow:0 0 12px var(--glow-burn)"></div>neon-burn</div>
+    <div class="swatch"><div style="background:var(--neon-play); box-shadow:0 0 12px var(--glow-play)"></div>neon-play</div>
+    <div class="swatch"><div style="background:var(--neon-ok); box-shadow:0 0 12px var(--glow-ok)"></div>neon-ok</div>
+    <div class="swatch"><div style="background:var(--neon-warn); box-shadow:0 0 12px var(--glow-warn)"></div>neon-warn</div>
+    <div class="swatch"><div style="background:var(--neon-error); box-shadow:0 0 12px var(--glow-error)"></div>neon-error</div>
+  </div>
+</section>
+
+<section>
+  <h2><span>02</span> Icons</h2>
+  <div class="icons">
+    <figure><svg aria-hidden="true"><use href="#i-play"/></svg><figcaption>i-play</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-pause"/></svg><figcaption>i-pause</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-stop"/></svg><figcaption>i-stop</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-add"/></svg><figcaption>i-add</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-folder"/></svg><figcaption>i-folder</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-grip"/></svg><figcaption>i-grip</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-remove"/></svg><figcaption>i-remove</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-up"/></svg><figcaption>i-up</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-down"/></svg><figcaption>i-down</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-track"/></svg><figcaption>i-track</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-disc"/></svg><figcaption>i-disc</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-drive"/></svg><figcaption>i-drive</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-eject"/></svg><figcaption>i-eject</figcaption></figure>
+    <figure style="color:var(--neon-burn)"><svg aria-hidden="true"><use href="#i-burn"/></svg><figcaption>i-burn</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-check"/></svg><figcaption>i-check</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-check-circle"/></svg><figcaption>i-check-circle</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-close"/></svg><figcaption>i-close</figcaption></figure>
+    <figure style="color:var(--neon-warn)"><svg aria-hidden="true"><use href="#i-warn"/></svg><figcaption>i-warn</figcaption></figure>
+    <figure style="color:var(--neon-error)"><svg aria-hidden="true"><use href="#i-error"/></svg><figcaption>i-error</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-info"/></svg><figcaption>i-info</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-settings"/></svg><figcaption>i-settings</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-more"/></svg><figcaption>i-more</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-volume"/></svg><figcaption>i-volume</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-edit"/></svg><figcaption>i-edit</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-logo"/></svg><figcaption>i-logo</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2><span>03</span> Buttons</h2>
+  <div class="row">
+    <button class="btn btn--primary" type="button"><svg aria-hidden="true"><use href="#i-add"/></svg>Add tracks</button>
+    <button class="btn btn--secondary" type="button">Secondary</button>
+    <button class="btn btn--ghost" type="button">Ghost</button>
+    <button class="btn btn--danger" type="button">Remove all</button>
+    <button class="btn btn--primary" type="button" disabled>Disabled</button>
+    <div class="toolbar-group">
+      <button class="icon-btn" type="button" aria-label="Move up"><svg aria-hidden="true"><use href="#i-up"/></svg></button>
+      <button class="icon-btn" type="button" aria-label="Move down"><svg aria-hidden="true"><use href="#i-down"/></svg></button>
+      <button class="icon-btn icon-btn--danger" type="button" aria-label="Remove"><svg aria-hidden="true"><use href="#i-remove"/></svg></button>
+    </div>
+  </div>
+  <div class="row" style="margin-top:24px">
+    <button class="burn-btn" type="button"><svg aria-hidden="true"><use href="#i-burn"/></svg>BURN</button>
+    <button class="burn-btn" type="button" aria-disabled="true" aria-describedby="burn-why"><svg aria-hidden="true"><use href="#i-burn"/></svg>BURN</button>
+    <span id="burn-why" class="small" style="color:var(--neon-warn)">Insert a blank CD-R in drive E:</span>
+  </div>
+</section>
+
+<section>
+  <h2><span>04</span> Form controls</h2>
+  <div class="grid">
+    <label class="field"><span class="label">Project name</span><input class="input" value="Summer Drive Mix"></label>
+    <label class="field"><span class="label">Write speed</span><select class="select select--readout"><option>MAX (48×)</option><option>24×</option><option>8× · safest</option></select></label>
+    <label class="field"><span class="label">Disc label</span><input class="input" aria-invalid="true" value="A label far too long for CD-Text"><span class="field__error">CD-Text titles are limited to 80 characters.</span></label>
+  </div>
+  <div class="row" style="margin-top:16px">
+    <label class="check"><input type="checkbox" checked>Verify after burning</label>
+    <label class="check"><input type="radio" name="gap" checked>Gapless</label>
+    <label class="check"><input type="radio" name="gap">2 second gaps</label>
+    <label class="check check--warn"><input type="checkbox">Erase this CD-RW first</label>
+    <div class="segmented" role="group" aria-label="Disc type">
+      <button type="button" aria-pressed="true">Audio CD</button>
+      <button type="button" aria-pressed="false">Data CD</button>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span>05</span> Status</h2>
+  <div class="row">
+    <span class="badge badge--ok">Blank CD-R · Ready</span>
+    <span class="badge badge--warn">CD-RW · Needs erase</span>
+    <span class="badge badge--muted">No disc</span>
+    <span class="badge badge--error">Disc full</span>
+    <span class="badge badge--play">Previewing</span>
+    <span class="badge badge--burn">Writing 42%</span>
+  </div>
+  <div class="grid" style="margin-top:20px">
+    <div class="alert alert--warn" role="status"><svg aria-hidden="true"><use href="#i-warn"/></svg><span class="alert__text">77:10 of 80:00 used. Two more short tracks will fill the disc.</span></div>
+    <div class="alert alert--error" role="alert"><svg aria-hidden="true"><use href="#i-error"/></svg><span class="alert__text">Burn failed at 61%: buffer underrun. Try a lower write speed.</span></div>
+    <div class="alert alert--ok" role="status"><svg aria-hidden="true"><use href="#i-check-circle"/></svg><span class="alert__text">Disc verified. All 8 tracks match.</span></div>
+  </div>
+  <div class="grid" style="margin-top:20px">
+    <div class="field"><div class="row" style="justify-content:space-between"><span class="label">Fits</span><span class="readout readout--ok">33:32 / 80:00</span></div>
+      <div class="meter" data-state="ok" style="--fill:42%"><div class="meter__fill"></div><div class="meter__tick" style="left:92.5%"></div></div></div>
+    <div class="field"><div class="row" style="justify-content:space-between"><span class="label">Tight</span><span class="readout" style="color:var(--neon-warn)">77:10 / 80:00</span></div>
+      <div class="meter" data-state="warn" style="--fill:96.5%"><div class="meter__fill"></div><div class="meter__tick" style="left:92.5%"></div></div></div>
+    <div class="field"><div class="row" style="justify-content:space-between"><span class="label">Over</span><span class="readout" style="color:var(--neon-error)">84:02 / 80:00</span></div>
+      <div class="meter" data-state="error" style="--fill:100%"><div class="meter__fill"></div><div class="meter__tick" style="left:92.5%"></div></div></div>
+  </div>
+  <div class="field" style="margin-top:20px">
+    <div class="row" style="justify-content:space-between"><span class="label">Writing track 4 of 8</span><span class="readout readout--lg readout--burn">42%</span></div>
+    <div class="progress" role="progressbar" aria-valuenow="42" aria-valuemin="0" aria-valuemax="100" style="--fill:42%"><div class="progress__fill"></div></div>
+  </div>
+</section>
+
+<section>
+  <h2><span>06</span> Track list</h2>
+  <div class="panel" style="overflow-x:auto">
+    <div class="track-list" role="listbox" aria-label="Tracks">
+      <div class="track-list__head" aria-hidden="true"><span>#</span><span></span><span>Title</span><span>File</span><span>Length</span><span>Play</span></div>
+      <div class="track-row" role="option" aria-selected="false">
+        <span class="track-row__num">01</span><svg class="track-row__grip" width="18" height="18" aria-hidden="true"><use href="#i-grip"/></svg>
+        <span><span class="track-row__title" style="display:block">Night Shift Overture</span><span class="track-row__artist">Cassette Kids</span></span>
+        <span class="track-row__file">01-night-shift.flac</span><span class="track-row__len">03:52</span>
+        <button class="preview-btn" type="button" aria-label="Preview Night Shift Overture"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+      </div>
+      <div class="track-row" role="option" aria-selected="true">
+        <span class="track-row__num">02</span><svg class="track-row__grip" width="18" height="18" aria-hidden="true"><use href="#i-grip"/></svg>
+        <span><span class="track-row__title" style="display:block">Chrome Horizon</span><span class="track-row__artist">Vector Bloom</span></span>
+        <span class="track-row__file">chrome_horizon.wav</span><span class="track-row__len">04:05</span>
+        <button class="preview-btn" type="button" aria-label="Preview Chrome Horizon"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+      </div>
+      <div class="track-row is-playing" role="option" aria-selected="false">
+        <span class="track-row__num">03</span><svg class="track-row__grip" width="18" height="18" aria-hidden="true"><use href="#i-grip"/></svg>
+        <span><span class="track-row__title" style="display:block">Neon Highway</span><span class="track-row__artist">The Late Shift</span></span>
+        <span class="track-row__file">neon-highway.mp3</span><span class="track-row__len">04:17</span>
+        <button class="preview-btn" type="button" aria-label="Pause Neon Highway"><svg aria-hidden="true"><use href="#i-pause"/></svg></button>
+      </div>
+      <div class="track-row is-dragging" role="option" aria-selected="false">
+        <span class="track-row__num">04</span><svg class="track-row__grip" width="18" height="18" aria-hidden="true"><use href="#i-grip"/></svg>
+        <span><span class="track-row__title" style="display:block">Denim Heart</span><span class="track-row__artist">Polaroid Sun</span></span>
+        <span class="track-row__file">denim heart (remaster).flac</span><span class="track-row__len">05:01</span>
+        <button class="preview-btn" type="button" aria-label="Preview Denim Heart"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+      </div>
+      <div class="track-list__drop-line"></div>
+      <div class="dropzone">Drop audio files here · WAV, FLAC, MP3, OGG, AIFF</div>
+    </div>
+  </div>
+  <div class="well" style="margin-top:20px">
+    <div class="deck">
+      <button class="deck__play is-playing" type="button" aria-label="Pause preview"><svg aria-hidden="true"><use href="#i-pause"/></svg></button>
+      <div style="display:flex; flex-direction:column; flex:1; min-width:0; gap:6px">
+        <span style="font-weight:600; font-size:14px">Previewing · Neon Highway — The Late Shift</span>
+        <div class="row" style="flex-wrap:nowrap; gap:12px"><span class="readout readout--play">01:12</span><div class="scrubber" style="--fill:28%"><div class="scrubber__fill"></div></div><span class="readout muted">04:17</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span>07</span> Menus, tabs, empty state</h2>
+  <div class="grid">
+    <div class="menu" role="menu" aria-label="Track">
+      <button class="menu__item" role="menuitem" type="button">Preview<span class="menu__shortcut">SPACE</span></button>
+      <button class="menu__item" role="menuitem" type="button">Edit details…<span class="menu__shortcut">F2</span></button>
+      <button class="menu__item" role="menuitem" type="button">Move up<span class="menu__shortcut">ALT+↑</span></button>
+      <div class="menu__sep" role="separator"></div>
+      <button class="menu__item menu__item--danger" role="menuitem" type="button">Remove<span class="menu__shortcut">DEL</span></button>
+    </div>
+    <div>
+      <div class="tabs" role="tablist" aria-label="Settings">
+        <button class="tab" role="tab" type="button" aria-selected="true">Burning</button>
+        <button class="tab" role="tab" type="button" aria-selected="false">Audio</button>
+        <button class="tab" role="tab" type="button" aria-selected="false">Drives</button>
+      </div>
+    </div>
+    <div class="panel empty">
+      <svg aria-hidden="true" style="color:var(--neon-cyan)"><use href="#i-disc"/></svg>
+      <div class="empty__title">No tracks yet</div>
+      <p class="empty__text">Drop audio files here, or add them from your computer.</p>
+      <button class="btn btn--primary" type="button"><svg aria-hidden="true"><use href="#i-add"/></svg>Add tracks</button>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span>08</span> Dialog</h2>
+  <div class="demo-dialog">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="d-title" style="margin:0 auto">
+      <div class="dialog__header">
+        <h3 id="d-title" class="dialog__title dialog__title--burn"><svg width="30" height="30" aria-hidden="true" style="color:var(--neon-burn)"><use href="#i-burn"/></svg>Burn disc</h3>
+        <button class="icon-btn icon-btn--muted" type="button" aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="dialog__body">
+        <fieldset class="choice-list" role="radiogroup" aria-label="Drive">
+          <legend class="label" style="padding-bottom:10px">Choose a drive with a blank disc</legend>
+          <button class="choice" type="button" role="radio" aria-checked="true">
+            <span class="choice__radio"></span><span class="choice__key">E:</span>
+            <span><span class="choice__name">USB Slim Writer</span><span class="choice__detail">Blank CD-R · 80 min · 700 MB</span></span>
+            <span class="badge badge--ok">Ready</span>
+          </button>
+          <button class="choice" type="button" role="radio" aria-checked="false">
+            <span class="choice__radio"></span><span class="choice__key">G:</span>
+            <span><span class="choice__name">External Blu-ray</span><span class="choice__detail">Tray empty</span></span>
+            <span class="badge badge--muted">No disc</span>
+          </button>
+        </fieldset>
+      </div>
+      <div class="dialog__footer">
+        <span class="small">33:32 fits on this disc · 46:28 spare</span>
+        <div class="dialog__actions">
+          <button class="btn btn--secondary" type="button">Cancel</button>
+          <button class="burn-btn burn-btn--compact" type="button"><svg aria-hidden="true"><use href="#i-burn"/></svg>BURN</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div>
+</body>
+</html>

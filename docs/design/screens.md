@@ -1,0 +1,54 @@
+# Screens
+
+The screens designed so far, region by region. Each follows the [window layout](patterns.md#layout) or [dialog](patterns.md#dialogs) pattern; this file records what is specific to it. The canvas source for each is in [`mockups/`](mockups/).
+
+## Main window: track list
+
+Source: [`mockups/TrackList.dc.html`](mockups/TrackList.dc.html)
+
+The window the user spends their time in: build the project's track list, preview it, burn it.
+
+| Region | Contents |
+|---|---|
+| Title bar | Logo, "BURNARR" wordmark, "— <project>.burn" in muted text; menus File, Edit, Disc, Help. |
+| Header | Label "AUDIO CD PROJECT" over the project name (`type-title`). Right: **Add tracks** (primary, add icon), then a toolbar group: move up, move down, remove (red). The toolbar acts on the selected rows. |
+| Body | A panel holding the [track list](components.md#track-list-and-rows): column headers `#`, Title, File, Length, Play; one row per track; the dropzone ("Drop audio files here · WAV, FLAC, MP3, OGG, AIFF") after the last row. |
+| Footer bar | Left: the [preview deck](components.md#preview-deck). Middle: the [capacity meter](components.md#capacity-meter) with "N TRACKS · 80 MIN CD-R" and "used / 80:00". Right: the [Burn button](components.md#the-burn-button), which opens the Burn dialog. |
+
+States:
+
+- **Empty project:** the panel shows the empty state ("No tracks yet", Add tracks). Burn is disabled: "Add tracks to burn".
+- **Previewing:** the playing row and the deck are magenta; only one track plays.
+- **Over capacity:** meter and readout red, Burn disabled with the overage as its reason.
+- **No drive with a blank disc:** Burn stays enabled; the Burn dialog explains which drive needs what.
+
+## Burn dialog
+
+Source: [`mockups/BurnDialog.dc.html`](mockups/BurnDialog.dc.html)
+
+Opened by the Burn button. Picks the drive and settings, then writes the disc, all in one dialog that changes phase.
+
+| Region | Contents |
+|---|---|
+| Header | Flame icon and "Burn disc" (`.dialog__title--burn`); close button. |
+| Summary well | Project name and "N TRK · mm:ss · AUDIO CD" as readouts. |
+| Drive picker | Legend "Choose a drive with a blank disc", then one [choice card](components.md#choice-cards) per drive: letter, drive name, disc detail ("Blank CD-R · 80 min · 700 MB"), badge (READY, NEEDS ERASE, NO DISC, DISC FULL). The first ready drive is preselected. A rewritable disc with data reveals "Erase this CD-RW before burning (everything on it is lost)" (`.check--warn`). |
+| Options | Write speed (readout select: MAX, 24×, 16×, 8× · safest) and Track gaps (Gapless (disc-at-once), 2 second gaps) side by side; checkboxes Verify after burning, Write CD-Text, Eject when done. |
+| Footer | Left: the situation ("33:32 fits on this disc · 46:28 spare") or the reason Burn is off ("Insert a blank CD-R in drive G:", "Tick “Erase” to reuse this CD-RW") in yellow. Right: Cancel, then Burn (compact). |
+
+Phases:
+
+1. **Setup:** as above.
+2. **Burning:** the body becomes the [burn progress](patterns.md#burning): phase label ("PREPARING · WRITING LEAD-IN", "WRITING TRACK 4 OF 8", "VERIFYING"), large orange percentage, progress bar, current track readout, "Keep the computer awake and the drive closed. Cancelling now leaves an unusable CD-R." The Burn button is gone; Cancel asks for confirmation.
+3. **Done:** lime check-circle, "Disc ready", "8 tracks written and verified on drive E:." The footer button becomes "Back to project".
+4. **Failed:** red alert with the cause and a suggestion; footer offers "Try again" (primary) and "Back to project".
+
+## Screens not designed yet
+
+When designing these, follow the [steps in the README](README.md#designing-a-new-ui) and add them here:
+
+- Track details editor (title, artist for CD-Text; F2).
+- Settings (tabs: Burning, Audio, Drives).
+- Erase disc confirm and progress.
+- About window.
+- First-run / no drives found.

@@ -1,0 +1,106 @@
+/*
+ * Burnarr design tokens.
+ * Source of truth for colour, type, space, shape and light.
+ * Spec and usage rules: docs/design/README.md
+ */
+
+@import url("https://fonts.googleapis.com/css2?family=Audiowide&family=Chakra+Petch:wght@400;500;600;700&family=VT323&display=swap");
+
+:root {
+  /* Denim: grounds and surfaces */
+  --denim-900: #081226; /* wells: readouts, inputs, inset areas, footer bars */
+  --denim-800: #0C1A36; /* panels, dialog bodies */
+  --denim-700: #0E1E3E; /* window ground, under the twill texture */
+  --denim-600: #122650; /* row hover, selected row base */
+  --denim-500: #1B3468; /* dividers, resting borders */
+  --denim-400: #2A4A88; /* dialog border, strong resting border */
+  --denim-300: #3A5590; /* inactive icon-button rings */
+
+  /* Neon: signal colours, one job each */
+  --neon-cyan: #2EF2FF;  /* primary actions, links, selection */
+  --neon-burn: #FF7A1A;  /* Burn and only Burn; writing in progress */
+  --neon-play: #FF4FD8;  /* preview playback, now-playing row */
+  --neon-ok: #C6FF4A;    /* readouts, blank disc ready, success */
+  --neon-warn: #FFE14D;  /* focus ring, near-capacity warnings */
+  --neon-error: #FF4A5C; /* over capacity, failed burn, no disc */
+
+  /* Glow colours (neon at reduced alpha, for box-/text-shadow) */
+  --glow-cyan: rgba(46, 242, 255, 0.45);
+  --glow-burn: rgba(255, 122, 26, 0.75);
+  --glow-play: rgba(255, 79, 216, 0.45);
+  --glow-ok: rgba(198, 255, 74, 0.4);
+  --glow-warn: rgba(255, 225, 77, 0.4);
+  --glow-error: rgba(255, 74, 92, 0.45);
+
+  /* Burn button surface */
+  --burn-text: #FFB27A;
+  --burn-bg-top: #2A1408;
+  --burn-bg-bottom: #160A04;
+  --burn-disabled-border: #5A3A24;
+  --burn-disabled-text: #9A7A62;
+
+  /* Text (contrast measured on denim-800) */
+  --text-primary: #E6EEFF; /* 14.8:1 */
+  --text-body: #C9D6F2;    /* long-form copy */
+  --text-muted: #9DB0D8;   /* 7.9:1, labels and secondary text */
+  --text-dim: #7A8FBF;     /* 5.3:1, hints and column headers only */
+  --text-cyan-hover: #B9FBFF;
+
+  /* Type families */
+  --font-display: "Audiowide", sans-serif;           /* wordmark, dialog titles, Burn; >= 18px */
+  --font-ui: "Chakra Petch", system-ui, sans-serif;  /* everything else */
+  --font-readout: "VT323", monospace;                /* LCD-style readouts */
+
+  /* Type scale */
+  --type-display-xl: 400 48px/1 var(--font-display);
+  --type-display-md: 400 30px/1.1 var(--font-display);
+  --type-title: 600 24px/1.2 var(--font-ui);
+  --type-body: 400 15px/1.5 var(--font-ui);
+  --type-row-title: 600 16px/1.3 var(--font-ui);
+  --type-small: 400 13px/1.4 var(--font-ui);
+  --type-label: 600 12px/1.3 var(--font-ui); /* + uppercase, letter-spacing: var(--label-tracking) */
+  --type-readout-lg: 400 40px/1 var(--font-readout);
+  --type-readout: 400 22px/1 var(--font-readout);
+  --label-tracking: 0.14em;
+
+  /* Space */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* Shape */
+  --radius-sm: 2px;  /* meters, bars */
+  --radius-md: 4px;  /* buttons, inputs, panels */
+  --radius-lg: 6px;  /* Burn button, dialogs */
+  --radius-pill: 999px;
+
+  /* Light */
+  --glow-soft: 0 0 8px;                 /* + colour: resting interactive */
+  --glow-hot: 0 0 18px;                 /* + colour: hover, active, playing */
+  --focus-ring: 2px solid var(--neon-warn);
+  --focus-offset: 3px;
+  --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.6);
+  --scrim: rgba(4, 9, 20, 0.72);
+
+  /* Sizing */
+  --target-min: 44px;       /* minimum hit target */
+  --row-height: 54px;       /* track list row */
+  --burn-height: 68px;
+}
+
+/* Denim ground: two 1px twill lines at ±45°. Window background only. */
+.denim {
+  background-color: var(--denim-700);
+  background-image:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 4px);
+}
+
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}

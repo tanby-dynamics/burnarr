@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Burnarr burn dialog</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Audiowide&amp;family=Chakra+Petch:wght@400;500;600;700&amp;family=VT323&amp;display=swap">
+<style>
+body{margin:0;background:#081226}
+.denim{background-color:#0E1E3E;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px),repeating-linear-gradient(-45deg,rgba(0,0,0,.22) 0 1px,transparent 1px 4px)}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid #FFE14D;outline-offset:3px}
+a{color:#2EF2FF}a:hover{color:#B9FBFF}
+</style>
+</helmet>
+<div class="denim" style="position:relative; width:100%; min-height:900px; box-sizing:border-box; color:#E6EEFF; font-family:'Chakra Petch',sans-serif; display:flex; align-items:center; justify-content:center; padding:40px 20px">
+<div aria-hidden="true" style="position:absolute; inset:0; background:rgba(4,9,20,.72)"></div>
+
+<div role="dialog" aria-modal="true" aria-labelledby="burn-title" style="position:relative; width:100%; max-width:720px; background:#0C1A36; border:1px solid #2A4A88; border-radius:6px; box-shadow:0 24px 60px rgba(0,0,0,.6), 0 0 0 1px rgba(46,242,255,.15); display:flex; flex-direction:column">
+
+<div style="display:flex; align-items:center; justify-content:space-between; gap:16px; padding:24px 28px 18px; border-bottom:1px solid #1B3468">
+<div style="display:flex; align-items:center; gap:14px">
+<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FF7A1A" stroke-width="1.75" aria-hidden="true" style="filter:drop-shadow(0 0 6px rgba(255,122,26,.7))"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 1-9z"></path></svg>
+<h1 id="burn-title" style="margin:0; font-family:Audiowide,sans-serif; font-weight:400; font-size:30px; color:#FFB27A; text-shadow:0 0 10px rgba(255,122,26,.6)">Burn disc</h1>
+</div>
+<a href="TrackList.dc.html" aria-label="Close" style="width:44px; height:44px; display:flex; align-items:center; justify-content:center; color:#9DB0D8; border-radius:4px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></a>
+</div>
+
+<sc-if value="{{setup}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex; flex-direction:column; gap:22px; padding:22px 28px">
+<div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; padding:14px 18px; background:#081226; border:1px solid #1B3468; border-radius:4px; font-family:VT323,monospace; font-size:24px">
+<span>SUMMER DRIVE MIX</span><span style="color:#C6FF4A">8 TRK · 33:32 · AUDIO CD</span>
+</div>
+
+<fieldset style="margin:0; padding:0; border:0; display:flex; flex-direction:column; gap:10px">
+<legend style="padding:0 0 10px; font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">Choose a drive with a blank disc</legend>
+<sc-for list="{{drives}}" as="d" hint-placeholder-count="3">
+<button type="button" role="radio" aria-checked="{{d.checked}}" onClick="{{d.pick}}" style="display:grid; grid-template-columns:28px 40px minmax(0,1fr) auto; align-items:center; gap:14px; min-height:68px; padding:12px 16px; text-align:left; border-radius:4px; color:#E6EEFF; {{d.css}}">
+<span style="width:20px; height:20px; border-radius:999px; border:2px solid {{d.ring}}; display:flex; align-items:center; justify-content:center"><span style="width:10px; height:10px; border-radius:999px; background:{{d.dot}}"></span></span>
+<span style="font-family:VT323,monospace; font-size:34px; line-height:1; color:{{d.ring}}">{{d.letter}}</span>
+<span style="display:flex; flex-direction:column; gap:2px; min-width:0"><span style="font-weight:600; font-size:16px">{{d.name}}</span><span style="font-size:13px; color:#9DB0D8">{{d.detail}}</span></span>
+<span style="padding:5px 11px; border-radius:999px; border:1px solid {{d.badge}}; color:{{d.badge}}; font-size:11px; font-weight:600; letter-spacing:.14em; white-space:nowrap">{{d.status}}</span>
+</button>
+</sc-for>
+<sc-if value="{{needsErase}}" hint-placeholder-val="{{ false }}">
+<label style="display:flex; align-items:center; gap:10px; min-height:44px; padding:0 4px; font-size:14px; color:#FFE14D"><input type="checkbox" checked="{{erase}}" onChange="{{toggleErase}}" style="width:20px; height:20px; accent-color:#FFE14D">Erase this CD-RW before burning (everything on it is lost)</label>
+</sc-if>
+</fieldset>
+
+<div style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px">
+<label style="display:flex; flex-direction:column; gap:6px; font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">Write speed
+<select style="height:44px; padding:0 12px; border-radius:4px; border:1px solid #1B3468; background:#081226; color:#C6FF4A; font-family:VT323,monospace; font-size:22px"><option>MAX (48×)</option><option>24×</option><option>16×</option><option>8× · safest</option></select>
+</label>
+<label style="display:flex; flex-direction:column; gap:6px; font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">Track gaps
+<select style="height:44px; padding:0 12px; border-radius:4px; border:1px solid #1B3468; background:#081226; color:#E6EEFF; font:inherit; font-size:15px; letter-spacing:0; text-transform:none"><option>Gapless (disc-at-once)</option><option>2 second gaps</option></select>
+</label>
+</div>
+<div style="display:flex; flex-wrap:wrap; gap:8px 28px; font-size:15px">
+<label style="display:flex; align-items:center; gap:10px; min-height:44px"><input type="checkbox" checked style="width:20px; height:20px; accent-color:#2EF2FF">Verify after burning</label>
+<label style="display:flex; align-items:center; gap:10px; min-height:44px"><input type="checkbox" checked style="width:20px; height:20px; accent-color:#2EF2FF">Write CD-Text</label>
+<label style="display:flex; align-items:center; gap:10px; min-height:44px"><input type="checkbox" style="width:20px; height:20px; accent-color:#2EF2FF">Eject when done</label>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{burning}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex; flex-direction:column; gap:18px; padding:32px 28px">
+<div style="display:flex; justify-content:space-between; align-items:baseline"><span style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">{{phase}}</span><span style="font-family:VT323,monospace; font-size:48px; line-height:1; color:#FF7A1A; text-shadow:0 0 10px rgba(255,122,26,.7)">{{pct}}</span></div>
+<div style="height:26px; background:#081226; border:1px solid #5A3A24; border-radius:2px; padding:4px; box-sizing:border-box"><div style="height:100%; width:{{pct}}; background:repeating-linear-gradient(90deg,#FF7A1A 0 10px,transparent 10px 13px); box-shadow:0 0 10px rgba(255,122,26,.8)"></div></div>
+<div style="font-family:VT323,monospace; font-size:24px; color:#9DB0D8">{{trackLine}}</div>
+<p style="margin:0; font-size:14px; color:#9DB0D8">Keep the computer awake and the drive closed. Cancelling now leaves an unusable CD-R.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{done}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex; flex-direction:column; align-items:center; gap:12px; padding:40px 28px; text-align:center">
+<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#C6FF4A" stroke-width="1.75" aria-hidden="true" style="filter:drop-shadow(0 0 8px rgba(198,255,74,.7))"><circle cx="12" cy="12" r="9"></circle><path d="M8 12l3 3 5-6"></path></svg>
+<div style="font-family:Audiowide,sans-serif; font-size:26px; color:#C6FF4A">Disc ready</div>
+<p style="margin:0; font-size:15px; color:#C9D6F2">8 tracks written and verified on drive E:. Label it with a marker.</p>
+</div>
+</sc-if>
+
+<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; padding:18px 28px 24px; border-top:1px solid #1B3468">
+<span style="font-size:14px; color:{{hintColor}}">{{hint}}</span>
+<div style="display:flex; gap:12px; align-items:center">
+<a href="TrackList.dc.html" style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #1B3468; background:#081226; color:#E6EEFF; font-weight:600; font-size:15px; text-decoration:none; display:flex; align-items:center">{{cancelLabel}}</a>
+<sc-if value="{{setup}}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{start}}" disabled="{{blocked}}" style="height:60px; padding:0 30px; border-radius:6px; font-family:Audiowide,sans-serif; font-size:22px; letter-spacing:.08em; display:flex; align-items:center; gap:10px; {{burnCss}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 1-9z"></path></svg>BURN</button>
+</sc-if>
+</div>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { drive: 0, erase: false, phase: 'setup', p: 0 }; }
+  componentWillUnmount() { clearInterval(this.timer); }
+  start() {
+    this.setState({ phase: 'burning', p: 0 });
+    clearInterval(this.timer);
+    this.timer = setInterval(() => {
+      const p = this.state.p + 2;
+      if (p >= 100) { clearInterval(this.timer); this.setState({ p: 100, phase: 'done' }); }
+      else this.setState({ p });
+    }, 120);
+  }
+  renderVals() {
+    const { drive, erase, phase, p } = this.state;
+    const drives = [
+      { letter: 'E:', name: 'USB Slim Writer', detail: 'Blank CD-R · 80 min · 700 MB', status: 'READY', badge: '#C6FF4A', ok: true },
+      { letter: 'F:', name: 'Internal DVD±RW', detail: 'CD-RW · 74 min · has data', status: 'NEEDS ERASE', badge: '#FFE14D', ok: false, rw: true },
+      { letter: 'G:', name: 'External Blu-ray', detail: 'Tray empty', status: 'NO DISC', badge: '#9DB0D8', ok: false }
+    ];
+    const d = drives[drive];
+    const usable = d.ok || (d.rw && erase);
+    const burnOn = 'border:3px solid #FF7A1A;background:linear-gradient(#2A1408,#160A04);color:#FFB27A;box-shadow:0 0 22px rgba(255,122,26,.75),inset 0 0 14px rgba(255,122,26,.45);text-shadow:0 0 10px rgba(255,122,26,.9)';
+    const burnOff = 'border:3px dashed #5A3A24;background:#0C1A36;color:#9A7A62;cursor:not-allowed';
+    const tracks = ['Night Shift Overture', 'Chrome Horizon', 'Neon Highway', 'Denim Heart', 'Arcade After Hours', 'Satellite Slow Dance', 'Mall Rat Anthem', 'Last Bus Home'];
+    const ti = Math.min(7, Math.floor(p / 12.5));
+    return {
+      setup: phase === 'setup', burning: phase === 'burning', done: phase === 'done',
+      drives: drives.map((x, i) => ({
+        ...x, checked: i === drive ? 'true' : 'false',
+        ring: i === drive ? '#2EF2FF' : '#3A5590', dot: i === drive ? '#2EF2FF' : 'transparent',
+        css: i === drive ? 'border:2px solid #2EF2FF;background:#122650;box-shadow:0 0 12px rgba(46,242,255,.35)' : 'border:2px solid #1B3468;background:#081226',
+        pick: () => this.setState({ drive: i })
+      })),
+      needsErase: !!d.rw, erase, toggleErase: () => this.setState({ erase: !erase }),
+      blocked: !usable, burnCss: usable ? burnOn : burnOff, start: () => usable && this.start(),
+      hint: phase === 'burning' ? 'Writing at 48× · about 2 min left' : phase === 'done' ? 'Burn complete' : usable ? '33:32 fits on this disc · 46:28 spare' : d.rw ? 'Tick “Erase” to reuse this CD-RW' : 'Insert a blank CD-R in drive ' + d.letter,
+      hintColor: phase === 'setup' && !usable ? '#FFE14D' : '#9DB0D8',
+      cancelLabel: phase === 'done' ? 'Back to project' : 'Cancel',
+      pct: p + '%', phase: p < 6 ? 'Preparing · writing lead-in' : 'Writing track ' + (ti + 1) + ' of 8',
+      trackLine: String(ti + 1).padStart(2, '0') + ' · ' + tracks[ti].toUpperCase()
+    };
+  }
+}
+</script>
+</body>
+</html>

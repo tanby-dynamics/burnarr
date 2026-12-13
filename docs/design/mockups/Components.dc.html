@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Burnarr components</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Audiowide&amp;family=Chakra+Petch:wght@400;500;600;700&amp;family=VT323&amp;display=swap">
+<style>
+body{margin:0;background:#081226}
+.denim{background-color:#0E1E3E;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px),repeating-linear-gradient(-45deg,rgba(0,0,0,.22) 0 1px,transparent 1px 4px)}
+button{font:inherit;cursor:pointer}
+a{color:#2EF2FF}a:hover{color:#B9FBFF}
+</style>
+</helmet>
+<div class="denim" style="width:1440px; box-sizing:border-box; padding:72px; color:#E6EEFF; font-family:'Chakra Petch',sans-serif; display:flex; flex-direction:column; gap:56px">
+
+<header style="display:flex; flex-direction:column; gap:10px">
+<h1 style="margin:0; font-family:Audiowide,sans-serif; font-weight:400; font-size:56px; color:#2EF2FF; text-shadow:0 0 10px rgba(46,242,255,.55)">Components</h1>
+<p style="margin:0; font-size:18px; color:#9DB0D8">The parts the track list and the Burn dialog are built from. All states shown are real states.</p>
+</header>
+
+<section style="display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:48px">
+<div style="display:flex; flex-direction:column; gap:24px">
+<h2 style="margin:0; font-size:14px; font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:#9DB0D8">Buttons</h2>
+<div style="display:flex; flex-wrap:wrap; gap:16px; align-items:center">
+<button type="button" style="height:44px; padding:0 22px; border-radius:4px; border:2px solid #2EF2FF; background:#081226; color:#2EF2FF; font-weight:600; font-size:15px; box-shadow:0 0 8px rgba(46,242,255,.45); display:flex; align-items:center; gap:8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add tracks</button>
+<button type="button" style="height:44px; padding:0 22px; border-radius:4px; border:2px solid #2EF2FF; background:rgba(46,242,255,.12); color:#B9FBFF; font-weight:600; font-size:15px; box-shadow:0 0 18px rgba(46,242,255,.8), inset 0 0 10px rgba(46,242,255,.4)">Hover</button>
+<button type="button" style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #1B3468; background:#0C1A36; color:#E6EEFF; font-weight:600; font-size:15px">Secondary</button>
+<button type="button" style="height:44px; padding:0 22px; border-radius:4px; border:1px solid transparent; background:transparent; color:#9DB0D8; font-weight:600; font-size:15px; text-decoration:underline">Ghost</button>
+<button type="button" style="height:44px; padding:0 22px; border-radius:4px; border:2px solid #FF4A5C; background:#081226; color:#FF4A5C; font-weight:600; font-size:15px; box-shadow:0 0 8px rgba(255,74,92,.4)">Remove all</button>
+<button type="button" disabled style="height:44px; padding:0 22px; border-radius:4px; border:1px dashed #1B3468; background:transparent; color:#7A8FBF; font-weight:600; font-size:15px; cursor:not-allowed">Disabled</button>
+</div>
+<div style="display:flex; gap:24px; align-items:center">
+<div style="display:flex; border:1px solid #1B3468; border-radius:4px; background:#0C1A36">
+<button type="button" aria-label="Move up" style="width:44px; height:44px; border:0; border-right:1px solid #1B3468; background:transparent; color:#2EF2FF"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
+<button type="button" aria-label="Move down" style="width:44px; height:44px; border:0; border-right:1px solid #1B3468; background:transparent; color:#2EF2FF"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button>
+<button type="button" aria-label="Remove" style="width:44px; height:44px; border:0; background:transparent; color:#FF4A5C"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg></button>
+</div>
+<span style="font-size:14px; color:#9DB0D8">Toolbar group · icon buttons 44×44, always labelled</span>
+</div>
+</div>
+<div style="display:flex; flex-direction:column; gap:24px">
+<h2 style="margin:0; font-size:14px; font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:#9DB0D8">The Burn button</h2>
+<div style="display:flex; gap:24px; align-items:center">
+<button type="button" style="height:72px; padding:0 36px; border-radius:6px; border:3px solid #FF7A1A; background:linear-gradient(#2A1408,#160A04); color:#FFB27A; font-family:Audiowide,sans-serif; font-size:28px; letter-spacing:.08em; box-shadow:0 0 22px rgba(255,122,26,.75), inset 0 0 14px rgba(255,122,26,.45); text-shadow:0 0 10px rgba(255,122,26,.9); display:flex; align-items:center; gap:14px"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FF7A1A" stroke-width="2" aria-hidden="true"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 1-9z"></path></svg>BURN</button>
+<button type="button" disabled style="height:72px; padding:0 36px; border-radius:6px; border:3px dashed #5A3A24; background:#0C1A36; color:#9A7A62; font-family:Audiowide,sans-serif; font-size:28px; letter-spacing:.08em; cursor:not-allowed">BURN</button>
+</div>
+<p style="margin:0; font-size:14px; line-height:1.5; color:#9DB0D8">The only orange on screen and the only element allowed a permanent hot glow. Disabled when the list is empty or over capacity; the reason shows beside it, never only on hover.</p>
+</div>
+</section>
+
+<section style="display:flex; flex-direction:column; gap:20px">
+<h2 style="margin:0; font-size:14px; font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:#9DB0D8">Track row · states</h2>
+<div style="background:#0C1A36; border:1px solid #1B3468; border-radius:4px; padding:14px">
+<div style="display:grid; grid-template-columns:56px 32px minmax(0,1fr) 220px 100px 56px; gap:12px; padding:8px 12px; font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#7A8FBF">
+<span>#</span><span></span><span>Title</span><span>State</span><span>Length</span><span></span>
+</div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+<div style="display:grid; grid-template-columns:56px 32px minmax(0,1fr) 220px 100px 56px; gap:12px; align-items:center; min-height:56px; padding:0 12px; border-radius:3px; {{r.css}}">
+<span style="font-family:VT323,monospace; font-size:24px; color:{{r.numColor}}">{{r.n}}</span>
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7A8FBF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"></path></svg>
+<div style="display:flex; flex-direction:column; min-width:0"><span style="font-weight:600; font-size:16px; color:{{r.titleColor}}">{{r.title}}</span><span style="font-size:13px; color:#9DB0D8">{{r.artist}}</span></div>
+<span style="font-size:13px; color:#9DB0D8">{{r.state}}</span>
+<span style="font-family:VT323,monospace; font-size:24px">{{r.len}}</span>
+<button type="button" aria-label="Preview" style="width:40px; height:40px; border-radius:999px; border:2px solid {{r.btn}}; background:transparent; color:{{r.btn}}; display:flex; align-items:center; justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{r.icon}}"></path></svg></button>
+</div>
+</sc-for>
+</div>
+</section>
+
+<section style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:48px">
+<div style="display:flex; flex-direction:column; gap:20px">
+<h2 style="margin:0; font-size:14px; font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:#9DB0D8">Capacity meter</h2>
+<sc-for list="{{meters}}" as="m" hint-placeholder-count="3">
+<div style="display:flex; flex-direction:column; gap:8px">
+<div style="display:flex; justify-content:space-between; align-items:baseline">
+<span style="font-size:14px; color:#9DB0D8">{{m.label}}</span>
+<span style="font-family:VT323,monospace; font-size:26px; color:{{m.color}}">{{m.read}}</span>
+</div>
+<div style="position:relative; height:22px; background:#081226; border:1px solid #1B3468; border-radius:2px; padding:3px; box-sizing:border-box">
+<div style="height:100%; width:{{m.w}}; background:repeating-linear-gradient(90deg,{{m.color}} 0 8px,transparent 8px 11px); box-shadow:0 0 8px {{m.color}}"></div>
+<div style="position:absolute; top:-4px; bottom:-4px; left:92.5%; width:2px; background:#E6EEFF" title="74 min"></div>
+</div>
+</div>
+</sc-for>
+<p style="margin:0; font-size:13px; color:#9DB0D8">Segmented LCD bar against the disc's length. Tick marks 74:00; the bar ends at the inserted disc's capacity.</p>
+</div>
+<div style="display:flex; flex-direction:column; gap:20px">
+<h2 style="margin:0; font-size:14px; font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:#9DB0D8">Status badges</h2>
+<div style="display:flex; flex-wrap:wrap; gap:12px">
+<span style="padding:6px 12px; border-radius:999px; border:1px solid #C6FF4A; color:#C6FF4A; font-size:12px; font-weight:600; letter-spacing:.14em">BLANK CD-R · READY</span>
+<span style="padding:6px 12px; border-radius:999px; border:1px solid #FFE14D; color:#FFE14D; font-size:12px; font-weight:600; letter-spacing:.14em">CD-RW · NEEDS ERASE</span>
+<span style="padding:6px 12px; border-radius:999px; border:1px solid #7A8FBF; color:#9DB0D8; font-size:12px; font-weight:600; letter-spacing:.14em">NO DISC</span>
+<span style="padding:6px 12px; border-radius:999px; border:1px solid #FF4A5C; color:#FF4A5C; font-size:12px; font-weight:600; letter-spacing:.14em">DISC FULL</span>
+<span style="padding:6px 12px; border-radius:999px; border:1px solid #FF4FD8; color:#FF4FD8; font-size:12px; font-weight:600; letter-spacing:.14em">PREVIEWING</span>
+<span style="padding:6px 12px; border-radius:999px; border:1px solid #FF7A1A; color:#FF7A1A; font-size:12px; font-weight:600; letter-spacing:.14em">WRITING 42%</span>
+</div>
+<h2 style="margin:12px 0 0; font-size:14px; font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:#9DB0D8">Form controls</h2>
+<div style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px">
+<label style="display:flex; flex-direction:column; gap:6px; font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">Project name
+<input type="text" value="Summer Drive Mix" style="height:44px; padding:0 12px; border-radius:4px; border:1px solid #1B3468; background:#081226; color:#E6EEFF; font:inherit; font-size:15px; letter-spacing:0; text-transform:none; box-sizing:border-box">
+</label>
+<label style="display:flex; flex-direction:column; gap:6px; font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">Write speed
+<select style="height:44px; padding:0 12px; border-radius:4px; border:1px solid #2EF2FF; background:#081226; color:#C6FF4A; font-family:VT323,monospace; font-size:22px; box-sizing:border-box"><option>MAX (48×)</option><option>24×</option><option>16×</option><option>8×</option></select>
+</label>
+</div>
+<div style="display:flex; gap:28px; flex-wrap:wrap; font-size:15px">
+<label style="display:flex; align-items:center; gap:10px; min-height:44px"><input type="checkbox" checked style="width:20px; height:20px; accent-color:#2EF2FF">Verify after burning</label>
+<label style="display:flex; align-items:center; gap:10px; min-height:44px"><input type="checkbox" style="width:20px; height:20px; accent-color:#2EF2FF">Eject when done</label>
+<label style="display:flex; align-items:center; gap:10px; min-height:44px"><input type="radio" name="gap" checked style="width:20px; height:20px; accent-color:#2EF2FF">Gapless</label>
+</div>
+</div>
+</section>
+
+<section style="display:flex; flex-direction:column; gap:20px">
+<h2 style="margin:0; font-size:14px; font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:#9DB0D8">Preview deck</h2>
+<div style="display:flex; align-items:center; gap:20px; padding:18px 24px; background:#081226; border:1px solid #1B3468; border-radius:4px">
+<button type="button" aria-label="Pause preview" style="width:52px; height:52px; border-radius:999px; border:2px solid #FF4FD8; background:transparent; color:#FF4FD8; box-shadow:0 0 14px rgba(255,79,216,.6); display:flex; align-items:center; justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"></path></svg></button>
+<div style="display:flex; align-items:flex-end; gap:3px; height:32px" aria-hidden="true">
+<div style="width:5px; height:40%; background:#FF4FD8"></div><div style="width:5px; height:90%; background:#FF4FD8"></div><div style="width:5px; height:60%; background:#FF4FD8"></div><div style="width:5px; height:100%; background:#FF4FD8"></div><div style="width:5px; height:30%; background:#FF4FD8"></div>
+</div>
+<div style="display:flex; flex-direction:column; min-width:220px"><span style="font-weight:600">03 · Neon Highway</span><span style="font-size:13px; color:#9DB0D8">The Late Shift</span></div>
+<span style="font-family:VT323,monospace; font-size:26px; color:#FF4FD8">01:12</span>
+<div style="flex:1; height:6px; background:#1B3468; border-radius:999px; position:relative"><div style="width:28%; height:100%; background:#FF4FD8; border-radius:999px; box-shadow:0 0 8px rgba(255,79,216,.8)"></div><div style="position:absolute; left:28%; top:-6px; width:18px; height:18px; margin-left:-9px; border-radius:999px; background:#081226; border:2px solid #FF4FD8"></div></div>
+<span style="font-family:VT323,monospace; font-size:26px; color:#9DB0D8">04:17</span>
+</div>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1640}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const play = 'M7 4l13 8-13 8z', pause = 'M6 4h4v16H6zM14 4h4v16h-4z';
+    return {
+      rows: [
+        { n: '01', title: 'Default row', artist: 'Resting', state: 'denim-800, no glow', len: '03:52', css: '', numColor: '#7A8FBF', titleColor: '#E6EEFF', btn: '#1B3468', icon: play },
+        { n: '02', title: 'Hover', artist: 'Pointer over row', state: 'denim-600, preview button lit', len: '04:05', css: 'background:#122650', numColor: '#9DB0D8', titleColor: '#E6EEFF', btn: '#2EF2FF', icon: play },
+        { n: '03', title: 'Selected', artist: 'Click or arrow keys', state: 'cyan edge, cyan title', len: '04:17', css: 'background:#122650;box-shadow:inset 3px 0 0 #2EF2FF', numColor: '#2EF2FF', titleColor: '#2EF2FF', btn: '#2EF2FF', icon: play },
+        { n: '04', title: 'Previewing', artist: 'Now playing', state: 'magenta glow, pause shown', len: '05:01', css: 'background:rgba(255,79,216,.08);box-shadow:inset 0 0 0 1px #FF4FD8,0 0 14px rgba(255,79,216,.35)', numColor: '#FF4FD8', titleColor: '#FF4FD8', btn: '#FF4FD8', icon: pause },
+        { n: '05', title: 'Dragging', artist: 'Lifted, drop slot below', state: 'lifted + dashed drop line', len: '02:48', css: 'background:#1B3468;transform:translateX(12px);box-shadow:0 8px 20px rgba(0,0,0,.5);border-bottom:2px dashed #2EF2FF', numColor: '#E6EEFF', titleColor: '#E6EEFF', btn: '#1B3468', icon: play }
+      ],
+      meters: [
+        { label: 'Fits · 61:24 of 80:00', read: '18:36 LEFT', w: '76.7%', color: '#C6FF4A' },
+        { label: 'Tight · 77:10 of 80:00', read: '02:50 LEFT', w: '96.5%', color: '#FFE14D' },
+        { label: 'Over · 84:02 of 80:00', read: '04:02 OVER', w: '100%', color: '#FF4A5C' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
