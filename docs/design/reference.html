@@ -57,6 +57,9 @@
     <symbol id="i-more" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 12h.01M12 12h.01M18 12h.01"/></symbol>
     <symbol id="i-volume" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></symbol>
     <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></symbol>
+    <symbol id="i-minimize" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square"><path d="M6 12h12"/></symbol>
+    <symbol id="i-maximize" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square"><path d="M6 6h12v12H6z"/></symbol>
+    <symbol id="i-restore" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square"><path d="M5 9h10v10H5zM9 9V5h10v10h-4"/></symbol>
     <symbol id="i-logo" viewBox="0 0 76 76" fill="none" stroke="currentColor" stroke-width="5"><circle cx="38" cy="38" r="34"/><circle cx="38" cy="38" r="9"/></symbol>
   </defs>
 </svg>
@@ -120,6 +123,9 @@
     <figure><svg aria-hidden="true"><use href="#i-more"/></svg><figcaption>i-more</figcaption></figure>
     <figure><svg aria-hidden="true"><use href="#i-volume"/></svg><figcaption>i-volume</figcaption></figure>
     <figure><svg aria-hidden="true"><use href="#i-edit"/></svg><figcaption>i-edit</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-minimize"/></svg><figcaption>i-minimize</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-maximize"/></svg><figcaption>i-maximize</figcaption></figure>
+    <figure><svg aria-hidden="true"><use href="#i-restore"/></svg><figcaption>i-restore</figcaption></figure>
     <figure><svg aria-hidden="true"><use href="#i-logo"/></svg><figcaption>i-logo</figcaption></figure>
   </div>
 </section>
@@ -293,6 +299,21 @@
           <button class="burn-btn burn-btn--compact" type="button"><svg aria-hidden="true"><use href="#i-burn"/></svg>BURN</button>
         </div>
       </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span>09</span> Title bar</h2>
+  <div class="titlebar">
+    <div class="titlebar__brand">
+      <svg width="22" height="22" aria-hidden="true" style="color:var(--neon-cyan)"><use href="#i-logo"/></svg>
+      <span class="wordmark">BURNARR</span>
+    </div>
+    <div class="window-controls">
+      <button class="window-controls__btn" type="button" aria-label="Minimize"><svg aria-hidden="true"><use href="#i-minimize"/></svg></button>
+      <button class="window-controls__btn" type="button" aria-label="Maximize"><svg aria-hidden="true"><use href="#i-maximize"/></svg></button>
+      <button class="window-controls__btn" type="button" aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
   </div>
 </section>

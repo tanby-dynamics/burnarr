@@ -85,6 +85,8 @@
   --focus-offset: 3px;
   --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.6);
   --scrim: rgba(4, 9, 20, 0.72);
+  --twill-light: rgba(255, 255, 255, 0.035); /* ground texture, 1px every 3px at 45deg */
+  --twill-dark: rgba(0, 0, 0, 0.22);         /* ground texture, 1px every 4px at -45deg */
 
   /* Sizing */
   --target-min: 44px;       /* minimum hit target */
@@ -96,8 +98,8 @@
 .denim {
   background-color: var(--denim-700);
   background-image:
-    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px),
-    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 4px);
+    repeating-linear-gradient(45deg, var(--twill-light) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(-45deg, var(--twill-dark) 0 1px, transparent 1px 4px);
 }
 
 :focus-visible {

@@ -1,0 +1,120 @@
+use gpui::{
+    App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce,
+    SharedString, Styled, Window, WindowControlArea, div, prelude::FluentBuilder, px, svg,
+};
+
+use crate::{
+    Icon, TrackedText, TypeStyle,
+    tokens::{color, font, glow, size},
+};
+
+/// The title-bar wordmark (`.wordmark` in `components.css`): Audiowide at
+/// 18px, the display face's minimum.
+const WORDMARK: TypeStyle = TypeStyle {
+    family: font::DISPLAY,
+    size: px(18.),
+    line_height: 1.,
+    weight: FontWeight(400.),
+    uppercase: false,
+    letter_spacing_em: 0.,
+};
+
+/// Burnarr's own title bar: logo and wordmark, then the window controls.
+///
+/// The bar is a drag area, so the platform handles moving, double-click to
+/// maximise and (on Windows) snap layouts. See "Window controls" in
+/// `docs/design/components.md`.
+#[derive(IntoElement, Default)]
+pub struct TitleBar {
+    document: Option<SharedString>,
+}
+
+impl TitleBar {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The open document's name, shown after the wordmark.
+    pub fn document(mut self, name: impl Into<SharedString>) -> Self {
+        self.document = Some(name.into());
+        self
+    }
+}
+
+impl RenderOnce for TitleBar {
+    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        let maximise = if window.is_maximized() {
+            Icon::Restore
+        } else {
+            Icon::Maximize
+        };
+
+        div()
+            .id("title-bar")
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_between()
+            .h(size::TARGET_MIN)
+            .pl(px(20.))
+            .bg(color::DENIM_900)
+            .border_b_1()
+            .border_color(color::DENIM_500)
+            .window_control_area(WindowControlArea::Drag)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .child(
+                        svg()
+                            .path(Icon::Logo.path())
+                            .size(px(22.))
+                            .flex_none()
+                            .text_color(color::NEON_CYAN),
+                    )
+                    .child(
+                        TrackedText::new("BURNARR", WORDMARK)
+                            .color(color::NEON_CYAN)
+                            .glow(color::NEON_CYAN_GLOW, glow::SOFT_BLUR),
+                    )
+                    .when_some(self.document, |el, name| {
+                        el.child(
+                            div()
+                                .font_family(font::UI)
+                                .text_size(px(14.))
+                                .text_color(color::TEXT_MUTED)
+                                .child(SharedString::from(format!("— {name}"))),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .h_full()
+                    .child(control("minimize", Icon::Minimize, WindowControlArea::Min))
+                    .child(control("maximize", maximise, WindowControlArea::Max))
+                    .child(control("close", Icon::Close, WindowControlArea::Close)),
+            )
+    }
+}
+
+fn control(id: &'static str, icon: Icon, area: WindowControlArea) -> impl IntoElement {
+    div()
+        .id(ElementId::Name(id.into()))
+        .group(id)
+        .flex()
+        .items_center()
+        .justify_center()
+        .w(size::TARGET_MIN)
+        .h_full()
+        .window_control_area(area)
+        .hover(|style| style.bg(color::DENIM_600))
+        .child(
+            svg()
+                .path(icon.path())
+                .size(px(16.))
+                .text_color(color::TEXT_MUTED)
+                .group_hover(id, |style| style.text_color(color::TEXT_PRIMARY)),
+        )
+}

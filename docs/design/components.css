@@ -55,6 +55,15 @@ body {
   border-bottom: 1px solid var(--denim-500);
 }
 .titlebar__brand { display: flex; align-items: center; gap: 10px; }
+.titlebar:has(.window-controls) { padding-right: 0; padding-top: 0; padding-bottom: 0; }
+.window-controls { display: flex; align-self: stretch; }
+.window-controls__btn {
+  display: grid; place-items: center; width: var(--target-min); min-height: var(--target-min);
+  background: none; border: 0; color: var(--text-muted); cursor: default;
+  transition: background 120ms ease, color 120ms ease;
+}
+.window-controls__btn svg { width: 16px; height: 16px; }
+.window-controls__btn:hover { background: var(--denim-600); color: var(--text-primary); }
 .wordmark {
   font: 400 18px/1 var(--font-display);
   color: var(--neon-cyan);

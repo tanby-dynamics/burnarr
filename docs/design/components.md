@@ -154,6 +154,16 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 
 See [Surfaces](foundations.md#surfaces) for which to use, and [Layout](patterns.md#layout) for how they combine into a window.
 
+### Window controls
+
+Burnarr draws its own title bar, so it draws the minimise, maximise/restore and close buttons too. They sit at the far end of the title bar (right on Windows and Linux, left on macOS), after the menu bar.
+
+- **Anatomy:** three borderless buttons, `target-min` wide and the full title-bar height, each holding a 16px icon (`i-minimize`, `i-maximize` or `i-restore` while maximised, `i-close`) in `text-muted`. The title bar's right padding is dropped so the close button meets the window edge.
+- **States:** hover fills `denim-600` and turns the icon `text-primary`. No glow: they are window chrome, not app actions. Close does not use `neon-error`, because closing the window is not destructive (a burn in progress asks for confirmation; see [patterns](patterns.md#burning)).
+- **Behaviour:** the platform owns them: snap layouts on hover of maximise (Windows), double-click on the rest of the title bar maximises, and dragging the title bar moves the window.
+
+**Classes:** `.window-controls`, `.window-controls__btn`.
+
 ## Dialog
 
 **Classes:** `.scrim`, `.dialog` (`--sm`), `.dialog__header`, `.dialog__title` (`--burn`, `--danger`), `.dialog__body`, `.dialog__footer`, `.dialog__actions`.
