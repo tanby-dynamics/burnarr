@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Burnarr track list</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Audiowide&amp;family=Chakra+Petch:wght@400;500;600;700&amp;family=VT323&amp;display=swap">
+<style>
+body{margin:0;background:#081226}
+.denim{background-color:#0E1E3E;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px),repeating-linear-gradient(-45deg,rgba(0,0,0,.22) 0 1px,transparent 1px 4px)}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid #FFE14D;outline-offset:3px}
+a{color:#2EF2FF}a:hover{color:#B9FBFF}
+</style>
+</helmet>
+<div class="denim" style="width:100%; min-height:800px; box-sizing:border-box; color:#E6EEFF; font-family:'Chakra Petch',sans-serif; display:flex; flex-direction:column">
+
+<div style="display:flex; align-items:center; justify-content:space-between; gap:16px; padding:10px 20px; background:#081226; border-bottom:1px solid #1B3468">
+<div style="display:flex; align-items:center; gap:10px">
+<svg width="22" height="22" viewBox="0 0 76 76" fill="none" stroke="#2EF2FF" stroke-width="5" aria-hidden="true"><circle cx="38" cy="38" r="34"></circle><circle cx="38" cy="38" r="9"></circle></svg>
+<span style="font-family:Audiowide,sans-serif; font-size:18px; color:#2EF2FF; text-shadow:0 0 8px rgba(46,242,255,.6)">BURNARR</span>
+<span style="font-size:14px; color:#9DB0D8">— Summer Drive Mix.burn</span>
+</div>
+<div style="display:flex; gap:18px; font-size:14px; color:#9DB0D8"><span>File</span><span>Edit</span><span>Disc</span><span>Help</span></div>
+</div>
+
+<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; padding:20px 28px">
+<div style="display:flex; flex-direction:column; gap:4px">
+<span style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">Audio CD project</span>
+<h1 style="margin:0; font-size:28px; font-weight:600">Summer Drive Mix</h1>
+</div>
+<div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center">
+<button type="button" style="height:44px; padding:0 20px; border-radius:4px; border:2px solid #2EF2FF; background:#081226; color:#2EF2FF; font-weight:600; font-size:15px; box-shadow:0 0 8px rgba(46,242,255,.45); display:flex; align-items:center; gap:8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add tracks</button>
+<div style="display:flex; border:1px solid #1B3468; border-radius:4px; background:#0C1A36">
+<button type="button" aria-label="Move selected track up" onClick="{{moveUp}}" style="width:44px; height:44px; border:0; border-right:1px solid #1B3468; background:transparent; color:#2EF2FF"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
+<button type="button" aria-label="Move selected track down" onClick="{{moveDown}}" style="width:44px; height:44px; border:0; border-right:1px solid #1B3468; background:transparent; color:#2EF2FF"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button>
+<button type="button" aria-label="Remove selected track" onClick="{{remove}}" style="width:44px; height:44px; border:0; background:transparent; color:#FF4A5C"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg></button>
+</div>
+</div>
+</div>
+
+<div style="flex:1; padding:0 28px; display:flex; flex-direction:column">
+<div style="flex:1; background:#0C1A36; border:1px solid #1B3468; border-radius:4px; padding:14px; overflow-x:auto">
+<div style="min-width:640px">
+<div style="display:grid; grid-template-columns:48px 28px minmax(0,1fr) minmax(0,220px) 80px 52px; gap:12px; padding:6px 12px 10px; font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#7A8FBF; border-bottom:1px solid #1B3468">
+<span>#</span><span></span><span>Title</span><span>File</span><span>Length</span><span>Play</span>
+</div>
+<sc-for list="{{tracks}}" as="t" hint-placeholder-count="8">
+<div style="display:grid; grid-template-columns:48px 28px minmax(0,1fr) minmax(0,220px) 80px 52px; gap:12px; align-items:center; min-height:54px; padding:0 12px; border-radius:3px; {{t.css}}">
+<span style="font-family:VT323,monospace; font-size:24px; color:{{t.accent}}">{{t.n}}</span>
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7A8FBF" stroke-width="3" stroke-linecap="round" aria-hidden="true" style="cursor:grab"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"></path></svg>
+<button type="button" onClick="{{t.select}}" style="display:flex; flex-direction:column; align-items:flex-start; min-width:0; min-height:44px; justify-content:center; padding:0; border:0; background:transparent; color:inherit; text-align:left"><span style="max-width:100%; font-weight:600; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:{{t.titleColor}}">{{t.title}}</span><span style="font-size:13px; color:#9DB0D8">{{t.artist}}</span></button>
+<span style="font-size:13px; color:#9DB0D8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{t.file}}</span>
+<span style="font-size:15px; font-weight:500; font-variant-numeric:tabular-nums">{{t.len}}</span>
+<button type="button" aria-label="{{t.playLabel}}" onClick="{{t.toggle}}" style="width:40px; height:40px; border-radius:999px; border:2px solid {{t.btn}}; background:transparent; color:{{t.btn}}; box-shadow:{{t.btnGlow}}; display:flex; align-items:center; justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{t.icon}}"></path></svg></button>
+</div>
+</sc-for>
+<div style="margin-top:10px; padding:16px; border:1px dashed #1B3468; border-radius:4px; text-align:center; font-size:14px; color:#7A8FBF">Drop audio files here · WAV, FLAC, MP3, OGG, AIFF</div>
+</div>
+</div>
+</div>
+
+<div style="display:flex; flex-wrap:wrap; align-items:center; gap:24px; padding:20px 28px; margin-top:20px; background:#081226; border-top:1px solid #1B3468">
+<div style="display:flex; align-items:center; gap:14px; flex:1 1 300px; min-width:0">
+<button type="button" aria-label="{{deckLabel}}" onClick="{{deckToggle}}" style="width:48px; height:48px; flex:none; border-radius:999px; border:2px solid #FF4FD8; background:transparent; color:#FF4FD8; box-shadow:{{deckGlow}}; display:flex; align-items:center; justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{deckIcon}}"></path></svg></button>
+<div style="display:flex; flex-direction:column; min-width:0; flex:1; gap:6px">
+<span style="font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{deckTitle}}</span>
+<div style="height:6px; background:#1B3468; border-radius:999px"><div style="width:{{deckPos}}; height:100%; background:#FF4FD8; border-radius:999px; box-shadow:0 0 8px rgba(255,79,216,.8)"></div></div>
+</div>
+</div>
+<div style="display:flex; flex-direction:column; gap:6px; flex:1 1 280px">
+<div style="display:flex; justify-content:space-between; align-items:baseline"><span style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">{{count}} tracks · 80 min CD-R</span><span style="font-family:VT323,monospace; font-size:26px; color:{{capColor}}">{{total}} / 80:00</span></div>
+<div style="height:20px; background:#0C1A36; border:1px solid #1B3468; border-radius:2px; padding:3px; box-sizing:border-box"><div style="height:100%; width:{{capW}}; background:repeating-linear-gradient(90deg,{{capColor}} 0 8px,transparent 8px 11px)"></div></div>
+</div>
+<a href="BurnDialog.dc.html" style="height:68px; padding:0 34px; border-radius:6px; border:3px solid #FF7A1A; background:linear-gradient(#2A1408,#160A04); color:#FFB27A; font-family:Audiowide,sans-serif; font-size:26px; letter-spacing:.08em; text-decoration:none; box-shadow:0 0 22px rgba(255,122,26,.75), inset 0 0 14px rgba(255,122,26,.45); text-shadow:0 0 10px rgba(255,122,26,.9); display:flex; align-items:center; gap:12px; box-sizing:border-box"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#FF7A1A" stroke-width="2" aria-hidden="true"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 1-9z"></path></svg>BURN</a>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      sel: 2, playing: 2,
+      tracks: [
+        { id: 1, title: 'Night Shift Overture', artist: 'Cassette Kids', file: '01-night-shift.flac', s: 232 },
+        { id: 2, title: 'Chrome Horizon', artist: 'Vector Bloom', file: 'chrome_horizon.wav', s: 245 },
+        { id: 3, title: 'Neon Highway', artist: 'The Late Shift', file: 'neon-highway.mp3', s: 257 },
+        { id: 4, title: 'Denim Heart', artist: 'Polaroid Sun', file: 'denim heart (remaster).flac', s: 301 },
+        { id: 5, title: 'Arcade After Hours', artist: 'Pixel Choir', file: 'arcade_after_hours.ogg', s: 168 },
+        { id: 6, title: 'Satellite Slow Dance', artist: 'Vector Bloom', file: 'satellite-slow-dance.wav', s: 284 },
+        { id: 7, title: 'Mall Rat Anthem', artist: 'Cassette Kids', file: 'mall_rat_anthem.mp3', s: 199 },
+        { id: 8, title: 'Last Bus Home', artist: 'Polaroid Sun', file: '08 Last Bus Home.aiff', s: 326 }
+      ]
+    };
+  }
+  fmt(s) { const m = Math.floor(s / 60), r = s % 60; return String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0'); }
+  move(d) {
+    const ts = this.state.tracks.slice(), i = this.state.sel, j = i + d;
+    if (i < 0 || j < 0 || j >= ts.length) return;
+    const tmp = ts[i]; ts[i] = ts[j]; ts[j] = tmp;
+    const p = this.state.playing === i ? j : this.state.playing === j ? i : this.state.playing;
+    this.setState({ tracks: ts, sel: j, playing: p });
+  }
+  renderVals() {
+    const { tracks, sel, playing } = this.state;
+    const play = 'M7 4l13 8-13 8z', pause = 'M6 4h4v16H6zM14 4h4v16h-4z';
+    const total = tracks.reduce((a, t) => a + t.s, 0), cap = 80 * 60;
+    const capColor = total > cap ? '#FF4A5C' : total > cap * 0.95 ? '#FFE14D' : '#C6FF4A';
+    const cur = playing >= 0 ? tracks[playing] : null;
+    return {
+      tracks: tracks.map((t, i) => {
+        const isP = i === playing, isS = i === sel;
+        return {
+          n: String(i + 1).padStart(2, '0'), title: t.title, artist: t.artist, file: t.file, len: this.fmt(t.s),
+          css: isP ? 'background:rgba(255,79,216,.08);box-shadow:inset 0 0 0 1px #FF4FD8,0 0 14px rgba(255,79,216,.3)' : isS ? 'background:#122650;box-shadow:inset 3px 0 0 #2EF2FF' : '',
+          accent: isP ? '#FF4FD8' : isS ? '#2EF2FF' : '#7A8FBF',
+          titleColor: isP ? '#FF4FD8' : isS ? '#2EF2FF' : '#E6EEFF',
+          btn: isP ? '#FF4FD8' : isS ? '#2EF2FF' : '#3A5590',
+          btnGlow: isP ? '0 0 12px rgba(255,79,216,.6)' : 'none',
+          icon: isP ? pause : play, playLabel: (isP ? 'Pause ' : 'Preview ') + t.title,
+          select: () => this.setState({ sel: i }),
+          toggle: () => { this.setState({ playing: isP ? -1 : i, sel: i }); }
+        };
+      }),
+      moveUp: () => this.move(-1), moveDown: () => this.move(1),
+      remove: () => { const ts = tracks.filter((_, i) => i !== sel); this.setState({ tracks: ts, sel: Math.min(sel, ts.length - 1), playing: playing === sel ? -1 : playing > sel ? playing - 1 : playing }); },
+      count: tracks.length, total: this.fmt(total), capColor, capW: Math.min(100, total / cap * 100).toFixed(1) + '%',
+      deckTitle: cur ? 'Previewing · ' + cur.title + ' — ' + cur.artist : 'Preview stopped · click ▶ on any track',
+      deckIcon: cur ? pause : play, deckLabel: cur ? 'Pause preview' : 'Play preview',
+      deckGlow: cur ? '0 0 14px rgba(255,79,216,.6)' : 'none', deckPos: cur ? '28%' : '0%',
+      deckToggle: () => this.setState({ playing: cur ? -1 : Math.max(sel, 0) })
+    };
+  }
+}
+</script>
+</body>
+</html>

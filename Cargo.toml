@@ -1,0 +1,16 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+gpui = "0.3.0"
+gpui_platform = "0.3.0"
+burnarr-ui = { path = "crates/burnarr-ui" }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

@@ -1,0 +1,181 @@
+# Components
+
+Each component's job, anatomy, states and behaviour. The CSS for every one is in [`components.css`](components.css) under the class named here; live examples and copyable markup are in [`reference.html`](reference.html).
+
+When no component fits, design a new one from the [foundations](foundations.md) and add it to all three files together.
+
+## Choosing an action control
+
+| You need | Use |
+|---|---|
+| The main action of a screen or dialog (not burning) | Primary button |
+| Other actions beside it, including Cancel | Secondary button |
+| A low-emphasis action, link-like ("Show details") | Ghost button |
+| An action that deletes or loses data | Destructive button, with a confirm if it can't be undone |
+| A compact action on a list or selection | Icon button, usually in a toolbar group |
+| Starting a burn | The Burn button, and nothing else |
+| Choosing between 2–4 modes | Segmented control |
+| Choosing one of a few rich options (drives, presets) | Choice cards |
+| Choosing one of many plain options | Select |
+| Several commands on one object | Menu (from a "more" icon button or right-click) |
+
+## Buttons
+
+**Class:** `.btn` plus one variant.
+
+| Variant | Look | Use |
+|---|---|---|
+| `.btn--primary` | 2px cyan border on `denim-900`, cyan text, soft glow; hover fills with cyan tint and goes hot | One per region: the action the user most likely wants |
+| `.btn--secondary` | 1px `denim-500` border on `denim-800`, primary text; hover `denim-600` | Cancel, Back, alternative actions |
+| `.btn--ghost` | No border, muted underlined text | Tertiary actions, inline links in panels |
+| `.btn--danger` | 2px red border, red text, soft red glow | Remove all, Erase, Discard |
+| `:disabled` / `aria-disabled="true"` | 1px dashed `denim-500`, dim text, no glow | Any variant when unavailable |
+
+- Label with a verb or verb phrase, sentence case ("Add tracks", "Erase disc"). Leading icon optional, 18px.
+- Height 44px minimum, 22px side padding.
+- Prefer `aria-disabled="true"` over `disabled` when the button should stay focusable so its reason can be announced; pair it with `aria-describedby` pointing at the reason text.
+
+## Icon buttons and toolbar groups
+
+**Classes:** `.icon-btn` (`--danger`, `--muted`), `.toolbar-group`.
+
+- 44×44, 20px icon, cyan by default; `--danger` for remove, `--muted` for close.
+- Always an `aria-label` naming the action and, where it helps, the object ("Move selected track up").
+- Group related actions (reorder, remove) in a `.toolbar-group`; dividers between buttons come from the group.
+- Disabled icon buttons go `text-dim`. If the reason isn't obvious from context (nothing selected), show it nearby.
+
+## The Burn button
+
+**Class:** `.burn-btn` (`--compact` in dialog footers).
+
+- 68px tall (60px compact), 3px orange border, ember gradient, Audiowide caps "BURN" with the flame icon, permanent orange glow.
+- Exactly one per screen. In the main window it opens the Burn dialog; in the Burn dialog it starts writing. Its label is always "BURN".
+- Disabled (dashed brown border, no glow) when the project is empty, over capacity, or no usable drive is chosen. The reason is always written beside it, in `neon-warn` small text, linked with `aria-describedby`.
+- Placement: right end of the window footer bar; rightmost in a dialog footer.
+
+## Form controls
+
+**Classes:** `.field`, `.label`, `.input`, `.select` (`--readout`), `.field__hint`, `.field__error`, `.check` (`--warn`), `.segmented`.
+
+- **Field:** a `.label` caption above the control, 6px gap, optional hint or error below. Wrap in `<label class="field">` or associate with `for`/`id`.
+- **Input / select:** 44px tall, `denim-900` fill, `denim-500` border, cyan border on focus, red border plus `.field__error` and `aria-invalid="true"` when invalid.
+- **Readout select** (`.select--readout`): for values that are readouts by nature (write speed), VT323 in lime.
+- **Checkbox / radio:** native inputs in `.check`, 20px, cyan accent, the whole label is the hit target (44px tall). `.check--warn` (yellow) for an option with consequences, such as erasing a disc.
+- **Segmented:** 2–4 mutually exclusive modes that change what's shown (Audio CD / Data CD). Buttons with `aria-pressed`; the pressed one is cyan with an inner ring.
+- Errors appear under the field after the user leaves it or submits, never while they're still typing the first time.
+
+## Choice cards
+
+**Classes:** `.choice-list`, `.choice`, `.choice__radio`, `.choice__key`, `.choice__name`, `.choice__detail`.
+
+- For picking one of a few options that each need a status: drives, burn presets.
+- Anatomy: radio circle · key (VT323, e.g. drive letter) · name and one-line detail · status badge.
+- `role="radiogroup"` on the list, `role="radio"` and `aria-checked` on each card; arrow keys move the choice.
+- Selected: cyan border, `denim-600` fill, soft cyan glow, filled radio dot, cyan key.
+- An unusable option stays selectable so the user can see why it's unusable (its badge, plus the footer reason); the action that needs it is disabled instead.
+- Extra options that apply only to the chosen card (Erase first) appear directly below the list.
+
+## Badges
+
+**Class:** `.badge` plus `--ok`, `--warn`, `--muted`, `--error`, `--play`, `--burn`.
+
+- A pill stating the status of one thing: a disc, a drive, a track. Uppercase label, 1–3 words, may include a readout value ("WRITING 42%").
+- The variant is the signal for that status (see [Signals](foundations.md#signals)); `--muted` for neutral absence ("NO DISC").
+- Badges report; they are never clickable.
+
+## Alerts
+
+**Class:** `.alert` plus `--info`, `--ok`, `--warn`, `--error`; `.alert__text`.
+
+- An inline message about the current screen or panel, with a leading icon (info, check-circle, warn, error).
+- `role="status"` for info, ok and warn; `role="alert"` for errors.
+- Text says what happened and what to do next in one or two sentences. Place it at the top of the region it's about, or directly above the action it blocks.
+
+## Capacity meter
+
+**Classes:** `.meter` with `data-state="ok|warn|error"` and `--fill`, `.meter__fill`, `.meter__tick`.
+
+- A segmented LCD bar measuring the project against the disc: lime under 95%, yellow from 95% to 100%, red over.
+- A readout above it states "used / capacity" in the same colour, with a label ("8 TRACKS · 80 MIN CD-R").
+- Ticks mark standard lengths (74:00 on an 80-minute disc). Over capacity, the bar is full and red, and the readout shows how much is over.
+
+## Burn progress
+
+**Classes:** `.progress`, `.progress__fill` with `--fill`.
+
+- The meter's orange sibling, 26px tall, used only while writing.
+- Above it: a `.label` phase ("WRITING TRACK 4 OF 8", "VERIFYING") and the percentage as a large orange readout. Below: the current track as a readout.
+- `role="progressbar"` with `aria-valuenow`.
+
+## Track list and rows
+
+**Classes:** `.track-list`, `.track-list__head`, `.track-row` (+ `__num`, `__grip`, `__title`, `__artist`, `__file`, `__len`), `.track-list__drop-line`, `.preview-btn`, `.dropzone`.
+
+- Columns: number (VT323 24px) · grip · title over artist · file name · length (Chakra 500 15px, `tabular-nums`) · preview button. Narrow windows scroll the list horizontally inside its panel (min width 640px).
+- `role="listbox"` with rows as `role="option"`; multi-select allowed.
+
+| State | How to show it |
+|---|---|
+| Default | No fill; dim number; preview ring `denim-300` |
+| Hover | `denim-600` fill; preview button turns cyan |
+| Selected (`aria-selected="true"`) | `denim-600` fill, 3px cyan inner left edge, cyan number and title |
+| Playing (`.is-playing`) | Magenta 8% fill, 1px magenta inner ring, magenta glow, magenta number and title, pause icon |
+| Dragging (`.is-dragging`) | `denim-500` fill, lifted shadow, 12px nudge; a dashed cyan `.track-list__drop-line` marks the drop point |
+
+- Selected and playing can both apply; playing wins visually.
+- The dropzone sits after the last row, dashed; while files are dragged over it, `.is-over` turns it cyan. When the list is empty, use the [empty state](#empty-state) instead.
+
+## Preview deck
+
+**Classes:** `.deck`, `.deck__play` (`.is-playing`), `.scrubber`, `.scrubber__fill`.
+
+- The single place audio is controlled: play/pause, what's playing ("Previewing · Title — Artist"), elapsed and total readouts, scrubber.
+- Lives in the window footer bar, left of the capacity meter. When nothing is playing it says how to start ("Preview stopped · click ▶ on any track").
+- Only one track previews at a time; starting another stops the first.
+
+## Menus
+
+**Classes:** `.menu`, `.menu__item` (`--danger`), `.menu__shortcut`, `.menu__sep`.
+
+- Context menus (right-click a track), the title-bar menus (File, Edit, Disc, Help) and "more" (`i-more`) menus.
+- Items are verbs; "…" when the item opens a dialog. Shortcuts right-aligned as readouts. Destructive items last, after a separator, in red.
+- `role="menu"` / `menuitem`; arrow keys move, Enter activates, Escape closes and returns focus.
+
+## Tabs
+
+**Classes:** `.tabs`, `.tab`.
+
+- For switching between sibling views of one thing, such as sections of Settings. Not for steps in a flow.
+- Selected tab: cyan text and 2px underline with soft text glow. `role="tablist"`/`tab`, arrow keys move.
+
+## Panels, wells and window bars
+
+**Classes:** `.panel`, `.well`, `.window`, `.titlebar`, `.wordmark`, `.menubar`, `.window__header`, `.window__body`, `.footerbar`.
+
+See [Surfaces](foundations.md#surfaces) for which to use, and [Layout](patterns.md#layout) for how they combine into a window.
+
+### Window controls
+
+Burnarr draws its own title bar, so it draws the minimise, maximise/restore and close buttons too. They sit at the far end of the title bar (right on Windows and Linux, left on macOS), after the menu bar.
+
+- **Anatomy:** three borderless buttons, `target-min` wide and the full title-bar height, each holding a 16px icon (`i-minimize`, `i-maximize` or `i-restore` while maximised, `i-close`) in `text-muted`. The title bar's right padding is dropped so the close button meets the window edge.
+- **States:** hover fills `denim-600` and turns the icon `text-primary`. No glow: they are window chrome, not app actions. Close does not use `neon-error`, because closing the window is not destructive (a burn in progress asks for confirmation; see [patterns](patterns.md#burning)).
+- **Behaviour:** the platform owns them: snap layouts on hover of maximise (Windows), double-click on the rest of the title bar maximises, and dragging the title bar moves the window.
+
+**Classes:** `.window-controls`, `.window-controls__btn`.
+
+## Dialog
+
+**Classes:** `.scrim`, `.dialog` (`--sm`), `.dialog__header`, `.dialog__title` (`--burn`, `--danger`), `.dialog__body`, `.dialog__footer`, `.dialog__actions`.
+
+- Header: icon + title in Audiowide (cyan by default, orange for the Burn dialog, red for destructive confirms) and a close icon button.
+- Body: 22px gaps between groups.
+- Footer: a status or reason line on the left, actions on the right (secondary, then primary or Burn, rightmost).
+- 720px max width; `--sm` (480px) for confirms. See [Dialogs](patterns.md#dialogs) for behaviour.
+
+## Empty state
+
+**Classes:** `.empty`, `.empty__title`, `.empty__text`.
+
+- A 56px icon in its signal colour, an Audiowide title stating the situation ("No tracks yet"), one sentence on what to do, and the primary action.
+- Sits inside the panel it replaces, centred.

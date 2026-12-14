@@ -1,0 +1,136 @@
+# Patterns
+
+How components combine into screens and flows, and how Burnarr behaves and speaks. Component details are in [`components.md`](components.md).
+
+## Layout
+
+### The window
+
+Every Burnarr window stacks the same regions, top to bottom, on the **ground**:
+
+1. **Title bar** (`.titlebar`, well colour, full width): logo + wordmark + document name on the left, menu bar on the right. Burnarr draws its own title bar on every OS. Window controls follow the OS: left on macOS, right on Windows and Linux.
+2. **Header** (`.window__header`, 20px × 28px padding): a `.label` kind ("AUDIO CD PROJECT") over a `type-title` name on the left; the region's actions on the right (primary button, then toolbar groups).
+3. **Body** (`.window__body`, 28px side padding): one panel that grows to fill the height and scrolls internally.
+4. **Footer bar** (`.footerbar`, well colour, full width): live status on the left (preview deck, meters), the window's main action on the right.
+
+Minimum window size is 960×640. Content regions wrap (`flex-wrap`) rather than overflow; wide tables scroll inside their panel.
+
+### Spacing
+
+- Between regions of a window: 20px. Inside a panel: 14px padding. Between groups in a dialog body: 22px. Between a label and its control: 6px. Between related buttons: 12px.
+- Anything not covered here uses the nearest `space-*` token.
+
+### Alignment
+
+- Primary action: right end of the footer bar or dialog footer. Destructive actions sit away from it (left of Cancel, or in a menu).
+- Readouts align right when paired with a label on the left ("8 TRACKS · 80 MIN CD-R" ··· "33:32 / 80:00").
+- Numbers in columns use `tabular-nums` (Chakra) or VT323 so digits line up.
+
+## Dialogs
+
+- **Use a dialog** for a task that needs a decision before continuing (Burn, confirm erase, project settings). Use an inline alert or the footer for information that doesn't block.
+- Modal: `aria-modal="true"`, labelled by its title, focus moves to the first useful control on open, focus is trapped inside, Escape and the close button cancel, focus returns to the control that opened it.
+- One primary action per dialog, rightmost in the footer. In the Burn dialog that action is the Burn button; everywhere else it is a primary or destructive button.
+- The footer's left side states the current situation or why the primary action is disabled.
+- A dialog may change body content through phases (setup → in progress → done) instead of opening another dialog; keep the header and footer in place and change their text.
+
+### Confirming destructive actions
+
+Use a `.dialog--sm` with a red `.dialog__title--danger` when an action loses data that can't be recovered (erasing a CD-RW, removing all tracks, cancelling a burn in progress).
+
+- Title states the action as a question: "Erase this CD-RW?"
+- Body says exactly what will be lost: "Everything on the disc in drive F: will be deleted."
+- Buttons: "Cancel" (secondary, gets initial focus) and the action as a verb in a `.btn--danger` ("Erase disc"). Never "OK" or "Yes".
+- Removing a single track needs no confirm: it's undoable (Ctrl/Cmd+Z).
+
+## Feedback and states
+
+Design every one of these for any new screen. Each has a home:
+
+| State | Show it with | Where |
+|---|---|---|
+| Empty | Empty state with the primary action | Inside the panel it replaces |
+| Loading (under 1s) | Nothing; keep the previous content | — |
+| Loading (longer) | `.label` "LOADING…" with a stepping meter, or row placeholders in `denim-600` | In place of the content |
+| Normal | — | — |
+| Warning | `.alert--warn`, or yellow meter/badge | Top of the affected region |
+| Error | `.alert--error` with what to do next; red badge or field error on the thing at fault | Top of the region, and on the thing |
+| Disabled | Dashed control plus written reason | Reason beside the control |
+| In progress | Orange progress (burning) or cyan meter (other work), phase label, percentage readout | In the dialog or region doing the work |
+| Done | Lime check-circle, short result, next action | Replaces the progress |
+
+### Burning
+
+Burning is the one operation that can ruin a disc, so it is the loudest state in the app.
+
+- While writing: orange progress bar, phase label, large percentage readout, current track readout, and a line saying not to interrupt.
+- Closing the window or cancelling during a burn asks for confirmation, explaining that the disc will be unusable.
+- When done: lime "Disc ready" with what was written and where, then "Back to project". On failure: red alert with the cause and a suggestion (lower write speed, another disc).
+
+### Capacity
+
+Capacity is always visible in the main window footer. Adding tracks past 95% turns the meter yellow; past 100% turns it red, disables Burn with "Over by 04:02, remove tracks to fit", and the meter readout states the overage.
+
+## Drag and drop
+
+- Files dropped anywhere on the window are added to the end of the list; while dragging over the window, the dropzone turns cyan (`.is-over`).
+- Rows reorder by dragging the row (the grip shows it's draggable). The lifted row uses `.is-dragging`; a dashed cyan drop line shows where it will land.
+- Every drag action has a keyboard equivalent (see below).
+- Unsupported files are skipped and reported once in an `.alert--warn`: "2 files skipped: not audio (cover.jpg, notes.txt)."
+
+## Keyboard
+
+Use Ctrl on Windows and Linux, Cmd on macOS. Show shortcuts in menus as readouts.
+
+| Action | Shortcut |
+|---|---|
+| Add tracks | Ctrl/Cmd+O |
+| Preview selected / pause | Space |
+| Move selected up / down | Alt+↑ / Alt+↓ |
+| Remove selected | Delete / Backspace |
+| Edit track details | F2 |
+| Undo / redo | Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z |
+| Select all tracks | Ctrl/Cmd+A |
+| Open Burn dialog | Ctrl/Cmd+B |
+| Close dialog / menu | Escape |
+
+Tab order follows reading order: title bar menus, header actions, list, footer (deck, Burn). Inside the list, arrow keys move between rows.
+
+## Accessibility
+
+Check every new UI against all of these.
+
+- [ ] Every interactive element is a real `button`, `a`, `input`, `select`, or has the matching ARIA role and keyboard handling.
+- [ ] Every hit target is at least 44×44px.
+- [ ] Every icon-only control has an `aria-label`; decorative icons have `aria-hidden="true"`.
+- [ ] The yellow focus ring is visible on every focusable element and never hidden.
+- [ ] All text meets 4.5:1 (use the text tokens and signals only; see [Text](foundations.md#text)).
+- [ ] State is never shown by colour alone: playing has the pause icon, errors have an icon and words, selected has the edge bar.
+- [ ] Disabled controls have a written reason, linked with `aria-describedby`.
+- [ ] Live changes that matter (burn progress, errors, capacity crossing a threshold) are announced through `role="status"`, `role="alert"` or `aria-live`.
+- [ ] Everything works with the keyboard alone, including reordering.
+- [ ] With `prefers-reduced-motion`, transitions are off.
+
+## Voice and copy
+
+Burnarr talks like a good tape deck manual: short, plain, a little warm. The retro is in the look, not in jokes.
+
+- **Sentence case** everywhere, except `.label` text (uppercase via CSS, written in sentence case in the source), badges, and "BURN".
+- **Buttons are verbs**: "Add tracks", "Erase disc", "Back to project". Not "OK", "Yes", "Submit".
+- **Errors** say what happened and what to do: "Burn failed at 61%: buffer underrun. Try a lower write speed." No blame, no codes unless there's nothing else.
+- **Disabled reasons** say what will make it work: "Insert a blank CD-R in drive E:".
+- **Numbers**: times as `mm:ss` with leading zeros (`04:17`, `61:24`; hours as `h:mm:ss`); speeds as `48×`; sizes in MB; percentages without decimals.
+- **Separators**: a middle dot with spaces (` · `) between facts on one line.
+
+### Terms
+
+| Use | Not |
+|---|---|
+| project | compilation, session |
+| track | song, file (except when talking about the file itself) |
+| disc | CD (except when naming the type: CD-R, CD-RW) |
+| drive | burner, device, recorder |
+| burn | write, record (in UI labels; "writing" is fine for the progress phase) |
+| preview | play, listen |
+| blank disc | empty disc, new disc |
+| erase | format, wipe |

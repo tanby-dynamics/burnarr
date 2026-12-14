@@ -1,0 +1,85 @@
+//! Burnarr's design system, for GPUI.
+//!
+//! The values come from `docs/design/` at build time: [`tokens`] from
+//! `tokens.json` and [`Icon`] from the sprite in `reference.html`. Change the
+//! design docs, not the generated code. See `docs/design/README.md` for what
+//! each token is for and the rules every Burnarr UI follows.
+
+mod assets;
+mod fonts;
+mod ground;
+mod text;
+mod title_bar;
+mod window_frame;
+
+// The build script's codegen, compiled again here so `cargo test` covers it.
+#[cfg(test)]
+#[path = "../build/codegen.rs"]
+mod codegen;
+
+use gpui::{App, FontWeight, Pixels, Rgba, Styled, relative};
+
+pub use assets::Assets;
+pub use ground::{Ground, paint_twill};
+pub use text::{Glow, TrackedText};
+pub use title_bar::TitleBar;
+pub use window_frame::WindowFrame;
+
+/// Design tokens generated from `docs/design/tokens.json`.
+#[allow(missing_docs)]
+pub mod tokens {
+    include!(concat!(env!("OUT_DIR"), "/tokens.rs"));
+}
+
+mod icons {
+    include!(concat!(env!("OUT_DIR"), "/icons.rs"));
+}
+pub use icons::Icon;
+
+/// Registers the design system with the app: its bundled fonts.
+///
+/// Call once at startup, before opening a window, alongside
+/// `Application::with_assets(Assets)`.
+pub fn init(cx: &mut App) -> gpui::Result<()> {
+    fonts::load(cx)
+}
+
+/// A text role from the type scale, such as [`tokens::typography::BODY`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TypeStyle {
+    pub family: &'static str,
+    pub size: Pixels,
+    /// Line height as a multiple of `size`.
+    pub line_height: f32,
+    pub weight: FontWeight,
+    /// The role is set in capitals; callers uppercase the string.
+    pub uppercase: bool,
+    /// Tracking in em. GPUI has no letter spacing; [`TrackedText`] applies it.
+    pub letter_spacing_em: f32,
+}
+
+impl TypeStyle {
+    /// Applies the family, size, line height and weight to an element. This
+    /// skips uppercase and letter spacing; use [`TrackedText`] for roles that
+    /// have them.
+    pub fn apply<E: Styled>(self, element: E) -> E {
+        element
+            .font_family(self.family)
+            .text_size(self.size)
+            .line_height(relative(self.line_height))
+            .font_weight(self.weight)
+    }
+}
+
+/// One set of twill lines in the denim ground.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Twill {
+    pub color: Rgba,
+    /// Direction of the gradient the lines are drawn across, CSS-style:
+    /// 0 points up, positive turns clockwise.
+    pub angle_deg: f32,
+    /// Line thickness, measured across the line.
+    pub width: Pixels,
+    /// Distance from one line to the next, measured across the lines.
+    pub period: Pixels,
+}
