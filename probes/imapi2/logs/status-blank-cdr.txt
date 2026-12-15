@@ -1,0 +1,36 @@
+    IsSupportedEnvironment             true
+drives: 1
+
+[0] \\?\usbstor#cdrom&ven_matshita&prod_uj240as&rev_1.03#20251234564faff43&0#{53f56308-b6bf-11d0-94f2-00a0c91efb8b}
+    VendorId                           MATSHITA
+    ProductId                          UJ240AS
+    ProductRevision                    1.03
+    VolumePathNames                    [H:\]
+    SupportedProfiles                  [0x0041, 0x0042, 0x0043, 0x0040, 0x0012, 0x002b, 0x001b, 0x001a, 0x0013, 0x0014, 0x0015, 0x0011, 0x0010, 0x000a, 0x0009, 0x0008, 0x0002]
+    CurrentProfiles                    [0x0009]
+  IDiscFormat2RawCD (disc-at-once)
+    IsRecorderSupported                true
+    IsCurrentMediaSupported            true
+    SetRecorder                        ok
+    CurrentPhysicalMediaType           2 (CDR)
+    MediaPhysicallyBlank               true
+    MediaHeuristicallyBlank            true
+    SupportedSectorTypes (unprepared)  [1 (PQ_ONLY), 2 (COOKED), 3 (RAW)]
+    SupportedWriteSpeeds               [1800, 1199, 900, 599, 300]
+    SupportedWriteSpeedDescriptors     [1800 sps 2 (CDR) cav=false, 1199 sps 2 (CDR) cav=false, 900 sps 2 (CDR) cav=false, 599 sps 2 (CDR) cav=false, 300 sps 2 (CDR) cav=false]
+    connection point                   27354142-7F64-5B0F-8F00-5D77AFBE261E (DDiscFormat2RawCDEvents)
+  IDiscFormat2TrackAtOnce
+    IsRecorderSupported                true
+    IsCurrentMediaSupported            true
+  IDiscFormat2Data
+    IsRecorderSupported                true
+    IsCurrentMediaSupported            true
+    SetRecorder                        ok
+    CurrentPhysicalMediaType           2 (CDR)
+    CurrentMediaStatus                 0x0006 [BLANK | APPENDABLE]
+    MediaPhysicallyBlank               true
+    TotalSectorsOnMedia                359844
+    FreeSectorsOnMedia                 359844
+    NextWritableAddress                0
+    StartAddressOfPreviousSession      -1
+    LastWrittenAddressOfPreviousSession -1

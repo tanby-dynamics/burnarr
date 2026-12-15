@@ -1,0 +1,25 @@
+[package]
+name = "imapi2-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone: not part of the burnarr workspace.
+[workspace]
+
+[dependencies]
+windows-core = "=0.62.2"
+
+[dependencies.windows]
+version = "=0.62.2"
+features = [
+    "Win32_Foundation",
+    "Win32_Storage_Imapi",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_System_Variant",
+    "Win32_UI_Shell",
+]
