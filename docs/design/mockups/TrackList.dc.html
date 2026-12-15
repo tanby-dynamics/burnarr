@@ -82,10 +82,12 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <button type="button" aria-pressed="{{gapsPressed}}" onClick="{{setGaps}}" style="{{gapsCss}}">2-second gaps</button>
 </div>
 <div style="display:flex; flex-direction:column; gap:6px; flex:1 1 280px">
-<div style="display:flex; justify-content:space-between; align-items:baseline"><span style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">{{count}} tracks · <span style="color:{{capNoteColor}}">{{capNote}}</span></span><span style="font-family:VT323,monospace; font-size:26px; color:{{capColor}}">{{total}} / 80:00</span></div>
+<div style="display:flex; justify-content:space-between; align-items:baseline"><span style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8"><span style="color:{{countColor}}">{{count}} tracks</span> · <span style="color:{{capNoteColor}}">{{capNote}}</span></span><span style="font-family:VT323,monospace; font-size:26px; color:{{capColor}}">{{total}} / 80:00</span></div>
 <div style="position:relative; height:20px; background:#081226; border:1px solid #1B3468; border-radius:2px; padding:3px; box-sizing:border-box"><div style="height:100%; width:{{capW}}; background:repeating-linear-gradient(90deg,{{capColor}} 0 8px,transparent 8px 11px); box-shadow:0 0 8px {{capColor}}"></div><div style="position:absolute; top:-4px; bottom:-4px; left:92.5%; width:2px; background:#E6EEFF"></div></div>
 </div>
-<a href="BurnDialog.dc.html" style="height:68px; padding:0 34px; border-radius:6px; border:3px solid #FF7A1A; background:linear-gradient(#2A1408,#160A04); color:#FFB27A; font-family:Audiowide,sans-serif; font-size:26px; letter-spacing:.08em; text-decoration:none; box-shadow:0 0 22px rgba(255,122,26,.75), inset 0 0 14px rgba(255,122,26,.45); text-shadow:0 0 10px rgba(255,122,26,.9); display:flex; align-items:center; gap:12px; box-sizing:border-box"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#FF7A1A" stroke-width="2" aria-hidden="true"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 1-9z"></path></svg>BURN</a>
+<div style="display:flex; align-items:center; gap:12px; margin-left:auto"><span id="burn-reason" style="max-width:240px; font-size:13px; color:#FFE14D">{{burnReason}}</span>
+<a href="{{burnHref}}" role="button" aria-disabled="{{burnOff}}" aria-describedby="burn-reason" style="height:68px; padding:0 34px; border-radius:6px; font-family:Audiowide,sans-serif; font-size:26px; letter-spacing:.08em; text-decoration:none; display:flex; align-items:center; gap:12px; box-sizing:border-box; {{burnCss}}"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="color:{{burnIcon}}"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 1-9z"></path></svg>BURN</a>
+</div>
 </div>
 
 </div>
@@ -167,6 +169,19 @@ class Component extends DCLogic {
     const capColor = total > cap ? '#FF4A5C' : total > 74 * 60 ?'#FFE14D' : '#C6FF4A';
     const cur = playing >= 0 ? tracks[playing] : null;
     const problems = tracks.filter(t => t.problem).length;
+    // Why Burn is off: the first that applies (patterns.md, "When Burn is off").
+    const kind = t => t.missing ? 'missing' : t.s < 4 ? 'short' : '5.1';
+    const bad = tracks.map((t, i) => t.problem ? { n: i + 1, k: kind(t) } : null).filter(Boolean);
+    const same = bad.length && bad.every(b => b.k === bad[0].k);
+    const one = { missing: 'is missing, remove or restore it', short: 'is too short to burn, remove it', '5.1': 'is 5.1 audio, remove it' };
+    const many = { missing: 'are missing, remove or restore them', short: 'are too short to burn, remove them', '5.1': 'are 5.1 audio, remove them' };
+    const burnReason = !tracks.length ? 'Add tracks to burn'
+      : tracks.some(t => t.reading) ? 'Reading track lengths…'
+      : bad.length === 1 ? 'Track ' + bad[0].n + ' ' + one[bad[0].k]
+      : same ? bad.length + ' tracks ' + many[bad[0].k]
+      : bad.length ? bad.length + " tracks can't be burned, remove them or fix their files"
+      : tracks.length > 99 ? 'Over the 99-track limit, remove ' + (tracks.length - 99) + (tracks.length === 100 ? ' track' : ' tracks')
+      : total > cap ? 'Over by ' + this.fmt(total - cap) + ', remove tracks to fit' : '';
     return {
       tracks: tracks.map((t, i) => {
         const isP = i === playing, isS = sel.includes(t.id);
@@ -195,6 +210,9 @@ class Component extends DCLogic {
       removeColor: sel.length ? '#FF4A5C' : '#7A8FBF', moveReason,
       alertDisplay: problems ? 'flex' : 'none',
       alertText: problems === 1 ? "1 track can't be burned. Remove it, or fix its file." : problems + " tracks can't be burned. Remove them, or fix their files.",
+      burnReason, burnOff: String(!!burnReason), burnHref: burnReason ? '#' : 'BurnDialog.dc.html',
+      burnCss: burnReason ? 'border:3px dashed #5A3A24; background:#0C1A36; color:#9A7A62; cursor:not-allowed' : 'border:3px solid #FF7A1A; background:linear-gradient(#2A1408,#160A04); color:#FFB27A; box-shadow:0 0 22px rgba(255,122,26,.75), inset 0 0 14px rgba(255,122,26,.45); text-shadow:0 0 10px rgba(255,122,26,.9)',
+      burnIcon: burnReason ? '#9A7A62' : '#FF7A1A', countColor: tracks.length > 99 ? '#FF4A5C' : '#9DB0D8',
       count: tracks.length, total: this.fmt(total), capColor,
       capNote: total > cap ? 'over by ' + this.fmt(total - cap) : '80 min CD-R', capNoteColor: total > cap ? '#FF4A5C' : '#9DB0D8',
       gaplessPressed: String(!gaps), gapsPressed: String(gaps), gaplessCss: seg(!gaps), gapsCss: seg(gaps),
