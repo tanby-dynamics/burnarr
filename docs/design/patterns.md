@@ -78,6 +78,14 @@ Capacity is always visible in the main window footer, beside the gap mode (**Gap
 - **Format:** `mm:ss`, minutes running past 59 as on a CD player ("84:02 / 80:00"), and `h:mm:ss` only when minutes would need three digits.
 - The meter measures against a nominal 80-minute CD-R. The Burn dialog checks the real disc.
 
+## Projects
+
+- One window, one project. A new project is "Untitled"; a saved one is named after its `.burn` file, without the extension.
+- Adding, removing, reordering tracks and changing the gap mode mark the project changed: the title bar shows " •" after the name ("— Summer mix.burn •"). Saving clears it. Reading a track's file is not a change.
+- Save on an untitled project acts as Save as. Save as always ends the name in `.burn`.
+- The file stores each track's path (relative to the `.burn` file when on the same volume, so a project folder can move) and the gap mode. Titles and lengths are read again on every open, so a project opened from another computer shows missing files as error rows rather than stale lengths.
+- A project from a newer Burnarr isn't opened: "This project was saved by a newer Burnarr". Nothing about the current project changes when an open fails.
+
 ## Adding tracks
 
 - Every way of adding (Add tracks…, Ctrl/Cmd+O, a drop) appends to the end of the list. Within one add, files are sorted by path in natural order ("2 - x" before "10 - y"). Duplicates are allowed, silently.
@@ -121,6 +129,10 @@ Use Ctrl on Windows and Linux, Cmd on macOS. Show shortcuts in menus as readouts
 
 | Action | Shortcut |
 |---|---|
+| New project | Ctrl/Cmd+N |
+| Open project | Ctrl/Cmd+Shift+O |
+| Save | Ctrl/Cmd+S |
+| Save as | Ctrl/Cmd+Shift+S |
 | Add tracks | Ctrl/Cmd+O |
 | Select previous / next track | ↑ / ↓ |
 | Extend the selection up / down | Shift+↑ / Shift+↓ |

@@ -1,0 +1,460 @@
+//! The project's `.burn` file: New, Open, Save and Save as, the title bar's
+//! name and unsaved marker, and opening a file named on the command line.
+
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use burnarr_project::{EXTENSION, Project, Selection, project_name, with_extension};
+use gpui::{App, Context, KeyBinding, PromptLevel, Task, Window, actions, prelude::*};
+
+use super::MainWindow;
+
+actions!(
+    burnarr,
+    [NewProject, OpenProject, SaveProject, SaveProjectAs]
+);
+
+/// The project shortcuts. They work wherever focus is in the window.
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("ctrl-n", NewProject, None),
+        KeyBinding::new("ctrl-shift-o", OpenProject, None),
+        KeyBinding::new("ctrl-s", SaveProject, None),
+        KeyBinding::new("ctrl-shift-s", SaveProjectAs, None),
+    ]);
+}
+
+/// Opens the Open dialog, filtered to `.burn`; `None` if cancelled.
+pub type PickOpen = Rc<dyn Fn(&mut Window, &mut App) -> Task<Option<PathBuf>>>;
+/// Opens the Save as dialog with a suggested file name; `None` if cancelled.
+pub type PickSave = Rc<dyn Fn(String, &mut Window, &mut App) -> Task<Option<PathBuf>>>;
+
+/// The project file dialogs: swapped for fakes in tests.
+#[derive(Clone)]
+pub struct ProjectIo {
+    pub pick_open: PickOpen,
+    pub pick_save: PickSave,
+}
+
+impl MainWindow {
+    /// Uses `io` for the Open and Save as dialogs instead of the system's.
+    #[cfg(test)]
+    pub fn with_project_io(mut self, io: ProjectIo) -> Self {
+        self.project_io = io;
+        self
+    }
+
+    /// The project's name: its file's name without `.burn`, or "Untitled".
+    pub(super) fn name(&self) -> String {
+        project_name(self.file.as_deref())
+    }
+
+    /// What the title bar shows after "—": the file's name, or "Untitled",
+    /// then " •" while there are unsaved changes.
+    pub(super) fn title(&self) -> String {
+        let name = match self.file.as_deref().and_then(Path::file_name) {
+            Some(file) => file.to_string_lossy().into_owned(),
+            None => self.name(),
+        };
+        if self.project.is_changed() {
+            format!("{name} •")
+        } else {
+            name
+        }
+    }
+
+    /// Registers New, Open, Save and Save as on the window's root.
+    pub(super) fn project_actions(
+        &self,
+        root: gpui::Stateful<gpui::Div>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        root.on_action(
+            cx.listener(|this, _: &NewProject, _, cx| {
+                this.replace_project(Project::new(), None, cx)
+            }),
+        )
+        .on_action(cx.listener(|this, _: &OpenProject, window, cx| this.pick_and_open(window, cx)))
+        .on_action(cx.listener(|this, _: &SaveProject, window, cx| this.save(window, cx)))
+        .on_action(cx.listener(|this, _: &SaveProjectAs, window, cx| this.save_as(window, cx)))
+    }
+
+    /// Open: picks a `.burn` file, then opens it. (Asking to save the
+    /// current project first comes with the save prompt.)
+    fn pick_and_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let picked = (self.project_io.pick_open)(window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            if let Some(file) = picked.await {
+                this.update_in(cx, |this, window, cx| this.open_file(file, window, cx))
+                    .ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Opens the project in `file` in place of the current one, and reads
+    /// every track's file again. A file that can't be opened leaves the
+    /// current project as it was and says why.
+    pub fn open_file(&mut self, file: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let file = std::path::absolute(&file).unwrap_or(file);
+        let opened = std::fs::read_to_string(&file)
+            .map_err(|error| error.to_string())
+            .and_then(|text| Project::from_burn(&text, &file).map_err(|error| error.to_string()));
+        match opened {
+            Ok(project) => self.replace_project(project, Some(file), cx),
+            Err(message) => {
+                let detail = file.display().to_string();
+                // Nothing to wait for: the prompt has only OK.
+                drop(window.prompt(
+                    PromptLevel::Critical,
+                    &format!("Couldn't open {}", file_label(&file)),
+                    Some(&format!("{message}\n{detail}")),
+                    &["OK"],
+                    cx,
+                ));
+            }
+        }
+    }
+
+    /// Makes `project` the window's project, saved in `file` if any, and
+    /// starts reading each track's file.
+    fn replace_project(&mut self, project: Project, file: Option<PathBuf>, cx: &mut Context<Self>) {
+        self.generation += 1;
+        self.project = project;
+        self.file = file;
+        self.selection = Selection::new();
+        self.keyboard_focus = false;
+        self.scroll.scroll_to_item(0);
+        let tracks: Vec<_> = self
+            .project
+            .tracks()
+            .iter()
+            .map(|track| (track.id(), track.path().to_owned()))
+            .collect();
+        for (id, path) in tracks {
+            self.read(id, path, cx);
+        }
+        cx.notify();
+    }
+
+    /// Save: writes the project to its file, or acts as Save as when it has
+    /// none yet.
+    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.file.clone() {
+            Some(file) => self.write_to(file, window, cx),
+            None => self.save_as(window, cx),
+        }
+    }
+
+    /// Save as: picks where to save, always ending the name in `.burn`.
+    fn save_as(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let suggested = format!("{}.{EXTENSION}", self.name());
+        let picked = (self.project_io.pick_save)(suggested, window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            if let Some(file) = picked.await {
+                this.update_in(cx, |this, window, cx| {
+                    this.write_to(with_extension(&file), window, cx)
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Writes the project to `file`, with track paths relative to it, and
+    /// makes it the project's file.
+    fn write_to(&mut self, file: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let file = std::path::absolute(&file).unwrap_or(file);
+        match std::fs::write(&file, self.project.to_burn(&file)) {
+            Ok(()) => {
+                self.project.mark_saved();
+                self.file = Some(file);
+                cx.notify();
+            }
+            Err(error) => {
+                drop(window.prompt(
+                    PromptLevel::Critical,
+                    &format!("Couldn't save {}", file_label(&file)),
+                    Some(&format!("{error}\n{}", file.display())),
+                    &["OK"],
+                    cx,
+                ));
+            }
+        }
+    }
+}
+
+fn file_label(file: &Path) -> String {
+    file.file_name().map_or_else(
+        || file.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use burnarr_project::{GapMode, Length, Problem, ReadState, TrackInfo};
+    use gpui::{Modifiers, TestAppContext, VisualTestContext};
+
+    use super::super::{PickTracks, ReadTrack, TrackIo};
+    use super::*;
+
+    /// A folder of its own under the temp folder, removed when dropped.
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("burnarr-{name}-{}", std::process::id()));
+            std::fs::remove_dir_all(&dir).ok();
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
+    /// Answers each dialog in turn from a script, recording the suggested
+    /// Save as names.
+    #[derive(Clone, Default)]
+    struct Dialogs {
+        tracks: Rc<RefCell<Vec<Vec<PathBuf>>>>,
+        open: Rc<RefCell<Vec<Option<PathBuf>>>>,
+        save: Rc<RefCell<Vec<Option<PathBuf>>>>,
+        suggested: Rc<RefCell<Vec<String>>>,
+    }
+
+    impl Dialogs {
+        fn track_io(&self, read_track: ReadTrack) -> TrackIo {
+            let tracks = self.tracks.clone();
+            let pick_tracks: PickTracks =
+                Rc::new(move |_, _| Task::ready(Some(tracks.borrow_mut().remove(0))));
+            TrackIo {
+                pick_tracks,
+                read_track,
+            }
+        }
+
+        fn project_io(&self) -> ProjectIo {
+            let (open, save, suggested) =
+                (self.open.clone(), self.save.clone(), self.suggested.clone());
+            ProjectIo {
+                pick_open: Rc::new(move |_, _| Task::ready(open.borrow_mut().remove(0))),
+                pick_save: Rc::new(move |name, _, _| {
+                    suggested.borrow_mut().push(name);
+                    Task::ready(save.borrow_mut().remove(0))
+                }),
+            }
+        }
+    }
+
+    /// Reads every file as 200 s of stereo, except files that don't exist.
+    fn read_existing() -> ReadTrack {
+        Rc::new(|path: PathBuf, _| {
+            Task::ready(if path.exists() {
+                ReadState::Ready(TrackInfo {
+                    title: None,
+                    length: Length::new(200 * 44_100, 44_100),
+                    channels: 2,
+                })
+            } else {
+                ReadState::Error(burnarr_project::ReadError::Missing)
+            })
+        })
+    }
+
+    fn open_window<'a>(
+        cx: &'a mut TestAppContext,
+        dialogs: &Dialogs,
+    ) -> (gpui::Entity<MainWindow>, &'a mut VisualTestContext) {
+        cx.update(super::super::bind_keys);
+        let (track_io, project_io) = (dialogs.track_io(read_existing()), dialogs.project_io());
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            MainWindow::new(track_io, window, cx).with_project_io(project_io)
+        });
+        cx.update(|window, cx| {
+            let focus = view.read(cx).focus.clone();
+            window.focus(&focus, cx);
+        });
+        (view, cx)
+    }
+
+    fn title(view: &gpui::Entity<MainWindow>, cx: &mut VisualTestContext) -> String {
+        view.read_with(cx, |this, _| this.title())
+    }
+
+    fn touch(path: &Path) -> PathBuf {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, b"").unwrap();
+        path.to_owned()
+    }
+
+    #[gpui::test]
+    fn saving_an_untitled_project_asks_where_and_adds_the_burn_extension(cx: &mut TestAppContext) {
+        let dir = TempDir::new("save-untitled");
+        let song = touch(&dir.0.join("Summer").join("01 a.flac"));
+        let dialogs = Dialogs::default();
+        dialogs.tracks.borrow_mut().push(vec![song]);
+        dialogs
+            .save
+            .borrow_mut()
+            .push(Some(dir.0.join("Summer mix")));
+        let (view, cx) = open_window(cx, &dialogs);
+        assert_eq!(title(&view, cx), "Untitled");
+
+        cx.simulate_keystrokes("ctrl-o");
+        cx.run_until_parked();
+        assert_eq!(title(&view, cx), "Untitled •");
+        cx.simulate_keystrokes("ctrl-s");
+        cx.run_until_parked();
+
+        assert_eq!(*dialogs.suggested.borrow(), ["Untitled.burn"]);
+        let saved = std::fs::read_to_string(dir.0.join("Summer mix.burn")).unwrap();
+        assert!(saved.contains(r#""path": "Summer/01 a.flac""#), "{saved}");
+        assert_eq!(title(&view, cx), "Summer mix.burn");
+        view.read_with(cx, |this, _| assert_eq!(this.name(), "Summer mix"));
+    }
+
+    #[gpui::test]
+    fn changes_show_the_marker_and_save_writes_to_the_same_file_without_asking(
+        cx: &mut TestAppContext,
+    ) {
+        let dir = TempDir::new("save-again");
+        let dialogs = Dialogs::default();
+        dialogs
+            .tracks
+            .borrow_mut()
+            .push(vec![touch(&dir.0.join("a.wav"))]);
+        dialogs.save.borrow_mut().push(Some(dir.0.join("mix.burn")));
+        let (view, cx) = open_window(cx, &dialogs);
+        cx.simulate_keystrokes("ctrl-o ctrl-shift-s");
+        cx.run_until_parked();
+        assert_eq!(title(&view, cx), "mix.burn");
+
+        let two_seconds = cx.debug_bounds("gap-two-seconds").expect("2-second gaps");
+        cx.simulate_click(two_seconds.center(), Modifiers::none());
+        assert_eq!(title(&view, cx), "mix.burn •");
+
+        cx.simulate_keystrokes("ctrl-s");
+        cx.run_until_parked();
+        assert_eq!(dialogs.suggested.borrow().len(), 1, "Save didn't ask again");
+        assert_eq!(title(&view, cx), "mix.burn");
+        let saved = std::fs::read_to_string(dir.0.join("mix.burn")).unwrap();
+        assert!(saved.contains(r#""gapMode": "twoSeconds""#), "{saved}");
+
+        cx.simulate_keystrokes("delete");
+        assert_eq!(title(&view, cx), "mix.burn •", "removing is a change");
+    }
+
+    #[gpui::test]
+    fn cancelling_save_as_changes_nothing(cx: &mut TestAppContext) {
+        let dialogs = Dialogs::default();
+        dialogs
+            .tracks
+            .borrow_mut()
+            .push(vec![PathBuf::from("D:/a.wav")]);
+        dialogs.save.borrow_mut().push(None);
+        let (view, cx) = open_window(cx, &dialogs);
+        cx.simulate_keystrokes("ctrl-o ctrl-s");
+        cx.run_until_parked();
+        assert_eq!(title(&view, cx), "Untitled •");
+    }
+
+    #[gpui::test]
+    fn opening_a_project_reads_its_tracks_again_and_missing_files_are_error_rows(
+        cx: &mut TestAppContext,
+    ) {
+        let dir = TempDir::new("open");
+        touch(&dir.0.join("Summer").join("01 a.flac"));
+        let file = dir.0.join("Summer mix.burn");
+        std::fs::write(
+            &file,
+            r#"{ "format": "burnarr-project", "version": 1, "gapMode": "twoSeconds",
+                 "tracks": [ { "path": "Summer/01 a.flac" }, { "path": "Summer/02 gone.flac" } ] }"#,
+        )
+        .unwrap();
+        let dialogs = Dialogs::default();
+        dialogs
+            .tracks
+            .borrow_mut()
+            .push(vec![PathBuf::from("D:/old.wav")]);
+        dialogs.open.borrow_mut().push(Some(file));
+        let (view, cx) = open_window(cx, &dialogs);
+        cx.simulate_keystrokes("ctrl-o");
+
+        cx.simulate_keystrokes("ctrl-shift-o");
+        cx.run_until_parked();
+
+        view.read_with(cx, |this, _| {
+            let project = this.project();
+            let problems: Vec<_> = project.tracks().iter().map(|t| t.problem()).collect();
+            assert_eq!(problems, [None, Some(Problem::Missing)]);
+            assert_eq!(project.tracks()[0].length_text(), "03:20");
+            assert_eq!(
+                project.tracks()[1].path(),
+                dir.0.join("Summer").join("02 gone.flac")
+            );
+            assert_eq!(project.gap_mode(), GapMode::TwoSeconds);
+            assert!(this.selection().is_empty());
+        });
+        assert_eq!(title(&view, cx), "Summer mix.burn");
+        assert!(cx.debug_bounds("track-problem-1").is_some());
+    }
+
+    #[gpui::test]
+    fn a_project_from_a_newer_burnarr_is_refused_and_the_current_one_kept(cx: &mut TestAppContext) {
+        let dir = TempDir::new("open-newer");
+        let file = dir.0.join("future.burn");
+        std::fs::write(&file, r#"{ "format": "burnarr-project", "version": 2 }"#).unwrap();
+        let dialogs = Dialogs::default();
+        dialogs
+            .tracks
+            .borrow_mut()
+            .push(vec![PathBuf::from("D:/a.wav")]);
+        dialogs.open.borrow_mut().push(Some(file));
+        let (view, cx) = open_window(cx, &dialogs);
+        cx.simulate_keystrokes("ctrl-o ctrl-shift-o");
+        cx.run_until_parked();
+
+        assert!(cx.has_pending_prompt());
+        view.read_with(cx, |this, _| assert_eq!(this.project().tracks().len(), 1));
+        assert_eq!(title(&view, cx), "Untitled •");
+    }
+
+    #[gpui::test]
+    fn open_file_opens_a_project_named_on_the_command_line(cx: &mut TestAppContext) {
+        let dir = TempDir::new("open-arg");
+        let file = dir.0.join("mix.burn");
+        std::fs::write(
+            &file,
+            r#"{ "format": "burnarr-project", "version": 1, "gapMode": "gapless", "tracks": [] }"#,
+        )
+        .unwrap();
+        let (view, cx) = open_window(cx, &Dialogs::default());
+
+        view.update_in(cx, |this, window, cx| this.open_file(file, window, cx));
+
+        assert_eq!(title(&view, cx), "mix.burn");
+        assert!(!cx.has_pending_prompt());
+    }
+
+    #[gpui::test]
+    fn new_starts_an_empty_untitled_project(cx: &mut TestAppContext) {
+        let dialogs = Dialogs::default();
+        dialogs
+            .tracks
+            .borrow_mut()
+            .push(vec![PathBuf::from("D:/a.wav")]);
+        let (view, cx) = open_window(cx, &dialogs);
+        cx.simulate_keystrokes("ctrl-o");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("ctrl-n");
+        view.read_with(cx, |this, _| assert!(this.project().tracks().is_empty()));
+        assert_eq!(title(&view, cx), "Untitled");
+    }
+}

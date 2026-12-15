@@ -3,6 +3,10 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
+mod project_file;
+
+pub use project_file::ProjectIo;
+
 use burnarr_project::{
     Capacity, CapacityLevel, Direction, GapMode, Mode, MoveBlocked, Nav, Problem, Project,
     ReadState, Selection, Track, TrackId, layout,
@@ -59,6 +63,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-down", FocusNext, list),
         KeyBinding::new("ctrl-space", ToggleFocused, list),
     ]);
+    project_file::bind_keys(cx);
 }
 
 /// Opens the file dialog for Add tracks; resolves to the chosen files, or
@@ -83,6 +88,12 @@ pub struct MainWindow {
     focus: FocusHandle,
     scroll: ScrollHandle,
     io: TrackIo,
+    /// The project's `.burn` file, once saved or opened.
+    file: Option<PathBuf>,
+    project_io: ProjectIo,
+    /// Counts the projects this window has held, so a read started for a
+    /// replaced project is ignored.
+    generation: u64,
     _activation: Subscription,
 }
 
@@ -102,6 +113,9 @@ impl MainWindow {
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             io,
+            file: None,
+            project_io: crate::project_io::project_io(),
+            generation: 0,
             _activation: activation,
         }
     }
@@ -274,10 +288,11 @@ impl MainWindow {
     /// Reads one track's file in the background and records what it found.
     fn read(&mut self, id: TrackId, path: PathBuf, cx: &mut Context<Self>) {
         let read = (self.io.read_track)(path, cx);
+        let generation = self.generation;
         cx.spawn(async move |this, cx| {
             let state = read.await;
             this.update(cx, |this, cx| {
-                if this.project.set_read_state(id, state) {
+                if this.generation == generation && this.project.set_read_state(id, state) {
                     cx.notify();
                 }
             })
@@ -330,8 +345,9 @@ impl Render for MainWindow {
             .key_context("MainWindow")
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::add_tracks));
+        let root = self.project_actions(root, cx);
         self.list_actions(root, cx).size_full().child(
-            WindowFrame::new().child(
+            WindowFrame::new().document(self.title()).child(
                 div()
                     .flex()
                     .flex_col()
@@ -482,7 +498,7 @@ impl MainWindow {
                         TrackedText::new("Audio CD project", typography::LABEL)
                             .color(color::TEXT_MUTED),
                     )
-                    .child(typography::TITLE.apply(div()).child("Untitled")),
+                    .child(typography::TITLE.apply(div()).child(self.name())),
             )
             .child(
                 div()

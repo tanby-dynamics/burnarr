@@ -3,12 +3,14 @@
 //! Pure and GPUI-free. Reading audio files happens elsewhere (`burnarr-audio`);
 //! the results come back here through [`Project::set_read_state`].
 
+mod file;
 mod layout;
 mod natural;
 mod selection;
 
 use std::path::{Path, PathBuf};
 
+pub use file::{EXTENSION, OpenError, project_name, with_extension};
 pub use layout::{
     Capacity, CapacityLevel, DiscLayout, GAP_SECTORS, SAMPLES_PER_SECTOR, SECTORS_PER_SECOND,
     TrackLayout, layout,
@@ -303,6 +305,11 @@ impl Project {
     pub fn add(&mut self, paths: impl IntoIterator<Item = PathBuf>) -> Vec<TrackId> {
         let mut paths: Vec<PathBuf> = paths.into_iter().collect();
         paths.sort_by(|a, b| natural::cmp_paths(a, b));
+        self.add_in_order(paths)
+    }
+
+    /// Appends files to the end as new tracks in the order given.
+    fn add_in_order(&mut self, paths: impl IntoIterator<Item = PathBuf>) -> Vec<TrackId> {
         let mut ids = Vec::new();
         for path in paths {
             let id = TrackId(self.next_id);
@@ -314,7 +321,13 @@ impl Project {
             });
             ids.push(id);
         }
+        self.changed |= !ids.is_empty();
         ids
+    }
+
+    /// Records that the project now matches its saved file.
+    pub fn mark_saved(&mut self) {
+        self.changed = false;
     }
 
     /// Moves each of the `selected` tracks one place up or down, past its
@@ -750,6 +763,7 @@ mod tests {
     fn moving_or_removing_tracks_marks_the_project_changed() {
         let mut project = Project::new();
         let ids = project.add(["a.wav", "b.wav"].map(PathBuf::from));
+        project.mark_saved();
         assert!(!project.move_tracks(&ids[..1], Direction::Up));
         assert!(
             !project.is_changed(),
@@ -760,8 +774,20 @@ mod tests {
 
         let mut project = Project::new();
         let ids = project.add(["a.wav"].map(PathBuf::from));
+        project.mark_saved();
         project.remove(&ids);
         assert!(project.is_changed());
+    }
+
+    #[test]
+    fn adding_tracks_marks_the_project_changed_and_saving_clears_it() {
+        let mut project = Project::new();
+        project.add(Vec::new());
+        assert!(!project.is_changed(), "adding nothing is no change");
+        project.add(["a.wav"].map(PathBuf::from));
+        assert!(project.is_changed());
+        project.mark_saved();
+        assert!(!project.is_changed());
     }
 
     #[test]
