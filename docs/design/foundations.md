@@ -25,8 +25,8 @@ Each neon signal has exactly one meaning. Pick the signal by meaning, never by l
 | `neon-cyan` | `#2EF2FF` | Act / selected | Primary buttons, links, selection, active tab, checkbox accent, the wordmark | Status that isn't selection |
 | `neon-burn` | `#FF7A1A` | Burning | The Burn button, burn progress, "writing" badge, Burn dialog title | Anything else, including warnings |
 | `neon-play` | `#FF4FD8` | Audio playing | Preview buttons while playing, now-playing row, preview deck | Selection, branding |
-| `neon-ok` | `#C6FF4A` | Ready / fits / success | Capacity under 95%, blank disc badge, verified, success state, readout accents | Actions |
-| `neon-warn` | `#FFE14D` | Attention | Focus ring, capacity over 95%, erase warnings, disabled-reason text | Errors that block |
+| `neon-ok` | `#C6FF4A` | Ready / fits / success | Capacity up to 74:00, blank disc badge, verified, success state, readout accents | Actions |
+| `neon-warn` | `#FFE14D` | Attention | Focus ring, capacity past 74:00, erase warnings, disabled-reason text | Errors that block |
 | `neon-error` | `#FF4A5C` | Error / destructive | Over capacity, failed burn, invalid input, remove/delete actions | Plain emphasis |
 
 Every signal has a matching `--glow-*` token: the same colour at reduced alpha for shadows.

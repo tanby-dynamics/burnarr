@@ -69,7 +69,7 @@ Burning is the one operation that can ruin a disc, so it is the loudest state in
 
 ### Capacity
 
-Capacity is always visible in the main window footer. Adding tracks past 95% turns the meter yellow; past 100% turns it red, disables Burn with "Over by 04:02, remove tracks to fit", and the meter readout states the overage.
+Capacity is always visible in the main window footer. Adding tracks past 74:00 turns the meter yellow (the project no longer fits a 74-minute disc); past 80:00 turns it red, disables Burn with "Over by 04:02, remove tracks to fit", and the meter readout states the overage.
 
 ## Drag and drop
 

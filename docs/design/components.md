@@ -95,7 +95,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 
 **Classes:** `.meter` with `data-state="ok|warn|error"` and `--fill`, `.meter__fill`, `.meter__tick`.
 
-- A segmented LCD bar measuring the project against the disc: lime under 95%, yellow from 95% to 100%, red over.
+- A segmented LCD bar measuring the project against the disc: lime up to 74:00, yellow past 74:00 up to and including 80:00 (it won't fit a 74-minute disc), red over 80:00.
 - A readout above it states "used / capacity" in the same colour, with a label ("8 TRACKS · 80 MIN CD-R").
 - Ticks mark standard lengths (74:00 on an 80-minute disc). Over capacity, the bar is full and red, and the readout shows how much is over.
 

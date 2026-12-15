@@ -1,0 +1,41 @@
+# Burnarr
+
+Burnarr builds an audio CD from a list of audio files and burns it to a blank disc.
+
+## Language
+
+### Building a project
+
+**Project**:
+An ordered list of **Tracks** and a **Gap mode**, to be burned to one audio CD, saved as a `.burn` file. Its name is the `.burn` file's name.
+_Avoid_: Compilation, session, playlist
+
+**Gap mode**:
+Whether a **Project's** **Tracks** play straight into each other (gapless) or with two seconds of silence between them (2-second gaps).
+_Avoid_: Track gaps, pause, pregap (except when talking about the disc format)
+
+**Track**:
+One entry in a **Project**: an audio file at a position in the list, which becomes one track on the disc.
+_Avoid_: Song, file (except when talking about the audio file itself)
+
+**Capacity**:
+How much of the disc the **Project** fills: its **Tracks'** total length plus the silence the disc needs (two seconds before the first **Track**, and the gaps when the **Gap mode** has them), measured against an 80-minute CD-R (80:00).
+_Avoid_: Metrics, usage, size
+
+### Burning
+
+**Disc**:
+The physical optical disc in a **Drive**. Say "CD-R" or "CD-RW" only when naming its type.
+_Avoid_: CD, media
+
+**Blank disc**:
+A **Disc** with nothing written on it, which a **Project** can be burned to.
+_Avoid_: Empty disc, new disc
+
+**Drive**:
+An optical drive that can write **Discs**.
+_Avoid_: Burner, device, recorder
+
+**Burn**:
+To write a **Project** to a **Blank disc** in a **Drive**, which turns it into an audio CD.
+_Avoid_: Write, record (in UI copy)
