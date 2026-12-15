@@ -1,11 +1,14 @@
 use gpui::{
-    App, IntoElement, ParentElement, RenderOnce, Rgba, SharedString, Styled, Window, div, px, svg,
+    App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Rgba,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, svg,
 };
 
 use crate::{
     Icon,
-    tokens::{color, radius, space, typography},
+    tokens::{color, radius, size, space, typography},
 };
+
+type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// Which signal an [`Alert`] carries, and so its colour and icon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,11 +41,13 @@ impl AlertKind {
 
 /// An inline message about the region it sits at the top of (`.alert` in
 /// `components.css`): a signal-coloured border and icon, with the text in
-/// `text-primary`. See "Alerts" in `docs/design/components.md`.
+/// `text-primary`, and optionally a dismiss button. See "Alerts" in
+/// `docs/design/components.md`.
 #[derive(IntoElement)]
 pub struct Alert {
     kind: AlertKind,
     text: SharedString,
+    dismiss: Option<(SharedString, ClickHandler)>,
 }
 
 impl Alert {
@@ -50,12 +55,29 @@ impl Alert {
         Self {
             kind,
             text: text.into(),
+            dismiss: None,
         }
     }
 
     /// `.alert--error`.
     pub fn error(text: impl Into<SharedString>) -> Self {
         Self::new(AlertKind::Error, text)
+    }
+
+    /// `.alert--warn`.
+    pub fn warn(text: impl Into<SharedString>) -> Self {
+        Self::new(AlertKind::Warn, text)
+    }
+
+    /// Adds a close button (`.alert__dismiss`) that calls `handler`. `id`
+    /// names the button; it is also its debug selector in tests.
+    pub fn on_dismiss(
+        mut self,
+        id: impl Into<SharedString>,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.dismiss = Some((id.into(), Box::new(handler)));
+        self
     }
 }
 
@@ -88,5 +110,32 @@ impl RenderOnce for Alert {
                     .text_color(color::TEXT_PRIMARY)
                     .child(self.text),
             )
+            .when_some(self.dismiss, |el, (id, handler)| {
+                let selector = id.to_string();
+                // `.alert__dismiss`: a full-size target that reaches into the
+                // alert's padding instead of making it taller.
+                el.child(
+                    div()
+                        .id(ElementId::Name(id.clone()))
+                        .debug_selector(move || selector)
+                        .group(id.clone())
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .size(size::TARGET_MIN)
+                        .my(-space::S3)
+                        .mr(-space::S2)
+                        .rounded(radius::MD)
+                        .child(
+                            svg()
+                                .path(Icon::Close.path())
+                                .size(px(16.))
+                                .text_color(color::TEXT_MUTED)
+                                .group_hover(id, |style| style.text_color(color::TEXT_PRIMARY)),
+                        )
+                        .on_click(handler),
+                )
+            })
     }
 }

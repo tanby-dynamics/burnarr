@@ -2,6 +2,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod main_window;
+mod skipped;
 mod track_io;
 
 use burnarr_ui::Assets;

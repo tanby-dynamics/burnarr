@@ -16,6 +16,10 @@ use symphonia::core::formats::{FormatOptions, FormatReader, Track, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
+mod gather;
+
+pub use gather::{Gathered, gather};
+
 /// The file extensions burnarr reads, lowercase and without the dot.
 pub const EXTENSIONS: [&str; 6] = ["wav", "flac", "mp3", "ogg", "aif", "aiff"];
 
