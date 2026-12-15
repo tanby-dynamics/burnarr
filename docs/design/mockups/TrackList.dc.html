@@ -34,7 +34,7 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <h1 style="margin:0; font-size:28px; font-weight:600">Summer Drive Mix</h1>
 </div>
 <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center">
-<button type="button" style="height:44px; padding:0 20px; border-radius:4px; border:2px solid #2EF2FF; background:#081226; color:#2EF2FF; font-weight:600; font-size:15px; box-shadow:0 0 8px rgba(46,242,255,.45); display:flex; align-items:center; gap:8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add tracks</button>
+<button type="button" style="height:44px; padding:0 20px; border-radius:4px; border:2px solid #2EF2FF; background:#081226; color:#2EF2FF; font-weight:600; font-size:15px; box-shadow:0 0 8px rgba(46,242,255,.45); display:flex; align-items:center; gap:8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add tracks…</button>
 <div style="display:flex; border:1px solid #1B3468; border-radius:4px; background:#0C1A36">
 <button type="button" aria-label="Move selected track up" onClick="{{moveUp}}" style="width:44px; height:44px; border:0; border-right:1px solid #1B3468; background:transparent; color:#2EF2FF"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
 <button type="button" aria-label="Move selected track down" onClick="{{moveDown}}" style="width:44px; height:44px; border:0; border-right:1px solid #1B3468; background:transparent; color:#2EF2FF"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button>
@@ -55,7 +55,7 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7A8FBF" stroke-width="3" stroke-linecap="round" aria-hidden="true" style="cursor:grab"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"></path></svg>
 <button type="button" onClick="{{t.select}}" style="display:flex; flex-direction:column; align-items:flex-start; min-width:0; min-height:44px; justify-content:center; padding:0; border:0; background:transparent; color:inherit; text-align:left"><span style="max-width:100%; font-weight:600; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:{{t.titleColor}}">{{t.title}}</span><span style="font-size:13px; color:#9DB0D8">{{t.artist}}</span></button>
 <span style="font-size:13px; color:#9DB0D8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{t.file}}</span>
-<span style="font-size:15px; font-weight:500; font-variant-numeric:tabular-nums">{{t.len}}</span>
+<span style="font-size:15px; font-weight:500; font-variant-numeric:tabular-nums; color:{{t.lenColor}}">{{t.len}}</span>
 <button type="button" aria-label="{{t.playLabel}}" onClick="{{t.toggle}}" style="width:40px; height:40px; border-radius:999px; border:2px solid {{t.btn}}; background:transparent; color:{{t.btn}}; box-shadow:{{t.btnGlow}}; display:flex; align-items:center; justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{t.icon}}"></path></svg></button>
 </div>
 </sc-for>
@@ -95,7 +95,9 @@ class Component extends DCLogic {
         { id: 5, title: 'Arcade After Hours', artist: 'Pixel Choir', file: 'arcade_after_hours.ogg', s: 168 },
         { id: 6, title: 'Satellite Slow Dance', artist: 'Vector Bloom', file: 'satellite-slow-dance.wav', s: 284 },
         { id: 7, title: 'Mall Rat Anthem', artist: 'Cassette Kids', file: 'mall_rat_anthem.mp3', s: 199 },
-        { id: 8, title: 'Last Bus Home', artist: 'Polaroid Sun', file: '08 Last Bus Home.aiff', s: 326 }
+        { id: 8, title: 'Last Bus Home', artist: 'Polaroid Sun', file: '08 Last Bus Home.aiff', s: 326 },
+        { id: 9, file: '09 Streetlight Coda.flac', reading: true },
+        { id: 10, file: '10 Rewind.mp3', reading: true }
       ]
     };
   }
@@ -110,17 +112,18 @@ class Component extends DCLogic {
   renderVals() {
     const { tracks, sel, playing } = this.state;
     const play = 'M7 4l13 8-13 8z', pause = 'M6 4h4v16H6zM14 4h4v16h-4z';
-    const total = tracks.reduce((a, t) => a + t.s, 0), cap = 80 * 60;
+    const total = tracks.reduce((a, t) => a + (t.s || 0), 0), cap = 80 * 60;
     const capColor = total > cap ? '#FF4A5C' : total > 74 * 60 ?'#FFE14D' : '#C6FF4A';
     const cur = playing >= 0 ? tracks[playing] : null;
     return {
       tracks: tracks.map((t, i) => {
         const isP = i === playing, isS = i === sel;
         return {
-          n: String(i + 1).padStart(2, '0'), title: t.title, artist: t.artist, file: t.file, len: this.fmt(t.s),
+          n: String(i + 1).padStart(2, '0'), title: t.reading ? t.file : t.title, artist: t.reading ? '' : t.artist, file: t.file,
+          len: t.reading ? '--:--' : this.fmt(t.s), lenColor: t.reading ? '#7A8FBF' : '#E6EEFF',
           css: isP ? 'background:rgba(255,79,216,.08);box-shadow:inset 0 0 0 1px #FF4FD8,0 0 14px rgba(255,79,216,.3)' : isS ? 'background:#122650;box-shadow:inset 3px 0 0 #2EF2FF' : '',
           accent: isP ? '#FF4FD8' : isS ? '#2EF2FF' : '#7A8FBF',
-          titleColor: isP ? '#FF4FD8' : isS ? '#2EF2FF' : '#E6EEFF',
+          titleColor: isP ? '#FF4FD8' : isS ? '#2EF2FF' : t.reading ? '#7A8FBF' : '#E6EEFF',
           btn: isP ? '#FF4FD8' : isS ? '#2EF2FF' : '#3A5590',
           btnGlow: isP ? '0 0 12px rgba(255,79,216,.6)' : 'none',
           icon: isP ? pause : play, playLabel: (isP ? 'Pause ' : 'Preview ') + t.title,

@@ -10,6 +10,8 @@ publish = false
 [workspace.dependencies]
 gpui = "0.3.0"
 gpui_platform = "0.3.0"
+burnarr-audio = { path = "crates/burnarr-audio" }
+burnarr-project = { path = "crates/burnarr-project" }
 burnarr-ui = { path = "crates/burnarr-ui" }
 
 [workspace.lints.clippy]

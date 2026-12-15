@@ -6,9 +6,15 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
-gpui.workspace = true
+burnarr-audio.workspace = true
+burnarr-project.workspace = true
 burnarr-ui.workspace = true
+gpui.workspace = true
 gpui_platform.workspace = true
+rfd = "0.15"
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true
