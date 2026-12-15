@@ -36,6 +36,10 @@ _Avoid_: Empty disc, new disc
 An optical drive that can write **Discs**.
 _Avoid_: Burner, device, recorder
 
+**Disc status**:
+Whether the **Disc** in a **Drive** can be burned to: Ready (a **Blank disc**), No disc, Not blank, Not supported (a **Disc** or **Drive** that can't burn an audio CD), or Busy (the **Drive** is in use by another app, or still finishing an earlier job).
+_Avoid_: Media state, drive state
+
 **Burn**:
 To write a **Project** to a **Blank disc** in a **Drive**, which turns it into an audio CD.
 _Avoid_: Write, record (in UI copy)
