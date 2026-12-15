@@ -69,6 +69,39 @@ impl Track {
         }
     }
 
+    /// Why this track can't be burned, if it can't. A track still being read
+    /// has no problem yet.
+    pub fn problem(&self) -> Option<Problem> {
+        match &self.read_state {
+            ReadState::Reading => None,
+            ReadState::Error(ReadError::Missing) => Some(Problem::Missing),
+            ReadState::Error(ReadError::Unreadable) => Some(Problem::Unreadable),
+            // Rejected, never downmixed.
+            ReadState::Ready(info) if info.channels > MAX_CHANNELS => {
+                Some(Problem::TooManyChannels)
+            }
+            // Never padded: a CD track is at least 4 seconds.
+            ReadState::Ready(info)
+                if info.length.frames() < MIN_SECONDS * u64::from(info.length.sample_rate()) =>
+            {
+                Some(Problem::TooShort)
+            }
+            ReadState::Ready(_) => None,
+        }
+    }
+
+    /// The red reason an error row shows in place of its file name.
+    pub fn problem_text(&self) -> Option<String> {
+        self.problem().map(|problem| match problem {
+            Problem::Missing => format!("File not found · {}", self.path.display()),
+            Problem::Unreadable => "Can't read this file".to_owned(),
+            Problem::TooShort => "Shorter than 4 seconds, too short to burn".to_owned(),
+            Problem::TooManyChannels => {
+                "5.1 audio isn't supported, only mono and stereo".to_owned()
+            }
+        })
+    }
+
     /// The length as shown in the track list: `mm:ss`, or "--:--" until known.
     pub fn length_text(&self) -> String {
         self.length()
@@ -101,6 +134,33 @@ pub enum ReadError {
     Missing,
     /// The file is there but isn't audio burnarr can read.
     Unreadable,
+}
+
+/// The shortest track a CD can hold (300 sectors).
+const MIN_SECONDS: u64 = 4;
+/// Mono and stereo only.
+const MAX_CHANNELS: u16 = 2;
+
+/// Why a track can't be burned. Its row shows as an error row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Problem {
+    /// No file at the track's path.
+    Missing,
+    /// The file is there but isn't audio burnarr can read.
+    Unreadable,
+    /// Under 4 seconds.
+    TooShort,
+    /// More than two channels.
+    TooManyChannels,
+}
+
+impl Problem {
+    /// Whether the track's file is read again when the window gets focus
+    /// back, so restoring or fixing the file fixes its row. A file's length
+    /// and channels don't change by themselves, so those aren't re-read.
+    pub fn read_again_on_focus(self) -> bool {
+        matches!(self, Problem::Missing | Problem::Unreadable)
+    }
 }
 
 /// The exact length of a track, in frames at its own sample rate.
@@ -275,6 +335,17 @@ impl Project {
             .iter()
             .map(|track| selected.contains(&track.id))
             .collect()
+    }
+
+    /// The error alert shown while any track can't be burned.
+    pub fn problem_alert(&self) -> Option<String> {
+        match self.tracks.iter().filter(|t| t.problem().is_some()).count() {
+            0 => None,
+            1 => Some("1 track can't be burned. Remove it, or fix its file.".to_owned()),
+            n => Some(format!(
+                "{n} tracks can't be burned. Remove them, or fix their files."
+            )),
+        }
     }
 
     /// Records what reading a track's file found. Returns false, changing
@@ -501,6 +572,102 @@ mod tests {
         );
         assert_eq!(MoveBlocked::AtTop.to_string(), "Already at the top");
         assert_eq!(MoveBlocked::AtBottom.to_string(), "Already at the bottom");
+    }
+
+    fn read_as(state: ReadState) -> Track {
+        let (mut project, id) = one_track(r"D:\Music\Summer\04 x.flac");
+        project.set_read_state(id, state);
+        project.tracks()[0].clone()
+    }
+
+    fn read_with(frames: u64, sample_rate: u32, channels: u16) -> Track {
+        read_as(ReadState::Ready(TrackInfo {
+            title: Some("x".to_owned()),
+            length: Length::new(frames, sample_rate),
+            channels,
+        }))
+    }
+
+    #[test]
+    fn a_missing_file_is_a_problem_naming_the_path_it_looked_for() {
+        let track = read_as(ReadState::Error(ReadError::Missing));
+        assert_eq!(track.problem(), Some(Problem::Missing));
+        assert_eq!(
+            track.problem_text().as_deref(),
+            Some(r"File not found · D:\Music\Summer\04 x.flac")
+        );
+        assert_eq!(track.length_text(), "--:--");
+    }
+
+    #[test]
+    fn a_file_that_cant_be_read_is_a_problem() {
+        let track = read_as(ReadState::Error(ReadError::Unreadable));
+        assert_eq!(track.problem(), Some(Problem::Unreadable));
+        assert_eq!(
+            track.problem_text().as_deref(),
+            Some("Can't read this file")
+        );
+        assert_eq!(track.length_text(), "--:--");
+    }
+
+    #[test]
+    fn a_track_under_four_seconds_is_too_short_and_still_shows_its_length() {
+        let track = read_with(4 * 48_000 - 1, 48_000, 2);
+        assert_eq!(track.problem(), Some(Problem::TooShort));
+        assert_eq!(
+            track.problem_text().as_deref(),
+            Some("Shorter than 4 seconds, too short to burn")
+        );
+        assert_eq!(track.length_text(), "00:03");
+        assert_eq!(read_with(4 * 48_000, 48_000, 2).problem(), None);
+    }
+
+    #[test]
+    fn more_than_two_channels_is_a_problem_and_still_shows_its_length() {
+        let track = read_with(200 * 44_100, 44_100, 6);
+        assert_eq!(track.problem(), Some(Problem::TooManyChannels));
+        assert_eq!(
+            track.problem_text().as_deref(),
+            Some("5.1 audio isn't supported, only mono and stereo")
+        );
+        assert_eq!(track.length_text(), "03:20");
+        assert_eq!(read_with(200 * 44_100, 44_100, 1).problem(), None);
+        assert_eq!(
+            read_with(200 * 44_100, 44_100, 3).problem(),
+            Some(Problem::TooManyChannels)
+        );
+    }
+
+    #[test]
+    fn reading_and_good_tracks_have_no_problem() {
+        assert_eq!(read_as(ReadState::Reading).problem(), None);
+        assert_eq!(read_with(200 * 44_100, 44_100, 2).problem(), None);
+        assert_eq!(read_with(200 * 44_100, 44_100, 2).problem_text(), None);
+    }
+
+    #[test]
+    fn only_missing_and_unreadable_files_are_read_again() {
+        assert!(Problem::Missing.read_again_on_focus());
+        assert!(Problem::Unreadable.read_again_on_focus());
+        assert!(!Problem::TooShort.read_again_on_focus());
+        assert!(!Problem::TooManyChannels.read_again_on_focus());
+    }
+
+    #[test]
+    fn the_error_alert_counts_the_tracks_that_cant_be_burned() {
+        let mut project = Project::new();
+        assert_eq!(project.problem_alert(), None);
+        let ids = project.add(["a", "b", "c"].map(PathBuf::from));
+        project.set_read_state(ids[0], ReadState::Error(ReadError::Missing));
+        assert_eq!(
+            project.problem_alert().as_deref(),
+            Some("1 track can't be burned. Remove it, or fix its file.")
+        );
+        project.set_read_state(ids[2], ReadState::Error(ReadError::Unreadable));
+        assert_eq!(
+            project.problem_alert().as_deref(),
+            Some("2 tracks can't be burned. Remove them, or fix their files.")
+        );
     }
 
     #[test]

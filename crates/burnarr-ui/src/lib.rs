@@ -5,6 +5,7 @@
 //! design docs, not the generated code. See `docs/design/README.md` for what
 //! each token is for and the rules every Burnarr UI follows.
 
+mod alert;
 mod assets;
 mod button;
 mod fonts;
@@ -21,6 +22,7 @@ mod codegen;
 
 use gpui::{App, FontWeight, Pixels, Rgba, Styled, relative};
 
+pub use alert::{Alert, AlertKind};
 pub use assets::Assets;
 pub use button::Button;
 pub use ground::{Ground, paint_twill};

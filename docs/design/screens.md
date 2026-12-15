@@ -23,6 +23,7 @@ States:
 
 - **Empty project:** the panel shows the empty state ("No tracks yet", Add tracks…); the toolbar is off with "Select tracks to move". Burn is disabled: "Add tracks to burn".
 - **Reading:** a row whose file is still being read shows the filename as its title and "--:--" as its length, both in `text-dim`. When the read finishes it switches to the tag title and length. A reading row can be selected like any other.
+- **Tracks that can't be burned:** each shows as an error row: red track number, the error icon before the title, and the red reason in place of the file name ("File not found · <path>", "Can't read this file", "Shorter than 4 seconds, too short to burn", "5.1 audio isn't supported, only mono and stereo"). No red fill. The length column shows the real length for too-short and 5.1 tracks, "--:--" otherwise. A non-dismissable error alert sits at the top of the body, above the panel and any skipped-files warning: "2 tracks can't be burned. Remove them, or fix their files." Missing and unreadable files are read again when the window gets focus back. See [Tracks that can't be burned](patterns.md#tracks-that-cant-be-burned).
 - **Previewing:** the playing row and the deck are magenta; only one track plays.
 - **Over capacity:** meter and readout red, Burn disabled with the overage as its reason.
 - **No drive with a blank disc:** Burn stays enabled; the Burn dialog explains which drive needs what.
