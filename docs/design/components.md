@@ -139,11 +139,16 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 
 ## Menus
 
-**Classes:** `.menu`, `.menu__item` (`--danger`), `.menu__shortcut`, `.menu__sep`.
+**Classes:** `.menubar`, `.menu`, `.menu__item` (`--danger`, `[aria-disabled="true"]`), `.menu__shortcut`, `.menu__reason`, `.menu__sep`.
 
 - Context menus (right-click a track), the title-bar menus (File, Edit, Disc, Help) and "more" (`i-more`) menus.
 - Items are verbs; "…" when the item opens a dialog. Shortcuts right-aligned as readouts. Destructive items last, after a separator, in red.
-- `role="menu"` / `menuitem`; arrow keys move, Enter activates, Escape closes and returns focus.
+- **Disabled items** are dimmed to `text-dim` (a red item too) and keep their place; their reason is a second line under the label in `type-small` `neon-warn` text (`.menu__reason`, rule 8: never only a tooltip). Clicking one, Enter on it, or its shortcut does nothing, and the menu stays open.
+- **Menu bar** (`.menubar`): the menu headers sit at the right of the title bar, before the window controls, outside its drag area. Clicking a header opens its menu under it and clicking it again closes it; while one is open, pointing at another header opens that one. The open menu's header, and the highlighted header while the bar has focus, fill `denim-600`.
+- **Context menu:** opens with its top-left corner at the pointer, moved in to stay 8px inside the window.
+- Clicking outside a menu closes it. Menus draw above everything but modals, and while a modal is open the menu bar does nothing.
+- `role="menubar"` / `menu` / `menuitem`; ↑/↓ move between items (wrapping round, skipping separators), ←/→ between the menu bar's menus, Enter activates, Escape closes and returns focus. Opened from the keyboard, a menu highlights its first item; the highlight follows the pointer too.
+- In GPUI: `MenuBar` (in `WindowFrame::menu_bar`) and `ContextMenu`, each with a `MenuState` entity; items are `MenuItem::new(label, action).shortcut(..).disabled_because(..).danger()`, and running one dispatches its action from where focus was, so an item and its shortcut always do the same thing. Shortcut readouts are plain GPUI text, not `TrackedText`: VT323 has no arrows, and only GPUI's text falls back to another face for "↑" and "↓".
 
 ## Tabs
 

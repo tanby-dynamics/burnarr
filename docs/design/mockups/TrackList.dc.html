@@ -19,14 +19,22 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 </helmet>
 <div class="denim" style="position:relative; width:100%; min-height:800px; box-sizing:border-box; color:#E6EEFF; font-family:'Chakra Petch',sans-serif; display:flex; flex-direction:column">
 
-<div style="display:flex; align-items:center; justify-content:space-between; gap:16px; padding:10px 20px; background:#081226; border-bottom:1px solid #1B3468">
+<div style="position:relative; z-index:4; display:flex; align-items:center; justify-content:space-between; gap:16px; padding:10px 20px; background:#081226; border-bottom:1px solid #1B3468">
 <div style="display:flex; align-items:center; gap:10px">
 <svg width="22" height="22" viewBox="0 0 76 76" fill="none" stroke="#2EF2FF" stroke-width="5" aria-hidden="true"><circle cx="38" cy="38" r="34"></circle><circle cx="38" cy="38" r="9"></circle></svg>
 <span style="font-family:Audiowide,sans-serif; font-size:18px; color:#2EF2FF; text-shadow:0 0 8px rgba(46,242,255,.6)">BURNARR</span>
 <span style="font-size:14px; color:#9DB0D8">— Summer Drive Mix.burn •</span>
 </div>
-<div style="display:flex; gap:18px; font-size:14px; color:#9DB0D8"><span onClick="{{askSave}}" title="Click to preview the save prompt that New, Open and closing the window show with unsaved changes" style="cursor:pointer">File</span><span>Edit</span><span>Disc</span><span>Help</span></div>
+<!-- The menu bar: click a header (or right-click a row) to see its menu. Items that are off are dimmed with their reason under them. -->
+<div role="menubar" style="position:relative; display:flex; gap:2px">
+<button type="button" role="menuitem" aria-expanded="{{fileOpen}}" onClick="{{openFile}}" style="{{fileCss}}">File</button><button type="button" role="menuitem" aria-expanded="{{editOpen}}" onClick="{{openEdit}}" style="{{editCss}}">Edit</button><button type="button" role="menuitem" aria-expanded="{{discOpen}}" onClick="{{openDisc}}" style="{{discCss}}">Disc</button><button type="button" role="menuitem" aria-expanded="{{helpOpen}}" onClick="{{openHelp}}" style="{{helpCss}}">Help</button>
+<div role="menu" aria-label="{{menuTitle}}" style="display:{{dropDisplay}}; position:absolute; top:calc(100% + 10px); right:0; flex-direction:column; min-width:220px; padding:6px; background:#0C1A36; border:1px solid #2A4A88; border-radius:4px; box-shadow:0 12px 30px rgba(0,0,0,.5); text-align:left">
+<sc-for list="{{menuItems}}" as="m">
+<div role="separator" style="display:{{m.sepDisplay}}; height:1px; margin:6px 4px; background:#1B3468"></div>
+<button type="button" role="menuitem" aria-disabled="{{m.off}}" onClick="{{m.run}}" style="display:{{m.itemDisplay}}; flex-direction:column; justify-content:center; min-height:36px; padding:4px 10px; border:0; border-radius:2px; background:transparent; text-align:left; cursor:{{m.cursor}}"><span style="display:flex; justify-content:space-between; align-items:center; gap:24px; width:100%"><span style="font-size:15px; color:{{m.color}}">{{m.label}}</span><span style="font-family:VT323,monospace; font-size:18px; color:#7A8FBF">{{m.shortcut}}</span></span><span style="display:{{m.reasonDisplay}}; font-size:13px; color:#FFE14D">{{m.reason}}</span></button>
+</sc-for>
 </div>
+</div></div>
 
 <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; padding:20px 28px">
 <div style="display:flex; flex-direction:column; gap:4px">
@@ -54,7 +62,7 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 </div>
 <div role="listbox" aria-multiselectable="true" aria-label="Tracks">
 <sc-for list="{{tracks}}" as="t" hint-placeholder-count="8">
-<div role="option" aria-selected="{{t.selected}}" draggable="true" onDragStart="{{t.dragStart}}" onDragOver="{{t.dragOver}}" onDrop="{{drop}}" onDragEnd="{{dragEnd}}" style="position:relative; display:grid; grid-template-columns:48px 28px minmax(0,1fr) minmax(0,220px) 80px 52px; gap:12px; align-items:center; min-height:54px; padding:0 12px; border-radius:3px; {{t.css}}">
+<div role="option" aria-selected="{{t.selected}}" onContextMenu="{{t.context}}" draggable="true" onDragStart="{{t.dragStart}}" onDragOver="{{t.dragOver}}" onDrop="{{drop}}" onDragEnd="{{dragEnd}}" style="position:relative; display:grid; grid-template-columns:48px 28px minmax(0,1fr) minmax(0,220px) 80px 52px; gap:12px; align-items:center; min-height:54px; padding:0 12px; border-radius:3px; {{t.css}}">
 <div aria-hidden="true" style="display:{{t.lineTop}}; position:absolute; left:12px; right:12px; top:0; height:0; border-bottom:2px dashed #2EF2FF"></div>
 <div aria-hidden="true" style="display:{{t.lineBottom}}; position:absolute; left:12px; right:12px; bottom:0; height:0; border-bottom:2px dashed #2EF2FF"></div>
 <span style="font-family:VT323,monospace; font-size:24px; color:{{t.accent}}">{{t.n}}</span>
@@ -92,7 +100,17 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 </div>
 </div>
 
-<!-- The save prompt: New, Open and closing the window with unsaved changes. The scrim starts below the title bar, which keeps working. -->
+<!-- Clicking anywhere else closes an open menu. -->
+<div onClick="{{closeMenu}}" onContextMenu="{{closeMenu}}" style="display:{{backdropDisplay}}; position:absolute; inset:0; z-index:2"></div>
+<!-- The track context menu, at the pointer. -->
+<div role="menu" aria-label="Track" style="display:{{ctxDisplay}}; position:absolute; left:{{ctxX}}; top:{{ctxY}}; z-index:3; flex-direction:column; min-width:220px; padding:6px; background:#0C1A36; border:1px solid #2A4A88; border-radius:4px; box-shadow:0 12px 30px rgba(0,0,0,.5)">
+<sc-for list="{{ctxItems}}" as="m">
+<div role="separator" style="display:{{m.sepDisplay}}; height:1px; margin:6px 4px; background:#1B3468"></div>
+<button type="button" role="menuitem" aria-disabled="{{m.off}}" onClick="{{m.run}}" style="display:{{m.itemDisplay}}; flex-direction:column; justify-content:center; min-height:36px; padding:4px 10px; border:0; border-radius:2px; background:transparent; text-align:left; cursor:{{m.cursor}}"><span style="display:flex; justify-content:space-between; align-items:center; gap:24px; width:100%"><span style="font-size:15px; color:{{m.color}}">{{m.label}}</span><span style="font-family:VT323,monospace; font-size:18px; color:#7A8FBF">{{m.shortcut}}</span></span><span style="display:{{m.reasonDisplay}}; font-size:13px; color:#FFE14D">{{m.reason}}</span></button>
+</sc-for>
+</div>
+
+<!-- The save prompt: New, Open, Exit and closing the window with unsaved changes. The scrim starts below the title bar, which keeps working. -->
 <div style="display:{{askDisplay}}; position:absolute; top:44px; left:0; right:0; bottom:0; background:rgba(4,9,20,.72); align-items:center; justify-content:center; padding:40px 20px; box-sizing:border-box">
 <div role="dialog" aria-modal="true" aria-labelledby="save-title" style="width:100%; max-width:480px; display:flex; flex-direction:column; background:#0C1A36; border:1px solid #2A4A88; border-radius:6px; box-shadow:0 24px 60px rgba(0,0,0,.6), 0 0 0 1px rgba(46,242,255,.15)">
 <div style="display:flex; align-items:center; gap:14px; padding:24px 28px 18px; border-bottom:1px solid #1B3468">
@@ -115,7 +133,7 @@ class Component extends DCLogic {
     super(props);
     this.state = {
       // Selected track ids; the anchor is the last plain or Ctrl click.
-      sel: [3, 6], anchor: 6, playing: 3, gap: 'gapless', warn: true, over: false, dragging: false, dropGap: null, ask: false,
+      sel: [3, 6], anchor: 6, playing: 3, gap: 'gapless', warn: true, over: false, dragging: false, dropGap: null, ask: false, menu: null, ctxX: 0, ctxY: 0,
       tracks: [
         { id: 1, title: 'Night Shift Overture', artist: 'Cassette Kids', file: '01-night-shift.flac', s: 232 },
         { id: 2, title: 'Chrome Horizon', artist: 'Vector Bloom', file: 'chrome_horizon.wav', s: 245 },
@@ -199,8 +217,32 @@ class Component extends DCLogic {
     rest.splice(at, 0, ...block);
     this.setState({ tracks: rest, dragging: false, dropGap: null });
   }
-  renderVals() {
-    const { tracks, sel } = this.state;
+  // The items of menu `name` (File, Edit, Disc, Help or the Track context
+  // menu). An item that's off carries its reason and does nothing.
+  menu(name, burnReason) {
+    const { sel, tracks } = this.state, ask = () => this.setState({ ask: true });
+    const I = (label, shortcut, run, reason, danger) => ({ label, shortcut: shortcut || '', run, reason: reason || '', danger });
+    const S = { sep: true };
+    const track = [
+      I('Move up', 'ALT+↑', () => this.move(-1), this.blocked(-1)),
+      I('Move down', 'ALT+↓', () => this.move(1), this.blocked(1)),
+      S,
+      I('Remove', 'DEL', () => this.remove(), sel.length ? '' : 'Select tracks to remove', true)
+    ];
+    const menus = {
+      File: [I('New project', 'CTRL+N', ask), I('Open project…', 'CTRL+SHIFT+O', ask), S, I('Save', 'CTRL+S'), I('Save as…', 'CTRL+SHIFT+S'), S, I('Add tracks…', 'CTRL+O'), I('Add folder…'), S, I('Exit', 'ALT+F4', ask)],
+      Edit: [I('Select all', 'CTRL+A', () => this.setState({ sel: tracks.map(t => t.id) })), S].concat(track),
+      Disc: [I('Burn…', 'CTRL+B', null, burnReason)],
+      Help: [I('About Burnarr…')],
+      Track: track
+    };
+    return (menus[name] || []).map(m => m.sep
+      ? { sepDisplay: 'block', itemDisplay: 'none', label: '', shortcut: '', reason: '', reasonDisplay: 'none', color: '', off: 'false', cursor: 'default', run: () => {} }
+      : { sepDisplay: 'none', itemDisplay: 'flex', label: m.label, shortcut: m.shortcut, reason: m.reason, reasonDisplay: m.reason ? 'block' : 'none',
+          off: String(!!m.reason), cursor: m.reason ? 'default' : 'pointer', color: m.reason ? '#7A8FBF' : m.danger ? '#FF4A5C' : '#E6EEFF',
+          run: () => { if (m.reason) return; this.setState({ menu: null }); if (m.run) m.run(); } });
+  }
+  renderVals() {    const { tracks, sel } = this.state;
     const playingId = this.state.playing, playing = tracks.findIndex(t => t.id === playingId);
     const up = this.blocked(-1), down = this.blocked(1);
     const moveReason = up === 'Select tracks to move' ? up : [up, down].filter(Boolean).join(' · ');
@@ -225,6 +267,9 @@ class Component extends DCLogic {
       : bad.length ? bad.length + " tracks can't be burned, remove them or fix their files"
       : tracks.length > 99 ? 'Over the 99-track limit, remove ' + (tracks.length - 99) + (tracks.length === 100 ? ' track' : ' tracks')
       : total > cap ? 'Over by ' + this.fmt(total - cap) + ', remove tracks to fit' : '';
+    // A menu header: denim-600 while its menu is open. Clicking it again closes it.
+    const head = name => 'border:0; border-radius:2px; padding:6px 10px; font-size:14px; cursor:pointer; ' + (this.state.menu === name ? 'background:#122650; color:#E6EEFF' : 'background:none; color:#9DB0D8');
+    const toggle = name => this.setState({ menu: this.state.menu === name ? null : name });
     return {
       tracks: tracks.map((t, i) => {
         const isP = i === playing, isS = sel.includes(t.id);
@@ -242,11 +287,20 @@ class Component extends DCLogic {
           select: (e) => this.select(e, t.id),
           dragStart: (e) => this.dragStart(e, t.id), dragOver: (e) => this.dragOver(e, i),
           lineTop: this.state.dropGap === i ? 'block' : 'none', lineBottom: this.state.dropGap === tracks.length && i === tracks.length - 1 ? 'block' : 'none',
-          toggle: () => { this.setState({ playing: isP ? null : t.id, sel: [t.id], anchor: t.id }); }
+          toggle: () => { this.setState({ playing: isP ? null : t.id, sel: [t.id], anchor: t.id }); },
+          // Right-click: an unselected row becomes the only selected one, then the menu opens at the pointer.
+          context: (e) => { e.preventDefault(); const r = e.currentTarget.closest('.denim').getBoundingClientRect(); if (!sel.includes(t.id)) this.setState({ sel: [t.id], anchor: t.id }); this.setState({ menu: 'Track', ctxX: (e.clientX - r.left) + 'px', ctxY: (e.clientY - r.top) + 'px' }); }
         };
       }),
-      askDisplay: this.state.ask ? 'flex' : 'none', askSave: () => this.setState({ ask: true }), closeAsk: () => this.setState({ ask: false }),
-      warnDisplay: this.state.warn ? 'flex' : 'none', dismiss: () => this.setState({ warn: false }),
+      askDisplay: this.state.ask ? 'flex' : 'none', closeAsk: () => this.setState({ ask: false }),
+      menuItems: this.state.menu && this.state.menu !== 'Track' ? this.menu(this.state.menu, burnReason) : [],
+      ctxItems: this.state.menu === 'Track' ? this.menu('Track', burnReason) : [],
+      menuTitle: this.state.menu || '', dropDisplay: this.state.menu && this.state.menu !== 'Track' ? 'flex' : 'none',
+      ctxDisplay: this.state.menu === 'Track' ? 'flex' : 'none', ctxX: this.state.ctxX, ctxY: this.state.ctxY,
+      backdropDisplay: this.state.menu ? 'block' : 'none', closeMenu: (e) => { if (e) e.preventDefault(); this.setState({ menu: null }); },
+      fileOpen: String(this.state.menu === 'File'), editOpen: String(this.state.menu === 'Edit'), discOpen: String(this.state.menu === 'Disc'), helpOpen: String(this.state.menu === 'Help'),
+      fileCss: head('File'), editCss: head('Edit'), discCss: head('Disc'), helpCss: head('Help'),
+      openFile: () => toggle('File'), openEdit: () => toggle('Edit'), openDisc: () => toggle('Disc'), openHelp: () => toggle('Help'),      warnDisplay: this.state.warn ? 'flex' : 'none', dismiss: () => this.setState({ warn: false }),
       dropBorder: this.state.over ? '#2EF2FF' : '#1B3468', dropColor: this.state.over ? '#2EF2FF' : '#7A8FBF',
       dropBg: this.state.over ? 'rgba(46,242,255,.06)' : 'transparent', toggleOver: () => this.setState({ over: !this.state.over }),
       moveUp: () => this.move(-1), moveDown: () => this.move(1),

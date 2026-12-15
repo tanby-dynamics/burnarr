@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
+mod menus;
 mod project_file;
 
 pub use project_file::ProjectIo;
@@ -13,15 +14,15 @@ use burnarr_project::{
     Problem, Project, ReadState, Selection, Track, TrackId, layout,
 };
 use burnarr_ui::{
-    Alert, BurnButton, Button, Icon, IconButton, Meter, MeterState, Segmented, ToolbarGroup,
-    TrackedText, WindowFrame,
+    Alert, BurnButton, Button, Icon, IconButton, MenuState, Meter, MeterState, Segmented,
+    ToolbarGroup, TrackedText, WindowFrame,
     tokens::{color, focus, font, radius, size, space, typography},
 };
 use gpui::{
-    App, Bounds, BoxShadow, ClickEvent, Context, DispatchPhase, DragMoveEvent, ExternalPaths,
-    FileDropEvent, FocusHandle, Focusable, FontWeight, IntoElement, KeyBinding, MouseUpEvent,
-    Pixels, Point, Render, Role, ScrollHandle, SharedString, Subscription, Task, Window, actions,
-    canvas, div, prelude::*, px, relative, svg,
+    App, Bounds, BoxShadow, ClickEvent, Context, DispatchPhase, DragMoveEvent, Entity,
+    ExternalPaths, FileDropEvent, FocusHandle, Focusable, FontWeight, IntoElement, KeyBinding,
+    MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, Render, Role, ScrollHandle,
+    SharedString, Subscription, Task, Window, actions, canvas, div, prelude::*, px, relative, svg,
 };
 
 use crate::skipped::skipped_message;
@@ -69,6 +70,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-space", ToggleFocused, list),
     ]);
     project_file::bind_keys(cx);
+    menus::bind_keys(cx);
 }
 
 /// Opens the file dialog for Add tracks; resolves to the chosen files, or
@@ -111,6 +113,10 @@ pub struct MainWindow {
     incoming: Option<Vec<PathBuf>>,
     /// The last add's warning about files that weren't audio.
     skipped: Option<SharedString>,
+    /// The title bar's menus.
+    menu_bar: Entity<MenuState>,
+    /// The right-click menu on a track row.
+    track_menu: Entity<MenuState>,
     _activation: Subscription,
 }
 
@@ -142,6 +148,8 @@ impl MainWindow {
             generation: 0,
             incoming: None,
             skipped: None,
+            menu_bar: cx.new(MenuState::new),
+            track_menu: cx.new(MenuState::new),
             _activation: activation,
         }
     }
@@ -542,12 +550,17 @@ impl Render for MainWindow {
             .on_drag_move(cx.listener(Self::drag_files_over))
             .on_file_drop_exit(cx.listener(Self::drag_files_out));
         let root = self.project_actions(root, cx);
+        let root = self.menu_actions(root, cx);
+        let frame = WindowFrame::new()
+            .document(self.title())
+            .menu_bar(self.menu_bar(window));
         self.list_actions(root, cx)
             .relative()
             .size_full()
             .child(drop_catcher(cx))
+            .children(self.track_menu(window))
             .child(
-                WindowFrame::new().document(self.title()).child(
+                frame.child(
                     div()
                         .flex()
                         .flex_col()
@@ -1148,6 +1161,12 @@ impl MainWindow {
             .on_click(cx.listener(move |this, event: &ClickEvent, _window, cx| {
                 this.click_row(id, event, cx)
             }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    this.open_track_menu(id, event.position, window, cx)
+                }),
+            )
             .on_drag(DraggedTracks, move |_, _offset, _window, cx| {
                 let lifted = view
                     .update(cx, |this, cx| this.start_drag(id, cx))

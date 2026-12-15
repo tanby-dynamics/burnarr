@@ -149,7 +149,7 @@ Burn in the main window shows one reason at a time, the first that applies, in s
 
 ## Keyboard
 
-Use Ctrl on Windows and Linux, Cmd on macOS. Show shortcuts in menus as readouts.
+Use Ctrl on Windows and Linux, Cmd on macOS. Show shortcuts in menus as readouts. Every app action is in a menu (see [Main window](screens.md#main-window-track-list)); a disabled item's shortcut does nothing, and menu items carry no mnemonics or underlines in the MVP.
 
 | Action | Shortcut |
 |---|---|
@@ -167,7 +167,11 @@ Use Ctrl on Windows and Linux, Cmd on macOS. Show shortcuts in menus as readouts
 | Remove selected | Delete / Backspace |
 | Select all tracks | Ctrl/Cmd+A |
 | Open Burn dialog | Ctrl/Cmd+B |
-| Close dialog / menu | Escape |
+| Open the File, Edit, Disc or Help menu | Alt+F / Alt+E / Alt+D / Alt+H |
+| Focus the menu bar (File, closed) | F10 |
+| Move between menus / between a menu's items | ← → / ↑ ↓ |
+| Run the highlighted menu item | Enter |
+| Close dialog / menu (focus goes back) | Escape |
 | Move between a dialog's buttons | Tab / Shift+Tab |
 | Press the focused button | Enter / Space |
 | Close the window (asks to save changes) | Alt+F4 |

@@ -13,6 +13,7 @@ use crate::{
 #[derive(IntoElement, Default)]
 pub struct WindowFrame {
     document: Option<SharedString>,
+    menu_bar: Option<AnyElement>,
     children: Vec<AnyElement>,
 }
 
@@ -26,6 +27,12 @@ impl WindowFrame {
         self.document = Some(name.into());
         self
     }
+
+    /// The menu bar ([`crate::MenuBar`]) in the title bar.
+    pub fn menu_bar(mut self, menu_bar: impl IntoElement) -> Self {
+        self.menu_bar = Some(menu_bar.into_any_element());
+        self
+    }
 }
 
 impl ParentElement for WindowFrame {
@@ -36,10 +43,13 @@ impl ParentElement for WindowFrame {
 
 impl RenderOnce for WindowFrame {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let title_bar = match self.document {
-            Some(name) => TitleBar::new().document(name),
-            None => TitleBar::new(),
-        };
+        let mut title_bar = TitleBar::new();
+        if let Some(name) = self.document {
+            title_bar = title_bar.document(name);
+        }
+        if let Some(menu_bar) = self.menu_bar {
+            title_bar = title_bar.menu_bar(menu_bar);
+        }
         let body = typography::BODY.apply(div());
         body.flex()
             .flex_col()
