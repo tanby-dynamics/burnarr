@@ -1,0 +1,590 @@
+//! The main window: the project's header and its track list.
+
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use burnarr_project::{Project, ReadState, Track, TrackId};
+use burnarr_ui::{
+    Button, Icon, TrackedText, WindowFrame,
+    tokens::{color, font, radius, size, space, typography},
+};
+use gpui::{
+    App, ClickEvent, Context, FocusHandle, Focusable, FontWeight, IntoElement, KeyBinding, Render,
+    ScrollHandle, SharedString, Task, Window, actions, div, prelude::*, px, relative, svg,
+};
+
+actions!(burnarr, [AddTracks]);
+
+/// The main window's keyboard shortcuts.
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys([KeyBinding::new("ctrl-o", AddTracks, None)]);
+}
+
+/// Opens the file dialog for Add tracks; resolves to the chosen files, or
+/// `None` if the user cancelled.
+pub type PickTracks = Rc<dyn Fn(&mut Window, &mut App) -> Task<Option<Vec<PathBuf>>>>;
+/// Reads one track's file off the UI thread.
+pub type ReadTrack = Rc<dyn Fn(PathBuf, &mut App) -> Task<ReadState>>;
+
+/// How the main window reaches the file system: swapped for fakes in tests.
+#[derive(Clone)]
+pub struct TrackIo {
+    pub pick_tracks: PickTracks,
+    pub read_track: ReadTrack,
+}
+
+pub struct MainWindow {
+    project: Project,
+    selection: Vec<TrackId>,
+    focus: FocusHandle,
+    scroll: ScrollHandle,
+    io: TrackIo,
+}
+
+impl MainWindow {
+    pub fn new(io: TrackIo, cx: &mut Context<Self>) -> Self {
+        Self {
+            project: Project::new(),
+            selection: Vec::new(),
+            focus: cx.focus_handle(),
+            scroll: ScrollHandle::new(),
+            io,
+        }
+    }
+
+    #[cfg(test)]
+    pub fn project(&self) -> &Project {
+        &self.project
+    }
+
+    #[cfg(test)]
+    pub fn selection(&self) -> &[TrackId] {
+        &self.selection
+    }
+
+    /// Add tracks… and Ctrl+O: picks files, then adds them.
+    fn add_tracks(&mut self, _: &AddTracks, window: &mut Window, cx: &mut Context<Self>) {
+        let picked = (self.io.pick_tracks)(window, cx);
+        cx.spawn(async move |this, cx| {
+            if let Some(paths) = picked.await {
+                this.update(cx, |this, cx| this.add_paths(paths, cx)).ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Appends the audio files among `paths` to the project, selects them,
+    /// scrolls them into view and starts reading each one.
+    fn add_paths(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        let first_new = self.project.tracks().len();
+        let added = self.project.add(
+            paths
+                .into_iter()
+                .filter(|path| burnarr_audio::is_supported(path)),
+        );
+        if added.is_empty() {
+            return;
+        }
+        self.scroll.scroll_to_top_of_item(first_new);
+        for (offset, &id) in added.iter().enumerate() {
+            let path = self.project.tracks()[first_new + offset].path().to_owned();
+            let read = (self.io.read_track)(path, cx);
+            cx.spawn(async move |this, cx| {
+                let state = read.await;
+                this.update(cx, |this, cx| {
+                    if this.project.set_read_state(id, state) {
+                        cx.notify();
+                    }
+                })
+                .ok();
+            })
+            .detach();
+        }
+        self.selection = added;
+        cx.notify();
+    }
+
+    fn select(&mut self, id: TrackId, cx: &mut Context<Self>) {
+        self.selection = vec![id];
+        cx.notify();
+    }
+}
+
+impl Focusable for MainWindow {
+    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for MainWindow {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let body = if self.project.tracks().is_empty() {
+            empty_state(cx).into_any_element()
+        } else {
+            self.track_list(cx).into_any_element()
+        };
+        div()
+            .id("main-window")
+            .key_context("MainWindow")
+            .track_focus(&self.focus)
+            .on_action(cx.listener(Self::add_tracks))
+            .size_full()
+            .child(
+                WindowFrame::new().child(
+                    div().flex().flex_col().size_full().child(header(cx)).child(
+                        // `.window__body`: 0 28px; the panel fills it.
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_h_0()
+                            .px(px(28.))
+                            .pb(px(20.))
+                            .child(body),
+                    ),
+                ),
+            )
+    }
+}
+
+fn add_tracks_button(id: &'static str, cx: &mut Context<MainWindow>) -> impl IntoElement {
+    div().debug_selector(|| id.into()).child(
+        Button::primary(id, "Add tracks…").icon(Icon::Add).on_click(
+            cx.listener(|this, _: &ClickEvent, window, cx| this.add_tracks(&AddTracks, window, cx)),
+        ),
+    )
+}
+
+/// `.window__header`: what the window holds, and its actions.
+fn header(cx: &mut Context<MainWindow>) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .justify_between()
+        .gap(space::S4)
+        .px(px(28.))
+        .py(px(20.))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(space::S1)
+                .child(
+                    TrackedText::new("Audio CD project", typography::LABEL)
+                        .color(color::TEXT_MUTED),
+                )
+                .child(typography::TITLE.apply(div()).child("Untitled")),
+        )
+        .child(add_tracks_button("add-tracks", cx))
+}
+
+/// `.panel`: the surface the track list and the empty state sit on.
+fn panel() -> gpui::Div {
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_h_0()
+        .bg(color::DENIM_800)
+        .border_1()
+        .border_color(color::DENIM_500)
+        .rounded(radius::MD)
+        .p(px(14.))
+}
+
+/// `.empty`, for a project with no tracks.
+fn empty_state(cx: &mut Context<MainWindow>) -> impl IntoElement {
+    panel().items_center().justify_center().child(
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(space::S3)
+            .px(space::S6)
+            .py(space::S12)
+            .child(
+                svg()
+                    .path(Icon::Disc.path())
+                    .size(px(56.))
+                    .text_color(color::NEON_CYAN),
+            )
+            .child(
+                div()
+                    .font_family(font::DISPLAY)
+                    .text_size(px(26.))
+                    .line_height(relative(1.1))
+                    .child("No tracks yet"),
+            )
+            .child(
+                typography::BODY
+                    .apply(div())
+                    .text_color(color::TEXT_BODY)
+                    .child("Drop audio files here, or add them from your computer."),
+            )
+            .child(add_tracks_button("add-tracks-empty", cx)),
+    )
+}
+
+/// Widths of the `.track-row` columns that don't stretch.
+const NUM_WIDTH: f32 = 48.;
+const FILE_WIDTH: f32 = 220.;
+const LENGTH_WIDTH: f32 = 80.;
+
+/// One `.track-row` or `.track-list__head` line: number, title, file, length.
+fn columns(
+    num: impl IntoElement,
+    title: impl IntoElement,
+    file: impl IntoElement,
+    length: impl IntoElement,
+) -> gpui::Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(space::S3)
+        .px(space::S3)
+        .child(div().w(px(NUM_WIDTH)).flex_none().child(num))
+        .child(div().flex_1().min_w_0().overflow_hidden().child(title))
+        .child(
+            div()
+                .min_w_0()
+                .w(px(FILE_WIDTH))
+                .overflow_hidden()
+                .child(file),
+        )
+        .child(div().w(px(LENGTH_WIDTH)).flex_none().child(length))
+}
+
+impl MainWindow {
+    fn track_list(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let head_label =
+            |text: &'static str| TrackedText::new(text, typography::LABEL).color(color::TEXT_DIM);
+        let rows = self
+            .project
+            .tracks()
+            .iter()
+            .enumerate()
+            .map(|(ix, track)| self.row(ix, track, cx));
+        panel().child(
+            div()
+                .flex()
+                .flex_col()
+                .size_full()
+                .child(
+                    columns(
+                        head_label("#"),
+                        head_label("Title"),
+                        head_label("File"),
+                        head_label("Length"),
+                    )
+                    .flex_none()
+                    .pt(px(6.))
+                    .pb(px(10.))
+                    .border_b_1()
+                    .border_color(color::DENIM_500),
+                )
+                .child(
+                    div()
+                        .id("tracks")
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .track_scroll(&self.scroll)
+                        .children(rows),
+                ),
+        )
+    }
+
+    fn row(&self, ix: usize, track: &Track, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let id = track.id();
+        let selected = self.selection.contains(&id);
+        let reading = matches!(track.read_state(), ReadState::Reading);
+        let accent = if selected {
+            color::NEON_CYAN
+        } else {
+            color::TEXT_DIM
+        };
+        let title_color = match (selected, reading) {
+            (true, _) => color::NEON_CYAN,
+            (false, true) => color::TEXT_DIM,
+            (false, false) => color::TEXT_PRIMARY,
+        };
+        let number = TrackedText::new(format!("{:02}", ix + 1), track_number_style()).color(accent);
+        let title = typography::ROW_TITLE
+            .apply(div())
+            .text_color(title_color)
+            .whitespace_nowrap()
+            .text_ellipsis()
+            .child(SharedString::from(track.title().to_owned()));
+        let file = typography::SMALL
+            .apply(div())
+            .text_color(color::TEXT_MUTED)
+            .whitespace_nowrap()
+            .text_ellipsis()
+            .child(SharedString::from(track.file_name().to_owned()));
+        let length = div()
+            .font_family(font::UI)
+            .text_size(px(15.))
+            .font_weight(FontWeight(500.))
+            .text_color(if reading {
+                color::TEXT_DIM
+            } else {
+                color::TEXT_PRIMARY
+            })
+            .child(track.length_text());
+
+        div()
+            .id(("track", id_number(id)))
+            .debug_selector(move || format!("track-row-{ix}"))
+            .relative()
+            .flex_none()
+            .min_h(size::ROW_HEIGHT)
+            .flex()
+            .flex_col()
+            .justify_center()
+            .rounded(px(3.))
+            .hover(|style| style.bg(color::DENIM_600))
+            .when(selected, |el| {
+                el.bg(color::DENIM_600).child(
+                    // The 3px cyan inner left edge of a selected row.
+                    div()
+                        .absolute()
+                        .left_0()
+                        .top_0()
+                        .bottom_0()
+                        .w(px(3.))
+                        .bg(color::NEON_CYAN),
+                )
+            })
+            .child(columns(number, title, file, length))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _window, cx| this.select(id, cx)))
+    }
+}
+
+/// `.track-row__num`: VT323 at 24px.
+fn track_number_style() -> burnarr_ui::TypeStyle {
+    burnarr_ui::TypeStyle {
+        size: px(24.),
+        line_height: 1.,
+        ..typography::READOUT
+    }
+}
+
+fn id_number(id: TrackId) -> u64 {
+    id.get()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::{Cell, RefCell};
+    use std::path::Path;
+
+    use burnarr_project::ReadError;
+    use gpui::{Modifiers, TestAppContext, VisualTestContext};
+
+    use super::*;
+
+    fn fixture(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../burnarr-audio/tests/fixtures")
+            .join(name)
+    }
+
+    /// A file dialog that answers with `answer` and counts how often it opened.
+    fn picker(answer: Option<Vec<PathBuf>>) -> (PickTracks, Rc<Cell<usize>>) {
+        let opened = Rc::new(Cell::new(0));
+        let count = opened.clone();
+        let pick: PickTracks = Rc::new(move |_, _| {
+            count.set(count.get() + 1);
+            Task::ready(answer.clone())
+        });
+        (pick, opened)
+    }
+
+    /// Reads that never finish, so tracks stay Reading.
+    fn never_read() -> ReadTrack {
+        Rc::new(|_, cx| cx.background_executor().spawn(futures_pending()))
+    }
+
+    async fn futures_pending() -> ReadState {
+        std::future::pending().await
+    }
+
+    fn open(
+        cx: &mut TestAppContext,
+        io: TrackIo,
+    ) -> (gpui::Entity<MainWindow>, &mut VisualTestContext) {
+        cx.update(bind_keys);
+        let (view, cx) = cx.add_window_view(|_, cx| MainWindow::new(io, cx));
+        cx.update(|window, cx| {
+            let focus = view.read(cx).focus.clone();
+            window.focus(&focus, cx);
+        });
+        (view, cx)
+    }
+
+    fn files(view: &gpui::Entity<MainWindow>, cx: &mut VisualTestContext) -> Vec<String> {
+        view.read_with(cx, |this, _| {
+            this.project()
+                .tracks()
+                .iter()
+                .map(|t| t.file_name().to_owned())
+                .collect()
+        })
+    }
+
+    #[gpui::test]
+    fn ctrl_o_adds_the_chosen_files_sorted_naturally_as_reading_rows_and_selects_them(
+        cx: &mut TestAppContext,
+    ) {
+        let (pick_tracks, opened) = picker(Some(
+            ["D:/Mix/10 - y.flac", "D:/Mix/2 - x.mp3"]
+                .map(PathBuf::from)
+                .to_vec(),
+        ));
+        let (view, cx) = open(
+            cx,
+            TrackIo {
+                pick_tracks,
+                read_track: never_read(),
+            },
+        );
+
+        cx.simulate_keystrokes("ctrl-o");
+
+        assert_eq!(opened.get(), 1);
+        assert_eq!(files(&view, cx), ["2 - x.mp3", "10 - y.flac"]);
+        view.read_with(cx, |this, _| {
+            let tracks = this.project().tracks();
+            assert!(tracks.iter().all(|t| t.read_state() == &ReadState::Reading));
+            assert_eq!(tracks[0].length_text(), "--:--");
+            let ids: Vec<TrackId> = tracks.iter().map(Track::id).collect();
+            assert_eq!(this.selection(), ids);
+        });
+    }
+
+    #[gpui::test]
+    fn the_add_tracks_button_opens_the_file_dialog(cx: &mut TestAppContext) {
+        let (pick_tracks, opened) = picker(None);
+        let (_view, cx) = open(
+            cx,
+            TrackIo {
+                pick_tracks,
+                read_track: never_read(),
+            },
+        );
+        let button = cx.debug_bounds("add-tracks").expect("Add tracks button");
+
+        cx.simulate_click(button.center(), Modifiers::none());
+
+        assert_eq!(opened.get(), 1);
+    }
+
+    #[gpui::test]
+    fn a_later_add_appends_and_replaces_the_selection(cx: &mut TestAppContext) {
+        let answers = Rc::new(RefCell::new(vec![
+            vec![PathBuf::from("D:/b.wav")],
+            vec![PathBuf::from("D:/a.wav"), PathBuf::from("D:/b.wav")],
+        ]));
+        let pick_tracks: PickTracks =
+            Rc::new(move |_, _| Task::ready(Some(answers.borrow_mut().remove(0))));
+        let (view, cx) = open(
+            cx,
+            TrackIo {
+                pick_tracks,
+                read_track: never_read(),
+            },
+        );
+
+        cx.simulate_keystrokes("ctrl-o ctrl-o");
+
+        assert_eq!(files(&view, cx), ["b.wav", "a.wav", "b.wav"]);
+        view.read_with(cx, |this, _| {
+            let ids: Vec<TrackId> = this.project().tracks().iter().map(Track::id).collect();
+            assert_eq!(this.selection(), &ids[1..]);
+        });
+    }
+
+    #[gpui::test]
+    fn cancelling_the_file_dialog_changes_nothing(cx: &mut TestAppContext) {
+        let (pick_tracks, _) = picker(None);
+        let (view, cx) = open(
+            cx,
+            TrackIo {
+                pick_tracks,
+                read_track: never_read(),
+            },
+        );
+
+        cx.simulate_keystrokes("ctrl-o");
+
+        assert!(files(&view, cx).is_empty());
+    }
+
+    #[gpui::test]
+    fn finished_reads_show_each_tracks_title_and_length(cx: &mut TestAppContext) {
+        let (pick_tracks, _) = picker(Some(vec![
+            fixture("wav-info-title.wav"),
+            fixture("mp3-no-xing-header-vbr.mp3"),
+            fixture("missing.flac"),
+        ]));
+        let (view, cx) = open(
+            cx,
+            TrackIo {
+                pick_tracks,
+                read_track: crate::track_io::read_track(),
+            },
+        );
+
+        cx.simulate_keystrokes("ctrl-o");
+        cx.run_until_parked();
+
+        view.read_with(cx, |this, _| {
+            let tracks = this.project().tracks();
+            let shown: Vec<(&str, String)> = tracks
+                .iter()
+                .map(|t| (t.title(), t.length_text()))
+                .collect();
+            assert_eq!(
+                shown,
+                [
+                    ("missing.flac", "--:--".to_owned()),
+                    ("mp3-no-xing-header-vbr.mp3", "00:03".to_owned()),
+                    ("Wav Info Title", "00:00".to_owned()),
+                ]
+            );
+            assert_eq!(
+                tracks[0].read_state(),
+                &ReadState::Error(ReadError::Missing)
+            );
+        });
+    }
+
+    #[gpui::test]
+    fn a_row_can_be_selected_while_it_is_still_being_read(cx: &mut TestAppContext) {
+        let (pick_tracks, _) = picker(Some(
+            ["D:/1.wav", "D:/2.wav", "D:/3.wav"]
+                .map(PathBuf::from)
+                .to_vec(),
+        ));
+        let (view, cx) = open(
+            cx,
+            TrackIo {
+                pick_tracks,
+                read_track: never_read(),
+            },
+        );
+        cx.simulate_keystrokes("ctrl-o");
+        let row = cx.debug_bounds("track-row-1").expect("second row");
+
+        cx.simulate_click(row.center(), Modifiers::none());
+
+        view.read_with(cx, |this, _| {
+            let second = &this.project().tracks()[1];
+            assert_eq!(second.read_state(), &ReadState::Reading);
+            assert_eq!(this.selection(), [second.id()]);
+        });
+    }
+}

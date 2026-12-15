@@ -1,24 +1,19 @@
 // No console window behind the app in release builds on Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-use burnarr_ui::{Assets, WindowFrame};
+mod main_window;
+mod track_io;
+
+use burnarr_ui::Assets;
 use gpui::{
-    App, Bounds, Context, IntoElement, Render, TitlebarOptions, Window, WindowBounds,
-    WindowOptions, prelude::*, px, size,
+    App, Bounds, Focusable, TitlebarOptions, WindowBounds, WindowOptions, prelude::*, px, size,
 };
+use main_window::MainWindow;
 
 /// Default and minimum window sizes, from "The window" in
 /// `docs/design/patterns.md`.
 const DEFAULT_SIZE: (f32, f32) = (1280., 800.);
 const MIN_SIZE: (f32, f32) = (960., 640.);
-
-struct MainWindow;
-
-impl Render for MainWindow {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        WindowFrame::new()
-    }
-}
 
 fn main() {
     gpui_platform::application()
@@ -29,6 +24,7 @@ fn main() {
                 cx.quit();
                 return;
             }
+            main_window::bind_keys(cx);
 
             let bounds = Bounds::centered(None, size(px(DEFAULT_SIZE.0), px(DEFAULT_SIZE.1)), cx);
             let options = WindowOptions {
@@ -43,12 +39,15 @@ fn main() {
                 ..Default::default()
             };
             let opened = cx.open_window(options, |window, cx| {
-                cx.new(|cx| {
+                let view = cx.new(|cx| {
                     // Swap the maximise and restore icons as the window changes.
                     cx.observe_window_bounds(window, |_, _, cx| cx.notify())
                         .detach();
-                    MainWindow
-                })
+                    MainWindow::new(track_io::track_io(), cx)
+                });
+                let focus = view.read(cx).focus_handle(cx);
+                window.focus(&focus, cx);
+                view
             });
             cx.spawn(async move |cx| {
                 if let Err(error) = opened.await {

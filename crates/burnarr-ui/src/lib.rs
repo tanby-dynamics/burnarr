@@ -6,6 +6,7 @@
 //! each token is for and the rules every Burnarr UI follows.
 
 mod assets;
+mod button;
 mod fonts;
 mod ground;
 mod text;
@@ -20,6 +21,7 @@ mod codegen;
 use gpui::{App, FontWeight, Pixels, Rgba, Styled, relative};
 
 pub use assets::Assets;
+pub use button::Button;
 pub use ground::{Ground, paint_twill};
 pub use text::{Glow, TrackedText};
 pub use title_bar::TitleBar;

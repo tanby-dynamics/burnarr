@@ -71,6 +71,12 @@ Burning is the one operation that can ruin a disc, so it is the loudest state in
 
 Capacity is always visible in the main window footer. Adding tracks past 74:00 turns the meter yellow (the project no longer fits a 74-minute disc); past 80:00 turns it red, disables Burn with "Over by 04:02, remove tracks to fit", and the meter readout states the overage.
 
+## Adding tracks
+
+- Every way of adding (Add tracks…, Ctrl/Cmd+O, a drop) appends to the end of the list. Within one add, files are sorted by path in natural order ("2 - x" before "10 - y"). Duplicates are allowed, silently.
+- The added tracks become the selection and scroll into view.
+- Rows appear at once and fill in as each file is read: filename and "--:--" in `text-dim` first, then the tag title (else the filename) and the length. Nothing waits for the reads; a reading row can be selected.
+
 ## Drag and drop
 
 - Files dropped anywhere on the window are added to the end of the list; while dragging over the window, the dropzone turns cyan (`.is-over`).
