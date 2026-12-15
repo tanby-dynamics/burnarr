@@ -11,15 +11,17 @@ The window the user spends their time in: build the project's track list, previe
 | Region | Contents |
 |---|---|
 | Title bar | Logo, "BURNARR" wordmark, "— <project>.burn" in muted text; menus File, Edit, Disc, Help. |
-| Header | Label "AUDIO CD PROJECT" over the project name (`type-title`; "Untitled" until saved). Right: **Add tracks…** (primary, add icon), then a toolbar group: move up, move down, remove (red). The toolbar acts on the selected rows. |
+| Header | Label "AUDIO CD PROJECT" over the project name (`type-title`; "Untitled" until saved). Right: **Add tracks…** (primary, add icon), then a toolbar group: move up, move down, remove (red). The toolbar acts on the selected rows. When a move is off, its reason sits beside the group in `type-small` muted text: "Select tracks to move", "Already at the top", "Already at the bottom" (both, joined with " · ", when neither way works). |
 | Body | A panel holding the [track list](components.md#track-list-and-rows): column headers `#`, Title, File, Length, Play; one row per track; the dropzone ("Drop audio files here · WAV, FLAC, MP3, OGG, AIFF") after the last row. The title is the file's tag title, else its filename; the length is `mm:ss`, rounded down. |
 | Footer bar | Left: the [preview deck](components.md#preview-deck). Middle: the [capacity meter](components.md#capacity-meter) with "N TRACKS · 80 MIN CD-R" and "used / 80:00". Right: the [Burn button](components.md#the-burn-button), which opens the Burn dialog. |
 
 Adding tracks: **Add tracks…** and Ctrl+O open the system file dialog, picking several files, filtered to audio (`.wav .flac .mp3 .ogg .aif .aiff`). The chosen files go to the end of the list, sorted among themselves by path in natural order ("2 - x" before "10 - y"); the same file may be added twice. The added rows become the selection and scroll into view. See [Adding tracks](patterns.md#adding-tracks).
 
+Selecting, moving and removing: rows select as in a Windows listbox (click, Ctrl+click, Shift+click, Ctrl+A, and the keys in [Keyboard](patterns.md#keyboard)). Move up and Move down (the toolbar, Alt+↑/↓) take each selected track one place past its unselected neighbour; selected tracks never swap, and a block at the edge stays put (2, 3, 6 moving up gives 1, 2, 5). The selection follows the tracks. Remove (the toolbar, Delete, Backspace) is immediate and never asks, whatever the count, and leaves the files alone; afterwards the row that took the first removed row's place is selected, or the new last row. The keyboard's focused row shows the yellow focus ring. See [Selecting, moving and removing](patterns.md#selecting-moving-and-removing).
+
 States:
 
-- **Empty project:** the panel shows the empty state ("No tracks yet", Add tracks…). Burn is disabled: "Add tracks to burn".
+- **Empty project:** the panel shows the empty state ("No tracks yet", Add tracks…); the toolbar is off with "Select tracks to move". Burn is disabled: "Add tracks to burn".
 - **Reading:** a row whose file is still being read shows the filename as its title and "--:--" as its length, both in `text-dim`. When the read finishes it switches to the tag title and length. A reading row can be selected like any other.
 - **Previewing:** the playing row and the deck are magenta; only one track plays.
 - **Over capacity:** meter and readout red, Burn disabled with the overage as its reason.

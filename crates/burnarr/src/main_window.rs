@@ -3,21 +3,59 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use burnarr_project::{Project, ReadState, Track, TrackId};
+use burnarr_project::{
+    Direction, Mode, MoveBlocked, Nav, Project, ReadState, Selection, Track, TrackId,
+};
 use burnarr_ui::{
-    Button, Icon, TrackedText, WindowFrame,
-    tokens::{color, font, radius, size, space, typography},
+    Button, Icon, IconButton, ToolbarGroup, TrackedText, WindowFrame,
+    tokens::{color, focus, font, radius, size, space, typography},
 };
 use gpui::{
     App, ClickEvent, Context, FocusHandle, Focusable, FontWeight, IntoElement, KeyBinding, Render,
-    ScrollHandle, SharedString, Task, Window, actions, div, prelude::*, px, relative, svg,
+    Role, ScrollHandle, SharedString, Task, Window, actions, div, prelude::*, px, relative, svg,
 };
 
-actions!(burnarr, [AddTracks]);
+actions!(
+    burnarr,
+    [
+        AddTracks,
+        MoveUp,
+        MoveDown,
+        Remove,
+        SelectAll,
+        SelectPrevious,
+        SelectNext,
+        SelectFirst,
+        SelectLast,
+        ExtendUp,
+        ExtendDown,
+        FocusPrevious,
+        FocusNext,
+        ToggleFocused,
+    ]
+);
 
-/// The main window's keyboard shortcuts.
+/// The main window's keyboard shortcuts. Space, Enter and F2 are left
+/// unbound on purpose: they do nothing in the MVP.
 pub fn bind_keys(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("ctrl-o", AddTracks, None)]);
+    let list = Some("MainWindow");
+    cx.bind_keys([
+        KeyBinding::new("ctrl-o", AddTracks, None),
+        KeyBinding::new("alt-up", MoveUp, list),
+        KeyBinding::new("alt-down", MoveDown, list),
+        KeyBinding::new("delete", Remove, list),
+        KeyBinding::new("backspace", Remove, list),
+        KeyBinding::new("ctrl-a", SelectAll, list),
+        KeyBinding::new("up", SelectPrevious, list),
+        KeyBinding::new("down", SelectNext, list),
+        KeyBinding::new("home", SelectFirst, list),
+        KeyBinding::new("end", SelectLast, list),
+        KeyBinding::new("shift-up", ExtendUp, list),
+        KeyBinding::new("shift-down", ExtendDown, list),
+        KeyBinding::new("ctrl-up", FocusPrevious, list),
+        KeyBinding::new("ctrl-down", FocusNext, list),
+        KeyBinding::new("ctrl-space", ToggleFocused, list),
+    ]);
 }
 
 /// Opens the file dialog for Add tracks; resolves to the chosen files, or
@@ -35,7 +73,10 @@ pub struct TrackIo {
 
 pub struct MainWindow {
     project: Project,
-    selection: Vec<TrackId>,
+    selection: Selection,
+    /// Whether the last change to the selection came from the keyboard, so
+    /// the focused row shows the focus ring.
+    keyboard_focus: bool,
     focus: FocusHandle,
     scroll: ScrollHandle,
     io: TrackIo,
@@ -45,7 +86,8 @@ impl MainWindow {
     pub fn new(io: TrackIo, cx: &mut Context<Self>) -> Self {
         Self {
             project: Project::new(),
-            selection: Vec::new(),
+            selection: Selection::new(),
+            keyboard_focus: false,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             io,
@@ -57,9 +99,132 @@ impl MainWindow {
         &self.project
     }
 
-    #[cfg(test)]
-    pub fn selection(&self) -> &[TrackId] {
-        &self.selection
+    /// The selected tracks, in list order.
+    pub fn selection(&self) -> Vec<TrackId> {
+        self.selection.in_order(&self.order())
+    }
+
+    fn order(&self) -> Vec<TrackId> {
+        self.project.tracks().iter().map(Track::id).collect()
+    }
+
+    /// Why Move up or Move down is off, shown beside the toolbar: one
+    /// reason, or both directions' joined with " · ".
+    fn move_reason(&self) -> Option<SharedString> {
+        let selected = self.selection();
+        let up = self.project.move_blocked(&selected, Direction::Up);
+        let down = self.project.move_blocked(&selected, Direction::Down);
+        match (up, down) {
+            (Some(MoveBlocked::NothingSelected), _) => {
+                Some(MoveBlocked::NothingSelected.to_string().into())
+            }
+            (Some(up), Some(down)) => Some(format!("{up} · {down}").into()),
+            (Some(only), None) | (None, Some(only)) => Some(only.to_string().into()),
+            (None, None) => None,
+        }
+    }
+
+    /// Move up, Move down, Alt+↑ and Alt+↓. The selection follows the
+    /// tracks, since it holds their ids.
+    fn move_selected(&mut self, direction: Direction, cx: &mut Context<Self>) {
+        if self.project.move_tracks(&self.selection(), direction) {
+            self.scroll_to_focus();
+            cx.notify();
+        }
+    }
+
+    /// Remove, Delete and Backspace: never confirms, never touches files.
+    fn remove_selected(&mut self, cx: &mut Context<Self>) {
+        if let Some(first) = self.project.remove(&self.selection()) {
+            self.selection.select_after_remove(&self.order(), first);
+            self.scroll_to_focus();
+            cx.notify();
+        }
+    }
+
+    fn navigate(&mut self, nav: Nav, mode: Mode, cx: &mut Context<Self>) {
+        self.selection.navigate(&self.order(), nav, mode);
+        self.keyboard_focus = true;
+        self.scroll_to_focus();
+        cx.notify();
+    }
+
+    fn scroll_to_focus(&self) {
+        let focus = self.selection.focus();
+        if let Some(ix) = self
+            .project
+            .tracks()
+            .iter()
+            .position(|t| Some(t.id()) == focus)
+        {
+            self.scroll.scroll_to_item(ix);
+        }
+    }
+
+    /// Registers the track list's keyboard actions on the window's root.
+    fn list_actions(
+        &self,
+        root: gpui::Stateful<gpui::Div>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        root.on_action(cx.listener(|this, _: &MoveUp, _, cx| this.move_selected(Direction::Up, cx)))
+            .on_action(
+                cx.listener(|this, _: &MoveDown, _, cx| this.move_selected(Direction::Down, cx)),
+            )
+            .on_action(cx.listener(|this, _: &Remove, _, cx| this.remove_selected(cx)))
+            .on_action(cx.listener(|this, _: &SelectAll, _, cx| {
+                this.selection.select_all(&this.order());
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &ToggleFocused, _, cx| {
+                this.selection.toggle_focused();
+                this.keyboard_focus = true;
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &SelectPrevious, _, cx| {
+                this.navigate(Nav::Previous, Mode::Select, cx)
+            }))
+            .on_action(
+                cx.listener(|this, _: &SelectNext, _, cx| {
+                    this.navigate(Nav::Next, Mode::Select, cx)
+                }),
+            )
+            .on_action(cx.listener(|this, _: &SelectFirst, _, cx| {
+                this.navigate(Nav::First, Mode::Select, cx)
+            }))
+            .on_action(
+                cx.listener(|this, _: &SelectLast, _, cx| {
+                    this.navigate(Nav::Last, Mode::Select, cx)
+                }),
+            )
+            .on_action(cx.listener(|this, _: &ExtendUp, _, cx| {
+                this.navigate(Nav::Previous, Mode::Extend, cx)
+            }))
+            .on_action(
+                cx.listener(|this, _: &ExtendDown, _, cx| {
+                    this.navigate(Nav::Next, Mode::Extend, cx)
+                }),
+            )
+            .on_action(cx.listener(|this, _: &FocusPrevious, _, cx| {
+                this.navigate(Nav::Previous, Mode::FocusOnly, cx)
+            }))
+            .on_action(cx.listener(|this, _: &FocusNext, _, cx| {
+                this.navigate(Nav::Next, Mode::FocusOnly, cx)
+            }))
+    }
+
+    /// A row clicked with or without Ctrl or Shift.
+    fn click_row(&mut self, id: TrackId, event: &ClickEvent, cx: &mut Context<Self>) {
+        let modifiers = event.modifiers();
+        if modifiers.shift {
+            self.selection.extend_to(&self.order(), id);
+        } else if modifiers.control {
+            self.selection.toggle(id);
+        } else {
+            self.selection.click(id);
+        }
+        self.keyboard_focus = false;
+        cx.notify();
     }
 
     /// Add tracks… and Ctrl+O: picks files, then adds them.
@@ -100,12 +265,7 @@ impl MainWindow {
             })
             .detach();
         }
-        self.selection = added;
-        cx.notify();
-    }
-
-    fn select(&mut self, id: TrackId, cx: &mut Context<Self>) {
-        self.selection = vec![id];
+        self.selection.set(added);
         cx.notify();
     }
 }
@@ -117,21 +277,25 @@ impl Focusable for MainWindow {
 }
 
 impl Render for MainWindow {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = if self.project.tracks().is_empty() {
             empty_state(cx).into_any_element()
         } else {
-            self.track_list(cx).into_any_element()
+            self.track_list(window, cx).into_any_element()
         };
-        div()
+        let root = div()
             .id("main-window")
             .key_context("MainWindow")
             .track_focus(&self.focus)
-            .on_action(cx.listener(Self::add_tracks))
-            .size_full()
-            .child(
-                WindowFrame::new().child(
-                    div().flex().flex_col().size_full().child(header(cx)).child(
+            .on_action(cx.listener(Self::add_tracks));
+        self.list_actions(root, cx).size_full().child(
+            WindowFrame::new().child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .size_full()
+                    .child(self.header(cx))
+                    .child(
                         // `.window__body`: 0 28px; the panel fills it.
                         div()
                             .flex()
@@ -142,8 +306,8 @@ impl Render for MainWindow {
                             .pb(px(20.))
                             .child(body),
                     ),
-                ),
-            )
+            ),
+        )
     }
 }
 
@@ -155,28 +319,80 @@ fn add_tracks_button(id: &'static str, cx: &mut Context<MainWindow>) -> impl Int
     )
 }
 
-/// `.window__header`: what the window holds, and its actions.
-fn header(cx: &mut Context<MainWindow>) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap(space::S4)
-        .px(px(28.))
-        .py(px(20.))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(space::S1)
-                .child(
-                    TrackedText::new("Audio CD project", typography::LABEL)
-                        .color(color::TEXT_MUTED),
+impl MainWindow {
+    /// `.window__header`: what the window holds, and its actions.
+    fn header(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(space::S4)
+            .px(px(28.))
+            .py(px(20.))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(space::S1)
+                    .child(
+                        TrackedText::new("Audio CD project", typography::LABEL)
+                            .color(color::TEXT_MUTED),
+                    )
+                    .child(typography::TITLE.apply(div()).child("Untitled")),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(space::S3)
+                    .child(add_tracks_button("add-tracks", cx))
+                    .child(self.toolbar(cx)),
+            )
+    }
+
+    /// Move up, Move down and Remove, with the reason a move is off written
+    /// beside them (design rule 8).
+    fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let selected = self.selection();
+        let blocked = |direction| self.project.move_blocked(&selected, direction).is_some();
+        let group = ToolbarGroup::new()
+            .button(
+                IconButton::new("move-up", Icon::Up, "Move selected tracks up")
+                    .disabled(blocked(Direction::Up))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.move_selected(Direction::Up, cx)
+                    })),
+            )
+            .button(
+                IconButton::new("move-down", Icon::Down, "Move selected tracks down")
+                    .disabled(blocked(Direction::Down))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.move_selected(Direction::Down, cx)
+                    })),
+            )
+            .button(
+                IconButton::new("remove", Icon::Remove, "Remove selected tracks")
+                    .danger()
+                    .disabled(selected.is_empty())
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.remove_selected(cx))),
+            );
+        div()
+            .flex()
+            .items_center()
+            .gap(space::S3)
+            .child(group)
+            .when_some(self.move_reason(), |el, reason| {
+                el.child(
+                    typography::SMALL
+                        .apply(div())
+                        .text_color(color::TEXT_MUTED)
+                        .whitespace_nowrap()
+                        .child(reason),
                 )
-                .child(typography::TITLE.apply(div()).child("Untitled")),
-        )
-        .child(add_tracks_button("add-tracks", cx))
+            })
+    }
 }
 
 /// `.panel`: the surface the track list and the empty state sit on.
@@ -256,15 +472,19 @@ fn columns(
 }
 
 impl MainWindow {
-    fn track_list(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn track_list(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let head_label =
             |text: &'static str| TrackedText::new(text, typography::LABEL).color(color::TEXT_DIM);
+        let ring_on = (self.keyboard_focus && self.focus.is_focused(window))
+            .then(|| self.selection.focus())
+            .flatten();
+        let count = self.project.tracks().len();
         let rows = self
             .project
             .tracks()
             .iter()
             .enumerate()
-            .map(|(ix, track)| self.row(ix, track, cx));
+            .map(|(ix, track)| self.row(ix, track, ring_on == Some(track.id()), cx));
         panel().child(
             div()
                 .flex()
@@ -286,6 +506,9 @@ impl MainWindow {
                 .child(
                     div()
                         .id("tracks")
+                        .role(Role::ListBox)
+                        .aria_label("Tracks")
+                        .aria_row_count(count)
                         .flex()
                         .flex_col()
                         .flex_1()
@@ -297,9 +520,15 @@ impl MainWindow {
         )
     }
 
-    fn row(&self, ix: usize, track: &Track, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn row(
+        &self,
+        ix: usize,
+        track: &Track,
+        focus_ring: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let id = track.id();
-        let selected = self.selection.contains(&id);
+        let selected = self.selection.is_selected(id);
         let reading = matches!(track.read_state(), ReadState::Reading);
         let accent = if selected {
             color::NEON_CYAN
@@ -338,6 +567,9 @@ impl MainWindow {
         div()
             .id(("track", id_number(id)))
             .debug_selector(move || format!("track-row-{ix}"))
+            .role(Role::ListBoxOption)
+            .aria_selected(selected)
+            .aria_position_in_set(ix + 1)
             .relative()
             .flex_none()
             .min_h(size::ROW_HEIGHT)
@@ -359,7 +591,21 @@ impl MainWindow {
                 )
             })
             .child(columns(number, title, file, length))
-            .on_click(cx.listener(move |this, _: &ClickEvent, _window, cx| this.select(id, cx)))
+            .when(focus_ring, |el| {
+                // The keyboard's focused row: the yellow focus ring, inside
+                // the row so the scroll container doesn't clip it.
+                el.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(px(3.))
+                        .border(focus::WIDTH)
+                        .border_color(focus::COLOR),
+                )
+            })
+            .on_click(cx.listener(move |this, event: &ClickEvent, _window, cx| {
+                this.click_row(id, event, cx)
+            }))
     }
 }
 
@@ -560,6 +806,206 @@ mod tests {
                 &ReadState::Error(ReadError::Missing)
             );
         });
+    }
+
+    /// Opens the window with tracks "1.wav".."n.wav" added, all still reading.
+    fn with_tracks(
+        cx: &mut TestAppContext,
+        n: usize,
+    ) -> (gpui::Entity<MainWindow>, &mut VisualTestContext) {
+        let (pick_tracks, _) = picker(Some(
+            (1..=n)
+                .map(|i| PathBuf::from(format!("D:/{i}.wav")))
+                .collect(),
+        ));
+        let (view, cx) = open(
+            cx,
+            TrackIo {
+                pick_tracks,
+                read_track: never_read(),
+            },
+        );
+        cx.simulate_keystrokes("ctrl-o");
+        (view, cx)
+    }
+
+    /// Track numbers (from their file names) in list order.
+    fn order(view: &gpui::Entity<MainWindow>, cx: &mut VisualTestContext) -> Vec<usize> {
+        files(view, cx)
+            .iter()
+            .map(|f| f.trim_end_matches(".wav").parse().unwrap())
+            .collect()
+    }
+
+    /// The selected tracks' numbers, in list order.
+    fn selected(view: &gpui::Entity<MainWindow>, cx: &mut VisualTestContext) -> Vec<usize> {
+        view.read_with(cx, |this, _| {
+            this.selection()
+                .iter()
+                .map(|id| {
+                    let track = this.project().tracks().iter().find(|t| t.id() == *id);
+                    track
+                        .unwrap()
+                        .file_name()
+                        .trim_end_matches(".wav")
+                        .parse()
+                        .unwrap()
+                })
+                .collect()
+        })
+    }
+
+    fn click_row(cx: &mut VisualTestContext, ix: usize, modifiers: Modifiers) {
+        let row = cx
+            .debug_bounds(Box::leak(format!("track-row-{ix}").into_boxed_str()))
+            .expect("row");
+        cx.simulate_click(row.center(), modifiers);
+    }
+
+    fn click(cx: &mut VisualTestContext, selector: &'static str) {
+        let bounds = cx.debug_bounds(selector).expect(selector);
+        cx.simulate_click(bounds.center(), Modifiers::none());
+    }
+
+    fn reason(view: &gpui::Entity<MainWindow>, cx: &mut VisualTestContext) -> Option<String> {
+        view.read_with(cx, |this, _| this.move_reason().map(|r| r.to_string()))
+    }
+
+    #[gpui::test]
+    fn rows_select_like_a_windows_listbox(cx: &mut TestAppContext) {
+        let (view, cx) = with_tracks(cx, 6);
+
+        click_row(cx, 1, Modifiers::none());
+        assert_eq!(selected(&view, cx), [2]);
+        click_row(cx, 4, Modifiers::control());
+        assert_eq!(selected(&view, cx), [2, 5]);
+        click_row(cx, 1, Modifiers::control());
+        assert_eq!(selected(&view, cx), [5]);
+        // Shift ranges from the last click, even a Ctrl+click that deselected.
+        click_row(cx, 4, Modifiers::shift());
+        assert_eq!(selected(&view, cx), [2, 3, 4, 5]);
+        click_row(cx, 0, Modifiers::none());
+        cx.simulate_keystrokes("ctrl-a");
+        assert_eq!(selected(&view, cx), [1, 2, 3, 4, 5, 6]);
+    }
+
+    #[gpui::test]
+    fn alt_arrows_move_the_selection_and_it_follows(cx: &mut TestAppContext) {
+        let (view, cx) = with_tracks(cx, 7);
+        click_row(cx, 1, Modifiers::none());
+        click_row(cx, 2, Modifiers::control());
+        click_row(cx, 5, Modifiers::control());
+
+        cx.simulate_keystrokes("alt-up");
+        assert_eq!(order(&view, cx), [2, 3, 1, 4, 6, 5, 7]);
+        assert_eq!(selected(&view, cx), [2, 3, 6]);
+        cx.simulate_keystrokes("alt-up");
+        assert_eq!(order(&view, cx), [2, 3, 1, 6, 4, 5, 7]);
+
+        cx.simulate_keystrokes("alt-down");
+        assert_eq!(order(&view, cx), [1, 2, 3, 4, 6, 5, 7]);
+        assert_eq!(selected(&view, cx), [2, 3, 6]);
+    }
+
+    #[gpui::test]
+    fn the_toolbar_moves_and_says_why_a_move_is_off(cx: &mut TestAppContext) {
+        let (view, cx) = with_tracks(cx, 3);
+        click_row(cx, 0, Modifiers::none());
+        assert_eq!(reason(&view, cx).as_deref(), Some("Already at the top"));
+
+        click(cx, "move-up");
+        assert_eq!(
+            order(&view, cx),
+            [1, 2, 3],
+            "a disabled button does nothing"
+        );
+        click(cx, "move-down");
+        assert_eq!(order(&view, cx), [2, 1, 3]);
+        assert_eq!(reason(&view, cx), None);
+
+        cx.simulate_keystrokes("ctrl-a");
+        assert_eq!(
+            reason(&view, cx).as_deref(),
+            Some("Already at the top · Already at the bottom")
+        );
+        click_row(cx, 2, Modifiers::none());
+        assert_eq!(reason(&view, cx).as_deref(), Some("Already at the bottom"));
+        click_row(cx, 2, Modifiers::control());
+        assert_eq!(reason(&view, cx).as_deref(), Some("Select tracks to move"));
+    }
+
+    #[gpui::test]
+    fn remove_takes_the_selection_out_and_selects_the_next_row(cx: &mut TestAppContext) {
+        let (view, cx) = with_tracks(cx, 6);
+        click_row(cx, 1, Modifiers::none());
+        click_row(cx, 3, Modifiers::control());
+
+        cx.simulate_keystrokes("delete");
+        assert_eq!(order(&view, cx), [1, 3, 5, 6]);
+        assert_eq!(selected(&view, cx), [3]);
+        assert!(!cx.has_pending_prompt(), "removing never confirms");
+
+        click_row(cx, 2, Modifiers::none());
+        click_row(cx, 3, Modifiers::shift());
+        click(cx, "remove");
+        assert_eq!(order(&view, cx), [1, 3]);
+        assert_eq!(selected(&view, cx), [3], "the new last row");
+
+        cx.simulate_keystrokes("ctrl-a backspace");
+        assert!(order(&view, cx).is_empty());
+        assert!(selected(&view, cx).is_empty());
+    }
+
+    #[gpui::test]
+    fn removing_never_touches_the_files(cx: &mut TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("burnarr-remove-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("keep.wav");
+        std::fs::write(&file, b"not really audio").unwrap();
+        let (pick_tracks, _) = picker(Some(vec![file.clone()]));
+        let (view, cx) = open(
+            cx,
+            TrackIo {
+                pick_tracks,
+                read_track: never_read(),
+            },
+        );
+        cx.simulate_keystrokes("ctrl-o");
+        assert_eq!(files(&view, cx), ["keep.wav"]);
+        cx.simulate_keystrokes("delete");
+        assert!(files(&view, cx).is_empty());
+        assert!(file.exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[gpui::test]
+    fn the_keyboard_moves_extends_and_toggles_the_selection(cx: &mut TestAppContext) {
+        let (view, cx) = with_tracks(cx, 5);
+        click_row(cx, 1, Modifiers::none());
+
+        cx.simulate_keystrokes("down");
+        assert_eq!(selected(&view, cx), [3]);
+        cx.simulate_keystrokes("shift-down shift-down");
+        assert_eq!(selected(&view, cx), [3, 4, 5]);
+        cx.simulate_keystrokes("up");
+        assert_eq!(selected(&view, cx), [4]);
+        cx.simulate_keystrokes("ctrl-up ctrl-up ctrl-space");
+        assert_eq!(selected(&view, cx), [2, 4]);
+        cx.simulate_keystrokes("home");
+        assert_eq!(selected(&view, cx), [1]);
+        cx.simulate_keystrokes("end");
+        assert_eq!(selected(&view, cx), [5]);
+        cx.simulate_keystrokes("shift-up");
+        assert_eq!(selected(&view, cx), [4, 5]);
+    }
+
+    #[gpui::test]
+    fn space_enter_and_f2_do_nothing(cx: &mut TestAppContext) {
+        let (view, cx) = with_tracks(cx, 3);
+        click_row(cx, 1, Modifiers::none());
+        cx.simulate_keystrokes("space enter f2");
+        assert_eq!(order(&view, cx), [1, 2, 3]);
+        assert_eq!(selected(&view, cx), [2]);
     }
 
     #[gpui::test]
