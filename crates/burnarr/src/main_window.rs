@@ -18,10 +18,10 @@ use burnarr_ui::{
     tokens::{color, focus, font, radius, size, space, typography},
 };
 use gpui::{
-    App, ClickEvent, Context, DispatchPhase, DragMoveEvent, ExternalPaths, FileDropEvent,
-    FocusHandle, Focusable, FontWeight, IntoElement, KeyBinding, MouseUpEvent, Render, Role,
-    ScrollHandle, SharedString, Subscription, Task, Window, actions, canvas, div, prelude::*, px,
-    relative, svg,
+    App, Bounds, BoxShadow, ClickEvent, Context, DispatchPhase, DragMoveEvent, ExternalPaths,
+    FileDropEvent, FocusHandle, Focusable, FontWeight, IntoElement, KeyBinding, MouseUpEvent,
+    Pixels, Point, Render, Role, ScrollHandle, SharedString, Subscription, Task, Window, actions,
+    canvas, div, prelude::*, px, relative, svg,
 };
 
 use crate::skipped::skipped_message;
@@ -94,6 +94,9 @@ pub struct MainWindow {
     /// Whether the last change to the selection came from the keyboard, so
     /// the focused row shows the focus ring.
     keyboard_focus: bool,
+    /// Where dragged rows would land: the gap before row `n` (the row
+    /// count is the end), or `None` while the drag is outside the list.
+    drop_gap: Option<usize>,
     focus: FocusHandle,
     scroll: ScrollHandle,
     io: TrackIo,
@@ -124,6 +127,7 @@ impl MainWindow {
             project: Project::new(),
             selection: Selection::new(),
             keyboard_focus: false,
+            drop_gap: None,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             io,
@@ -266,6 +270,74 @@ impl MainWindow {
             self.selection.click(id);
         }
         self.keyboard_focus = false;
+        cx.notify();
+    }
+
+    /// A row starts being dragged. An unselected row becomes the selection
+    /// first, so it's dragged alone. Returns what the lifted row shows.
+    fn start_drag(&mut self, id: TrackId, cx: &mut Context<Self>) -> LiftedRow {
+        if !self.selection.is_selected(id) {
+            self.selection.click(id);
+        }
+        self.keyboard_focus = false;
+        self.drop_gap = None;
+        cx.notify();
+        let ix = self.project.tracks().iter().position(|t| t.id() == id);
+        LiftedRow {
+            number: ix.map(|ix| format!("{:02}", ix + 1)).unwrap_or_default(),
+            title: ix
+                .map(|ix| self.project.tracks()[ix].title().to_owned())
+                .unwrap_or_default(),
+            length: ix
+                .map(|ix| self.project.tracks()[ix].length_text())
+                .unwrap_or_default(),
+            count: self.selection().len(),
+            width: self.scroll.bounds().size.width,
+        }
+    }
+
+    /// The drag moved, as seen by the list's panel, which hears it before
+    /// any row: outside the panel there's no drop line; inside, the rows
+    /// that follow count themselves in with [`Self::drag_passed_row`].
+    fn drag_over_panel(
+        &mut self,
+        position: Point<Pixels>,
+        panel: Bounds<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_drop_gap(panel.contains(&position).then_some(0), cx);
+    }
+
+    /// The drag moved, as seen by one row: if the cursor is past the row's
+    /// middle, the drop line goes below it.
+    fn drag_passed_row(
+        &mut self,
+        position: Point<Pixels>,
+        row: Bounds<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(gap) = self.drop_gap
+            && position.y >= row.center().y
+        {
+            self.set_drop_gap(Some(gap + 1), cx);
+        }
+    }
+
+    fn set_drop_gap(&mut self, gap: Option<usize>, cx: &mut Context<Self>) {
+        if self.drop_gap != gap {
+            self.drop_gap = gap;
+            cx.notify();
+        }
+    }
+
+    /// Dragged rows were let go over the list: they land as one block at
+    /// the drop line, in their list order. The dragged tracks are the
+    /// selection, since [`Self::start_drag`] made sure the grabbed row is in it.
+    fn drop_tracks(&mut self, cx: &mut Context<Self>) {
+        if let Some(gap) = self.drop_gap.take() {
+            self.project.move_to(&self.selection(), gap);
+            self.scroll_to_focus();
+        }
         cx.notify();
     }
 
@@ -426,10 +498,22 @@ impl Focusable for MainWindow {
 
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // A drag let go outside the list leaves no drop line behind.
+        if !cx.has_active_drag() {
+            self.drop_gap = None;
+        }
         let lit = self.files_over(cx);
         let empty = self.project.tracks().is_empty();
         let body = panel()
             .relative()
+            // Registered before the rows' own listeners, so the panel hears
+            // each row drag's move first (see `drag_over_panel`).
+            .on_drag_move(
+                cx.listener(|this, event: &DragMoveEvent<DraggedTracks>, _, cx| {
+                    this.drag_over_panel(event.event.position, event.bounds, cx)
+                }),
+            )
+            .on_drop(cx.listener(|this, _: &DraggedTracks, _, cx| this.drop_tracks(cx)))
             .when(empty && lit, |el| {
                 el.debug_selector(|| "dropzone-lit".into())
                     .border_dashed()
@@ -834,12 +918,15 @@ fn empty_state(cx: &mut Context<MainWindow>) -> impl IntoElement {
 
 /// Widths of the `.track-row` columns that don't stretch.
 const NUM_WIDTH: f32 = 48.;
+const GRIP_WIDTH: f32 = 28.;
 const FILE_WIDTH: f32 = 220.;
 const LENGTH_WIDTH: f32 = 80.;
 
-/// One `.track-row` or `.track-list__head` line: number, title, file, length.
+/// One `.track-row` or `.track-list__head` line: number, grip, title, file,
+/// length. The head has no grip.
 fn columns(
     num: impl IntoElement,
+    grip: bool,
     title: impl IntoElement,
     file: impl IntoElement,
     length: impl IntoElement,
@@ -850,6 +937,22 @@ fn columns(
         .gap(space::S3)
         .px(space::S3)
         .child(div().w(px(NUM_WIDTH)).flex_none().child(num))
+        .child(
+            // `.track-row__grip`: shows the row can be dragged.
+            div()
+                .w(px(GRIP_WIDTH))
+                .flex_none()
+                .flex()
+                .items_center()
+                .when(grip, |el| {
+                    el.cursor_grab().child(
+                        svg()
+                            .path(Icon::Grip.path())
+                            .size(px(18.))
+                            .text_color(color::TEXT_DIM),
+                    )
+                }),
+        )
         .child(div().flex_1().min_w_0().overflow_hidden().child(title))
         .child(
             div()
@@ -884,6 +987,7 @@ impl MainWindow {
             .child(
                 columns(
                     head_label("#"),
+                    false,
                     head_label("Title"),
                     head_label("File"),
                     head_label("Length"),
@@ -919,6 +1023,15 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let id = track.id();
+        let view = cx.weak_entity();
+        let last = self.project.tracks().len() - 1;
+        // The drop line sits on top of the row it goes before, or under the
+        // last row when it goes at the end.
+        let drop_line = match self.drop_gap {
+            Some(gap) if gap == ix => Some((gap, Edge::Top)),
+            Some(gap) if gap == ix + 1 && ix == last => Some((gap, Edge::Bottom)),
+            _ => None,
+        };
         let selected = self.selection.is_selected(id);
         let reading = matches!(track.read_state(), ReadState::Reading);
         let problem = track.problem_text();
@@ -1010,7 +1123,10 @@ impl MainWindow {
                         .bg(color::NEON_CYAN),
                 )
             })
-            .child(columns(number, title, file, length))
+            .child(columns(number, true, title, file, length))
+            .when_some(drop_line, |el, (gap, edge)| {
+                el.child(drop_line_at(gap, edge))
+            })
             .when(focus_ring, |el| {
                 // The keyboard's focused row: the yellow focus ring, inside
                 // the row so the scroll container doesn't clip it.
@@ -1026,6 +1142,99 @@ impl MainWindow {
             .on_click(cx.listener(move |this, event: &ClickEvent, _window, cx| {
                 this.click_row(id, event, cx)
             }))
+            .on_drag(DraggedTracks, move |_, _offset, _window, cx| {
+                let lifted = view
+                    .update(cx, |this, cx| this.start_drag(id, cx))
+                    .unwrap_or_default();
+                cx.new(|_| lifted)
+            })
+            .on_drag_move(
+                cx.listener(move |this, event: &DragMoveEvent<DraggedTracks>, _, cx| {
+                    this.drag_passed_row(event.event.position, event.bounds, cx)
+                }),
+            )
+    }
+}
+
+/// What a row drag carries. The dragged tracks are the selection when it
+/// drops, so the payload needs nothing.
+struct DraggedTracks;
+
+/// Which edge of a row the drop line sits on.
+#[derive(Clone, Copy)]
+enum Edge {
+    Top,
+    Bottom,
+}
+
+/// `.track-list__drop-line`: a dashed cyan line where dragged rows will
+/// land, drawn on the edge of the row beside it.
+fn drop_line_at(gap: usize, edge: Edge) -> impl IntoElement {
+    div()
+        .debug_selector(move || format!("drop-line-{gap}"))
+        .absolute()
+        .left(space::S3)
+        .right(space::S3)
+        .map(|el| match edge {
+            Edge::Top => el.top_0(),
+            Edge::Bottom => el.bottom_0(),
+        })
+        .h_0()
+        .border_b_2()
+        .border_dashed()
+        .border_color(color::NEON_CYAN)
+}
+
+/// The row lifted under the cursor while dragging (`.track-row.is-dragging`):
+/// the grabbed row, and how many tracks it carries when it's more than one.
+#[derive(Default)]
+struct LiftedRow {
+    number: String,
+    title: String,
+    length: String,
+    count: usize,
+    width: Pixels,
+}
+
+impl Render for LiftedRow {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let carried = (self.count > 1).then(|| {
+            TrackedText::new(format!("{} tracks", self.count), typography::LABEL)
+                .color(color::NEON_CYAN)
+        });
+        div()
+            .w(self.width)
+            // The 12px nudge off the list.
+            .ml(space::S3)
+            .min_h(size::ROW_HEIGHT)
+            .flex()
+            .flex_col()
+            .justify_center()
+            .rounded(px(3.))
+            .bg(color::DENIM_500)
+            .shadow(vec![BoxShadow {
+                color: color::SHADOW_LIFT.into(),
+                offset: gpui::point(px(0.), space::S2),
+                blur_radius: px(20.),
+                spread_radius: px(0.),
+                inset: false,
+            }])
+            .child(columns(
+                TrackedText::new(self.number.clone(), track_number_style()).color(color::NEON_CYAN),
+                true,
+                typography::ROW_TITLE
+                    .apply(div())
+                    .text_color(color::NEON_CYAN)
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .child(SharedString::from(self.title.clone())),
+                div().children(carried),
+                div()
+                    .font_family(font::UI)
+                    .text_size(px(15.))
+                    .font_weight(FontWeight(500.))
+                    .child(SharedString::from(self.length.clone())),
+            ))
     }
 }
 
@@ -1049,7 +1258,8 @@ mod tests {
 
     use burnarr_project::{GapMode, Length, Problem, ReadError, TrackInfo};
     use gpui::{
-        ExternalPaths, FileDropEvent, Modifiers, Pixels, Point, TestAppContext, VisualTestContext,
+        ExternalPaths, FileDropEvent, Modifiers, MouseButton, Pixels, Point, TestAppContext,
+        VisualTestContext,
     };
 
     use super::*;
@@ -1462,6 +1672,104 @@ mod tests {
         assert_eq!(selected(&view, cx), [5]);
         cx.simulate_keystrokes("shift-up");
         assert_eq!(selected(&view, cx), [4, 5]);
+    }
+
+    fn row_bounds(cx: &mut VisualTestContext, ix: usize) -> gpui::Bounds<gpui::Pixels> {
+        cx.debug_bounds(Box::leak(format!("track-row-{ix}").into_boxed_str()))
+            .expect("row")
+    }
+
+    /// A point in the top quarter of row `ix`: the drop line goes above it.
+    fn above_row(cx: &mut VisualTestContext, ix: usize) -> gpui::Point<gpui::Pixels> {
+        let row = row_bounds(cx, ix);
+        row.origin + gpui::point(px(40.), row.size.height / 4.)
+    }
+
+    /// Presses on row `from` and drags to `to`, without letting go.
+    fn drag_row(cx: &mut VisualTestContext, from: usize, to: gpui::Point<gpui::Pixels>) {
+        let start = row_bounds(cx, from).center();
+        cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(
+            start + gpui::point(px(0.), px(8.)),
+            MouseButton::Left,
+            Modifiers::none(),
+        );
+        cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+    }
+
+    fn drop_line(cx: &mut VisualTestContext, gap: usize) -> bool {
+        cx.debug_bounds(Box::leak(format!("drop-line-{gap}").into_boxed_str()))
+            .is_some()
+    }
+
+    #[gpui::test]
+    fn dragging_a_selected_row_moves_the_whole_selection_as_one_block(cx: &mut TestAppContext) {
+        let (view, cx) = with_tracks(cx, 7);
+        click_row(cx, 1, Modifiers::none());
+        click_row(cx, 5, Modifiers::control());
+
+        let to = above_row(cx, 4);
+        drag_row(cx, 5, to);
+        assert!(drop_line(cx, 4), "a drop line above row 5");
+        assert_eq!(order(&view, cx), [1, 2, 3, 4, 5, 6, 7], "nothing moves yet");
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+
+        assert_eq!(order(&view, cx), [1, 3, 4, 2, 6, 5, 7]);
+        assert_eq!(selected(&view, cx), [2, 6]);
+        assert!(!drop_line(cx, 4), "the line goes with the drag");
+        assert!(view.read_with(cx, |this, _| this.project().is_changed()));
+    }
+
+    #[gpui::test]
+    fn dragging_an_unselected_row_selects_it_and_moves_only_it(cx: &mut TestAppContext) {
+        let (view, cx) = with_tracks(cx, 5);
+        click_row(cx, 0, Modifiers::none());
+        click_row(cx, 1, Modifiers::control());
+
+        let to = above_row(cx, 0);
+        drag_row(cx, 3, to);
+        assert_eq!(selected(&view, cx), [4]);
+        assert!(drop_line(cx, 0));
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+
+        assert_eq!(order(&view, cx), [4, 1, 2, 3, 5]);
+        assert_eq!(selected(&view, cx), [4]);
+    }
+
+    #[gpui::test]
+    fn dragging_below_the_last_row_moves_to_the_end(cx: &mut TestAppContext) {
+        let (view, cx) = with_tracks(cx, 3);
+        click_row(cx, 0, Modifiers::none());
+        let last = row_bounds(cx, 2);
+        let to = last.bottom_left() - gpui::point(px(-40.), last.size.height / 4.);
+
+        drag_row(cx, 0, to);
+        assert!(drop_line(cx, 3));
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+
+        assert_eq!(order(&view, cx), [2, 3, 1]);
+    }
+
+    #[gpui::test]
+    fn an_external_file_drag_over_the_rows_never_reorders(cx: &mut TestAppContext) {
+        let (view, cx) = with_tracks(cx, 3);
+        let over = above_row(cx, 1);
+        cx.simulate_event(FileDropEvent::Entered {
+            position: over,
+            paths: ExternalPaths(vec![PathBuf::from("D:/4.wav")].into()),
+        });
+        cx.simulate_event(FileDropEvent::Pending { position: over });
+        assert!(
+            (0..=3).all(|gap| !drop_line(cx, gap)),
+            "files show no drop line"
+        );
+        cx.simulate_event(FileDropEvent::Submit { position: over });
+
+        assert_eq!(
+            order(&view, cx)[..3],
+            [1, 2, 3],
+            "dropped files are added at the end, never placed among the rows"
+        );
     }
 
     #[gpui::test]

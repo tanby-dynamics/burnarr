@@ -54,7 +54,9 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 </div>
 <div role="listbox" aria-multiselectable="true" aria-label="Tracks">
 <sc-for list="{{tracks}}" as="t" hint-placeholder-count="8">
-<div role="option" aria-selected="{{t.selected}}" style="display:grid; grid-template-columns:48px 28px minmax(0,1fr) minmax(0,220px) 80px 52px; gap:12px; align-items:center; min-height:54px; padding:0 12px; border-radius:3px; {{t.css}}">
+<div role="option" aria-selected="{{t.selected}}" draggable="true" onDragStart="{{t.dragStart}}" onDragOver="{{t.dragOver}}" onDrop="{{drop}}" onDragEnd="{{dragEnd}}" style="position:relative; display:grid; grid-template-columns:48px 28px minmax(0,1fr) minmax(0,220px) 80px 52px; gap:12px; align-items:center; min-height:54px; padding:0 12px; border-radius:3px; {{t.css}}">
+<div aria-hidden="true" style="display:{{t.lineTop}}; position:absolute; left:12px; right:12px; top:0; height:0; border-bottom:2px dashed #2EF2FF"></div>
+<div aria-hidden="true" style="display:{{t.lineBottom}}; position:absolute; left:12px; right:12px; bottom:0; height:0; border-bottom:2px dashed #2EF2FF"></div>
 <span style="font-family:VT323,monospace; font-size:24px; color:{{t.accent}}">{{t.n}}</span>
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7A8FBF" stroke-width="3" stroke-linecap="round" aria-hidden="true" style="cursor:grab"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"></path></svg>
 <button type="button" onClick="{{t.select}}" style="display:flex; flex-direction:column; align-items:flex-start; min-width:0; min-height:44px; justify-content:center; padding:0; border:0; background:transparent; color:inherit; text-align:left"><span style="display:flex; align-items:center; gap:8px; max-width:100%"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF4A5C" stroke-width="1.75" aria-hidden="true" style="flex:none; display:{{t.iconDisplay}}"><circle cx="12" cy="12" r="9"></circle><path d="M9 9l6 6M15 9l-6 6"></path></svg><span style="min-width:0; font-weight:600; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:{{t.titleColor}}">{{t.title}}</span></span><span style="font-size:13px; color:#9DB0D8">{{t.artist}}</span></button>
@@ -98,7 +100,7 @@ class Component extends DCLogic {
     super(props);
     this.state = {
       // Selected track ids; the anchor is the last plain or Ctrl click.
-      sel: [3, 6], anchor: 6, playing: 3, gap: 'gapless', warn: true, over: false,
+      sel: [3, 6], anchor: 6, playing: 3, gap: 'gapless', warn: true, over: false, dragging: false, dropGap: null,
       tracks: [
         { id: 1, title: 'Night Shift Overture', artist: 'Cassette Kids', file: '01-night-shift.flac', s: 232 },
         { id: 2, title: 'Chrome Horizon', artist: 'Vector Bloom', file: 'chrome_horizon.wav', s: 245 },
@@ -156,6 +158,32 @@ class Component extends DCLogic {
     const ts = tracks.filter(t => !sel.includes(t.id)), next = ts[Math.min(first, ts.length - 1)];
     this.setState({ tracks: ts, sel: next ? [next.id] : [], anchor: next ? next.id : null, playing: sel.includes(playing) ? null : playing });
   }
+  // Dragging a selected row drags the whole selection; an unselected row is
+  // selected first and dragged alone. The block lands at the drop line, in
+  // its list order. Only row drags reorder: dropped files are added at the end.
+  dragStart(e, id) {
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', 'tracks');
+    if (!this.state.sel.includes(id)) this.setState({ sel: [id], anchor: id });
+    this.setState({ dragging: true, dropGap: null });
+  }
+  // The drop line goes above the row under the cursor, or below it past its middle.
+  dragOver(e, i) {
+    if (!this.state.dragging) return;
+    e.preventDefault();
+    const r = e.currentTarget.getBoundingClientRect();
+    const gap = e.clientY < r.top + r.height / 2 ? i : i + 1;
+    if (gap !== this.state.dropGap) this.setState({ dropGap: gap });
+  }
+  drop(e) {
+    const { tracks, sel, dropGap, dragging } = this.state;
+    if (!dragging || dropGap == null) return;
+    e.preventDefault();
+    const block = tracks.filter(t => sel.includes(t.id)), rest = tracks.filter(t => !sel.includes(t.id));
+    const at = tracks.slice(0, dropGap).filter(t => !sel.includes(t.id)).length;
+    rest.splice(at, 0, ...block);
+    this.setState({ tracks: rest, dragging: false, dropGap: null });
+  }
   renderVals() {
     const { tracks, sel } = this.state;
     const playingId = this.state.playing, playing = tracks.findIndex(t => t.id === playingId);
@@ -197,6 +225,8 @@ class Component extends DCLogic {
           icon: isP ? pause : play, playLabel: (isP ? 'Pause ' : 'Preview ') + t.title,
           selected: String(isS),
           select: (e) => this.select(e, t.id),
+          dragStart: (e) => this.dragStart(e, t.id), dragOver: (e) => this.dragOver(e, i),
+          lineTop: this.state.dropGap === i ? 'block' : 'none', lineBottom: this.state.dropGap === tracks.length && i === tracks.length - 1 ? 'block' : 'none',
           toggle: () => { this.setState({ playing: isP ? null : t.id, sel: [t.id], anchor: t.id }); }
         };
       }),
@@ -205,6 +235,7 @@ class Component extends DCLogic {
       dropBg: this.state.over ? 'rgba(46,242,255,.06)' : 'transparent', toggleOver: () => this.setState({ over: !this.state.over }),
       moveUp: () => this.move(-1), moveDown: () => this.move(1),
       remove: () => this.remove(),
+      drop: (e) => this.drop(e), dragEnd: () => this.setState({ dragging: false, dropGap: null }),
       upOff: String(!!up), downOff: String(!!down), removeOff: String(sel.length === 0),
       upColor: up ? '#7A8FBF' : '#2EF2FF', downColor: down ? '#7A8FBF' : '#2EF2FF',
       removeColor: sel.length ? '#FF4A5C' : '#7A8FBF', moveReason,
