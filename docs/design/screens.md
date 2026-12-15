@@ -12,8 +12,8 @@ The window the user spends their time in: build the project's track list, previe
 |---|---|
 | Title bar | Logo, "BURNARR" wordmark, "— <project>.burn" in muted text; menus File, Edit, Disc, Help. |
 | Header | Label "AUDIO CD PROJECT" over the project name (`type-title`; "Untitled" until saved). Right: **Add tracks…** (primary, add icon), **Add folder…** (secondary, folder icon), then a toolbar group: move up, move down, remove (red). The toolbar acts on the selected rows. |
-| Body | A panel holding, at its top, the skipped-files warning when the last add skipped files (a dismissable [alert](components.md#alerts)), then the [track list](components.md#track-list-and-rows): column headers `#`, Title, File, Length, Play; one row per track; the dropzone ("Drop audio files here · WAV, FLAC, MP3, OGG, AIFF") after the last row. The title is the file's tag title, else its filename; the length is `mm:ss`, rounded down. |
-| Footer bar | Left: the [preview deck](components.md#preview-deck). Middle: the [capacity meter](components.md#capacity-meter) with "N TRACKS · 80 MIN CD-R" and "used / 80:00". Right: the [Burn button](components.md#the-burn-button), which opens the Burn dialog. |
+| Body | Above the panel, the skipped-files warning when the last add skipped files (a dismissable [alert](components.md#alerts), below any error alert). A panel holding the [track list](components.md#track-list-and-rows): column headers `#`, Title, File, Length, Play; one row per track; the dropzone ("Drop audio files here · WAV, FLAC, MP3, OGG, AIFF") after the last row. The title is the file's tag title, else its filename; the length is `mm:ss`, rounded down. |
+| Footer bar | Left: the [preview deck](components.md#preview-deck) (not in the MVP). Then the gap mode, a [segmented control](components.md#form-controls) **Gapless** \| **2-second gaps** (Gapless for a new project), next to the [capacity meter](components.md#capacity-meter) with "N TRACKS · 80 MIN CD-R" and "used / 80:00", tick at 74:00. Right: the [Burn button](components.md#the-burn-button), which opens the Burn dialog. |
 
 Adding tracks: **Add tracks…** and Ctrl+O open the system file dialog, picking several files, filtered to audio (`.wav .flac .mp3 .ogg .aif .aiff`). The chosen files go to the end of the list, sorted among themselves by path in natural order ("2 - x" before "10 - y"); the same file may be added twice. The added rows become the selection and scroll into view. **Add folder…** opens the system folder dialog and adds the audio files found in the chosen folder, searched recursively. Files and folders dropped anywhere on the window are added the same way. See [Adding tracks](patterns.md#adding-tracks).
 
@@ -21,10 +21,13 @@ States:
 
 - **Empty project:** the panel shows the empty state ("No tracks yet", Add tracks…). Burn is disabled: "Add tracks to burn".
 - **Dragging files over the window:** the dropzone lights cyan wherever the cursor is; with no tracks, the empty state's panel lights instead.
-- **Skipped files:** "5 files skipped: not audio (cover.jpg, notes.txt, scan.pdf and 2 more)." in a yellow warning at the top of the panel, with a dismiss button; above the empty state if nothing was added.
+- **Skipped files:** "5 files skipped: not audio (cover.jpg, notes.txt, scan.pdf and 2 more)." in a yellow warning at the top of the body, below the error alert if there is one, with a dismiss button; above the empty state if nothing was added.
 - **Reading:** a row whose file is still being read shows the filename as its title and "--:--" as its length, both in `text-dim`. When the read finishes it switches to the tag title and length. A reading row can be selected like any other.
+- **Tracks that can't be burned:** each shows as an error row: red track number, the error icon before the title, and the red reason in place of the file name ("File not found · <path>", "Can't read this file", "Shorter than 4 seconds, too short to burn", "5.1 audio isn't supported, only mono and stereo"). No red fill. The length column shows the real length for too-short and 5.1 tracks, "--:--" otherwise. A non-dismissable error alert sits at the top of the body, above the panel and any skipped-files warning: "2 tracks can't be burned. Remove them, or fix their files." Missing and unreadable files are read again when the window gets focus back. See [Tracks that can't be burned](patterns.md#tracks-that-cant-be-burned).
 - **Previewing:** the playing row and the deck are magenta; only one track plays.
-- **Over capacity:** meter and readout red, Burn disabled with the overage as its reason.
+Gap mode and capacity: the gap mode belongs to the project and is set only here; changing it marks the project changed. The meter counts only tracks whose length is known, so it rises as reads finish, and counts the 2-second gaps when that mode is on. An empty project reads "00:00 / 80:00". See [Capacity](patterns.md#capacity).
+
+- **Over capacity:** meter and readout red, the label's "80 MIN CD-R" becomes "OVER BY 04:02" in red, and Burn is disabled with the overage as its reason.
 - **No drive with a blank disc:** Burn stays enabled; the Burn dialog explains which drive needs what.
 
 ## Burn dialog
@@ -38,7 +41,7 @@ Opened by the Burn button. Picks the drive and settings, then writes the disc, a
 | Header | Flame icon and "Burn disc" (`.dialog__title--burn`); close button. |
 | Summary well | Project name and "N TRK · mm:ss · AUDIO CD" as readouts. |
 | Drive picker | Legend "Choose a drive with a blank disc", then one [choice card](components.md#choice-cards) per drive: letter, drive name, disc detail ("Blank CD-R · 80 min · 700 MB"), badge (READY, NEEDS ERASE, NO DISC, DISC FULL). The first ready drive is preselected. A rewritable disc with data reveals "Erase this CD-RW before burning (everything on it is lost)" (`.check--warn`). |
-| Options | Write speed (readout select: MAX, 24×, 16×, 8× · safest) and Track gaps (Gapless (disc-at-once), 2 second gaps) side by side; checkboxes Verify after burning, Write CD-Text, Eject when done. |
+| Options | Write speed (readout select: MAX, 24×, 16×, 8× · safest) and Track gaps (Gapless (disc-at-once), 2 second gaps) side by side; checkboxes Verify after burning, Write CD-Text, Eject when done. In the MVP, Track gaps is gone: the gap mode is set in the main window's footer. |
 | Footer | Left: the situation ("33:32 fits on this disc · 46:28 spare") or the reason Burn is off ("Insert a blank CD-R in drive G:", "Tick “Erase” to reuse this CD-RW") in yellow. Right: Cancel, then Burn (compact). |
 
 Phases:

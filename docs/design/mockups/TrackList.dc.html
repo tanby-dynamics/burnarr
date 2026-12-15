@@ -44,7 +44,7 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 </div>
 </div>
 
-<div style="flex:1; padding:0 28px; display:flex; flex-direction:column">
+<div style="flex:1; padding:0 28px; display:flex; flex-direction:column; gap:12px">
 <div style="flex:1; background:#0C1A36; border:1px solid #1B3468; border-radius:4px; padding:14px; overflow-x:auto">
 <div style="min-width:640px">
 <div role="status" style="display:{{warnDisplay}}; gap:12px; align-items:flex-start; margin-bottom:12px; padding:12px 16px; border:1px solid #FFE14D; border-radius:4px; background:#081226; color:#FFE14D; font-size:15px; line-height:1.5"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true" style="flex:none; margin-top:1px"><path d="M12 3l10 18H2z"></path><path d="M12 10v5M12 18h.01"></path></svg><span style="flex:1; min-width:0; color:#E6EEFF">5 files skipped: not audio (cover.jpg, notes.txt, scan.pdf and 2 more).</span><button type="button" aria-label="Dismiss" onClick="{{dismiss}}" style="flex:none; width:44px; height:44px; margin:-12px -8px -12px 0; border:0; border-radius:4px; background:transparent; color:#9DB0D8; display:flex; align-items:center; justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
@@ -55,8 +55,8 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <div style="display:grid; grid-template-columns:48px 28px minmax(0,1fr) minmax(0,220px) 80px 52px; gap:12px; align-items:center; min-height:54px; padding:0 12px; border-radius:3px; {{t.css}}">
 <span style="font-family:VT323,monospace; font-size:24px; color:{{t.accent}}">{{t.n}}</span>
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7A8FBF" stroke-width="3" stroke-linecap="round" aria-hidden="true" style="cursor:grab"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"></path></svg>
-<button type="button" onClick="{{t.select}}" style="display:flex; flex-direction:column; align-items:flex-start; min-width:0; min-height:44px; justify-content:center; padding:0; border:0; background:transparent; color:inherit; text-align:left"><span style="max-width:100%; font-weight:600; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:{{t.titleColor}}">{{t.title}}</span><span style="font-size:13px; color:#9DB0D8">{{t.artist}}</span></button>
-<span style="font-size:13px; color:#9DB0D8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{t.file}}</span>
+<button type="button" onClick="{{t.select}}" style="display:flex; flex-direction:column; align-items:flex-start; min-width:0; min-height:44px; justify-content:center; padding:0; border:0; background:transparent; color:inherit; text-align:left"><span style="display:flex; align-items:center; gap:8px; max-width:100%"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF4A5C" stroke-width="1.75" aria-hidden="true" style="flex:none; display:{{t.iconDisplay}}"><circle cx="12" cy="12" r="9"></circle><path d="M9 9l6 6M15 9l-6 6"></path></svg><span style="min-width:0; font-weight:600; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:{{t.titleColor}}">{{t.title}}</span></span><span style="font-size:13px; color:#9DB0D8">{{t.artist}}</span></button>
+<span title="{{t.fileText}}" style="font-size:13px; color:{{t.fileColor}}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{t.fileText}}</span>
 <span style="font-size:15px; font-weight:500; font-variant-numeric:tabular-nums; color:{{t.lenColor}}">{{t.len}}</span>
 <button type="button" aria-label="{{t.playLabel}}" onClick="{{t.toggle}}" style="width:40px; height:40px; border-radius:999px; border:2px solid {{t.btn}}; background:transparent; color:{{t.btn}}; box-shadow:{{t.btnGlow}}; display:flex; align-items:center; justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{t.icon}}"></path></svg></button>
 </div>
@@ -74,9 +74,13 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <div style="height:6px; background:#1B3468; border-radius:999px"><div style="width:{{deckPos}}; height:100%; background:#FF4FD8; border-radius:999px; box-shadow:0 0 8px rgba(255,79,216,.8)"></div></div>
 </div>
 </div>
+<div role="group" aria-label="Gap mode" style="display:inline-flex; flex:none; padding:3px; gap:3px; border:1px solid #1B3468; border-radius:4px; background:#081226">
+<button type="button" aria-pressed="{{gaplessPressed}}" onClick="{{setGapless}}" style="{{gaplessCss}}">Gapless</button>
+<button type="button" aria-pressed="{{gapsPressed}}" onClick="{{setGaps}}" style="{{gapsCss}}">2-second gaps</button>
+</div>
 <div style="display:flex; flex-direction:column; gap:6px; flex:1 1 280px">
-<div style="display:flex; justify-content:space-between; align-items:baseline"><span style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">{{count}} tracks · 80 min CD-R</span><span style="font-family:VT323,monospace; font-size:26px; color:{{capColor}}">{{total}} / 80:00</span></div>
-<div style="height:20px; background:#0C1A36; border:1px solid #1B3468; border-radius:2px; padding:3px; box-sizing:border-box"><div style="height:100%; width:{{capW}}; background:repeating-linear-gradient(90deg,{{capColor}} 0 8px,transparent 8px 11px)"></div></div>
+<div style="display:flex; justify-content:space-between; align-items:baseline"><span style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">{{count}} tracks · <span style="color:{{capNoteColor}}">{{capNote}}</span></span><span style="font-family:VT323,monospace; font-size:26px; color:{{capColor}}">{{total}} / 80:00</span></div>
+<div style="position:relative; height:20px; background:#081226; border:1px solid #1B3468; border-radius:2px; padding:3px; box-sizing:border-box"><div style="height:100%; width:{{capW}}; background:repeating-linear-gradient(90deg,{{capColor}} 0 8px,transparent 8px 11px); box-shadow:0 0 8px {{capColor}}"></div><div style="position:absolute; top:-4px; bottom:-4px; left:92.5%; width:2px; background:#E6EEFF"></div></div>
 </div>
 <a href="BurnDialog.dc.html" style="height:68px; padding:0 34px; border-radius:6px; border:3px solid #FF7A1A; background:linear-gradient(#2A1408,#160A04); color:#FFB27A; font-family:Audiowide,sans-serif; font-size:26px; letter-spacing:.08em; text-decoration:none; box-shadow:0 0 22px rgba(255,122,26,.75), inset 0 0 14px rgba(255,122,26,.45); text-shadow:0 0 10px rgba(255,122,26,.9); display:flex; align-items:center; gap:12px; box-sizing:border-box"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#FF7A1A" stroke-width="2" aria-hidden="true"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 1-9z"></path></svg>BURN</a>
 </div>
@@ -88,7 +92,7 @@ class Component extends DCLogic {
   constructor(props) {
     super(props);
     this.state = {
-      sel: 2, playing: 2, warn: true, over: false,
+      sel: 2, playing: 2, gap: 'gapless', warn: true, over: false,
       tracks: [
         { id: 1, title: 'Night Shift Overture', artist: 'Cassette Kids', file: '01-night-shift.flac', s: 232 },
         { id: 2, title: 'Chrome Horizon', artist: 'Vector Bloom', file: 'chrome_horizon.wav', s: 245 },
@@ -99,7 +103,10 @@ class Component extends DCLogic {
         { id: 7, title: 'Mall Rat Anthem', artist: 'Cassette Kids', file: 'mall_rat_anthem.mp3', s: 199 },
         { id: 8, title: 'Last Bus Home', artist: 'Polaroid Sun', file: '08 Last Bus Home.aiff', s: 326 },
         { id: 9, file: '09 Streetlight Coda.flac', reading: true },
-        { id: 10, file: '10 Rewind.mp3', reading: true }
+        { id: 10, file: '10 Rewind.mp3', reading: true },
+        { id: 11, title: 'Intro Sting', artist: 'Pixel Choir', file: '11 Intro Sting.wav', s: 3, problem: 'Shorter than 4 seconds, too short to burn' },
+        { id: 12, title: 'Night Drive (Surround)', artist: 'Vector Bloom', file: '12 Night Drive 5.1.flac', s: 247, problem: "5.1 audio isn't supported, only mono and stereo" },
+        { id: 13, file: '13 Afterglow.flac', missing: true, problem: 'File not found · D:\\Music\\Summer\\13 Afterglow.flac' }
       ]
     };
   }
@@ -114,17 +121,22 @@ class Component extends DCLogic {
   renderVals() {
     const { tracks, sel, playing } = this.state;
     const play = 'M7 4l13 8-13 8z', pause = 'M6 4h4v16H6zM14 4h4v16h-4z';
-    const total = tracks.reduce((a, t) => a + (t.s || 0), 0), cap = 80 * 60;
+    // Capacity counts only tracks with a known length (error rows too if they have one): 2 s before track 1, the tracks, and 2 s between tracks in 2-second mode.
+    const known = tracks.filter(t => t.s != null), gaps = this.state.gap === 'gaps';
+    const total = known.length ? 2 + known.reduce((a, t) => a + t.s, 0) + (gaps ? 2 * (known.length - 1) : 0) : 0, cap = 80 * 60;
+    const seg = on => 'min-height:38px; padding:0 16px; border:0; border-radius:2px; font:600 14px/1 \'Chakra Petch\',sans-serif; cursor:pointer; ' + (on ? 'background:#122650; color:#2EF2FF; box-shadow:inset 0 0 0 1px #2EF2FF' : 'background:transparent; color:#9DB0D8');
     const capColor = total > cap ? '#FF4A5C' : total > 74 * 60 ?'#FFE14D' : '#C6FF4A';
     const cur = playing >= 0 ? tracks[playing] : null;
+    const problems = tracks.filter(t => t.problem).length;
     return {
       tracks: tracks.map((t, i) => {
         const isP = i === playing, isS = i === sel;
         return {
-          n: String(i + 1).padStart(2, '0'), title: t.reading ? t.file : t.title, artist: t.reading ? '' : t.artist, file: t.file,
-          len: t.reading ? '--:--' : this.fmt(t.s), lenColor: t.reading ? '#7A8FBF' : '#E6EEFF',
+          n: String(i + 1).padStart(2, '0'), title: t.title || t.file, artist: t.artist || '', file: t.file,
+          fileText: t.problem || t.file, fileColor: t.problem ? '#FF4A5C' : '#9DB0D8', iconDisplay: t.problem ? 'block' : 'none',
+          len: t.s === undefined ? '--:--' : this.fmt(t.s), lenColor: t.s === undefined ? '#7A8FBF' : '#E6EEFF',
           css: isP ? 'background:rgba(255,79,216,.08);box-shadow:inset 0 0 0 1px #FF4FD8,0 0 14px rgba(255,79,216,.3)' : isS ? 'background:#122650;box-shadow:inset 3px 0 0 #2EF2FF' : '',
-          accent: isP ? '#FF4FD8' : isS ? '#2EF2FF' : '#7A8FBF',
+          accent: t.problem ? '#FF4A5C' : isP ? '#FF4FD8' : isS ? '#2EF2FF' : '#7A8FBF',
           titleColor: isP ? '#FF4FD8' : isS ? '#2EF2FF' : t.reading ? '#7A8FBF' : '#E6EEFF',
           btn: isP ? '#FF4FD8' : isS ? '#2EF2FF' : '#3A5590',
           btnGlow: isP ? '0 0 12px rgba(255,79,216,.6)' : 'none',
@@ -138,7 +150,12 @@ class Component extends DCLogic {
       dropBg: this.state.over ? 'rgba(46,242,255,.06)' : 'transparent', toggleOver: () => this.setState({ over: !this.state.over }),
       moveUp: () => this.move(-1), moveDown: () => this.move(1),
       remove: () => { const ts = tracks.filter((_, i) => i !== sel); this.setState({ tracks: ts, sel: Math.min(sel, ts.length - 1), playing: playing === sel ? -1 : playing > sel ? playing - 1 : playing }); },
-      count: tracks.length, total: this.fmt(total), capColor, capW: Math.min(100, total / cap * 100).toFixed(1) + '%',
+      alertDisplay: problems ? 'flex' : 'none',
+      alertText: problems === 1 ? "1 track can't be burned. Remove it, or fix its file." : problems + " tracks can't be burned. Remove them, or fix their files.",
+      count: tracks.length, total: this.fmt(total), capColor,
+      capNote: total > cap ? 'over by ' + this.fmt(total - cap) : '80 min CD-R', capNoteColor: total > cap ? '#FF4A5C' : '#9DB0D8',
+      gaplessPressed: String(!gaps), gapsPressed: String(gaps), gaplessCss: seg(!gaps), gapsCss: seg(gaps),
+      setGapless: () => this.setState({ gap: 'gapless' }), setGaps: () => this.setState({ gap: 'gaps' }), capW: Math.min(100, total / cap * 100).toFixed(1) + '%',
       deckTitle: cur ? 'Previewing · ' + cur.title + ' — ' + cur.artist : 'Preview stopped · click ▶ on any track',
       deckIcon: cur ? pause : play, deckLabel: cur ? 'Pause preview' : 'Play preview',
       deckGlow: cur ? '0 0 14px rgba(255,79,216,.6)' : 'none', deckPos: cur ? '28%' : '0%',

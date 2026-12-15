@@ -61,7 +61,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 - **Input / select:** 44px tall, `denim-900` fill, `denim-500` border, cyan border on focus, red border plus `.field__error` and `aria-invalid="true"` when invalid.
 - **Readout select** (`.select--readout`): for values that are readouts by nature (write speed), VT323 in lime.
 - **Checkbox / radio:** native inputs in `.check`, 20px, cyan accent, the whole label is the hit target (44px tall). `.check--warn` (yellow) for an option with consequences, such as erasing a disc.
-- **Segmented:** 2–4 mutually exclusive modes that change what's shown (Audio CD / Data CD). Buttons with `aria-pressed`; the pressed one is cyan with an inner ring.
+- **Segmented:** 2–4 mutually exclusive modes that change what's shown or how something is made (Gapless / 2-second gaps). Buttons with `aria-pressed` in a labelled group; the pressed one is cyan with an inner ring, the others muted, brightening to `text-primary` on hover. Clicking a mode takes effect at once.
 - Errors appear under the field after the user leaves it or submits, never while they're still typing the first time.
 
 ## Choice cards
@@ -98,7 +98,8 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 
 - A segmented LCD bar measuring the project against the disc: lime up to 74:00, yellow past 74:00 up to and including 80:00 (it won't fit a 74-minute disc), red over 80:00.
 - A readout above it states "used / capacity" in the same colour, with a label ("8 TRACKS · 80 MIN CD-R").
-- Ticks mark standard lengths (74:00 on an 80-minute disc). Over capacity, the bar is full and red, and the readout shows how much is over.
+- Ticks mark standard lengths (74:00 on an 80-minute disc). Over capacity, the bar is full and red, and the label shows how much is over ("8 TRACKS · OVER BY 04:02", the overage in red).
+- The fill steps in whole 8px segments, rounding up, so any use at all lights one segment; the glow sits around the lit run, not in its gaps.
 
 ## Burn progress
 
@@ -110,7 +111,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 
 ## Track list and rows
 
-**Classes:** `.track-list`, `.track-list__head`, `.track-row` (+ `__num`, `__grip`, `__title`, `__artist`, `__file`, `__len`), `.track-list__drop-line`, `.preview-btn`, `.dropzone`.
+**Classes:** `.track-list`, `.track-list__head`, `.track-row` (+ `__num`, `__grip`, `__title`, `__artist`, `__file`, `__reason`, `__len`, `--error`), `.track-list__drop-line`, `.preview-btn`, `.dropzone`.
 
 - Columns: number (VT323 24px) · grip · title over artist · file name · length (Chakra 500 15px, `tabular-nums`) · preview button. Narrow windows scroll the list horizontally inside its panel (min width 640px).
 - `role="listbox"` with rows as `role="option"`; multi-select allowed.
@@ -122,10 +123,11 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 | Selected (`aria-selected="true"`) | `denim-600` fill, 3px cyan inner left edge, cyan number and title |
 | Playing (`.is-playing`) | Magenta 8% fill, 1px magenta inner ring, magenta glow, magenta number and title, pause icon |
 | Dragging (`.is-dragging`) | `denim-500` fill, lifted shadow, 12px nudge; a dashed cyan `.track-list__drop-line` marks the drop point |
+| Error (`.track-row--error`) | No fill; red number; 18px red error icon before the title; the red reason (`.track-row__reason`, `type-small`) in place of the file name, linked by `aria-describedby` |
 
 - Selected and playing can both apply; playing wins visually.
+- An error row can also be selected: it gets the selected fill, edge and title, and keeps its red number, icon and reason.
 - The dropzone sits after the last row, dashed, outside the scrolling rows so it stays in view. While files are dragged anywhere over the window, `.is-over` turns it cyan (border, text and a 6% cyan fill). When the list is empty, use the [empty state](#empty-state) instead: its panel is the dropzone and lights the same way (dashed cyan border, 6% cyan fill).
-
 ## Preview deck
 
 **Classes:** `.deck`, `.deck__play` (`.is-playing`), `.scrubber`, `.scrubber__fill`.

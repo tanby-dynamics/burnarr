@@ -10,6 +10,8 @@ mod assets;
 mod button;
 mod fonts;
 mod ground;
+mod meter;
+mod segmented;
 mod text;
 mod title_bar;
 mod window_frame;
@@ -21,10 +23,12 @@ mod codegen;
 
 use gpui::{App, FontWeight, Pixels, Rgba, Styled, relative};
 
-pub use alert::Alert;
+pub use alert::{Alert, AlertKind};
 pub use assets::Assets;
 pub use button::Button;
 pub use ground::{Ground, paint_twill};
+pub use meter::{Meter, MeterState};
+pub use segmented::Segmented;
 pub use text::{Glow, TrackedText};
 pub use title_bar::TitleBar;
 pub use window_frame::WindowFrame;

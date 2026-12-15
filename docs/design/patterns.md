@@ -69,15 +69,38 @@ Burning is the one operation that can ruin a disc, so it is the loudest state in
 
 ### Capacity
 
-Capacity is always visible in the main window footer. Adding tracks past 74:00 turns the meter yellow (the project no longer fits a 74-minute disc); past 80:00 turns it red, disables Burn with "Over by 04:02, remove tracks to fit", and the meter readout states the overage.
+Capacity is always visible in the main window footer, beside the gap mode (**Gapless** | **2-second gaps**). Adding tracks past 74:00 turns the meter yellow (the project no longer fits a 74-minute disc); past 80:00 turns it red, disables Burn with "Over by 04:02, remove tracks to fit", and the meter's label states the overage ("8 TRACKS · OVER BY 04:02").
+
+- **What counts:** 2 seconds before track 1 (when there is a track), each track, and in 2-second mode 2 seconds between tracks. Lead-in and lead-out never count. An empty project is 00:00.
+- **Known lengths only:** a track counts once its length is read, so the meter rises as reads finish. Error rows with a known length (too short, 5.1) count.
+- **Units:** sectors of 1/75 s. Gapless runs tracks together and pads only the end of the last; 2-second mode pads the end of each track to a whole sector.
+- **Rounding, in the user's safe direction:** used and "Over by" round up (so "Over by 00:00" can't appear), spare and track lengths round down.
+- **Format:** `mm:ss`, minutes running past 59 as on a CD player ("84:02 / 80:00"), and `h:mm:ss` only when minutes would need three digits.
+- The meter measures against a nominal 80-minute CD-R. The Burn dialog checks the real disc.
 
 ## Adding tracks
 
 - Every way of adding (Add tracks…, Add folder…, Ctrl/Cmd+O, a drop) appends to the end of the list, even when files are dropped onto rows. Within one add, files are sorted by path in natural order ("2 - x" before "10 - y"). Duplicates are allowed, silently.
 - Folders (dropped, or picked with Add folder…) are searched recursively for audio files.
-- Files that aren't audio (by extension) are skipped and reported in one dismissable `.alert--warn` per add, at the top of the body panel, naming at most three: "5 files skipped: not audio (cover.jpg, notes.txt, scan.pdf and 2 more)." One file reads "1 file skipped: not audio (cover.jpg)." The next add replaces the warning, or clears it if nothing was skipped. If everything was skipped and the list is empty, the warning sits above the empty state.
+- Files that aren't audio (by extension) are skipped and reported in one dismissable `.alert--warn` per add, at the top of the body (below any error alert), naming at most three: "5 files skipped: not audio (cover.jpg, notes.txt, scan.pdf and 2 more)." One file reads "1 file skipped: not audio (cover.jpg)." The next add replaces the warning, or clears it if nothing was skipped. If everything was skipped and the list is empty, the warning sits above the empty state.
 - The added tracks become the selection and scroll into view.
 - Rows appear at once and fill in as each file is read: filename and "--:--" in `text-dim` first, then the tag title (else the filename) and the length. Nothing waits for the reads; a reading row can be selected.
+
+### Tracks that can't be burned
+
+A track whose file can't go on the disc stays in the list as an **error row** (`.track-row--error`) and says why, in place of its file name:
+
+| Problem | Reason | Length shown | Read again on window focus |
+|---|---|---|---|
+| File not found | "File not found · D:\Music\Summer\04 x.flac" (the path it looked for) | "--:--" | yes |
+| The file can't be read | "Can't read this file" | "--:--" | yes |
+| Under 4 seconds | "Shorter than 4 seconds, too short to burn" | real, rounded down | no |
+| More than two channels | "5.1 audio isn't supported, only mono and stereo" | real | no |
+
+- burnarr never fixes the audio itself: surround is rejected, not downmixed, and short tracks are never padded.
+- Missing and unreadable files are read again each time the window gets focus back, so restoring a file in Explorer fixes its row. The row keeps its error until that read finishes.
+- Error rows select, drag and remove like any other row.
+- While any exist, a non-dismissable `.alert--error` sits at the top of the body panel, above any skipped-files warning: "2 tracks can't be burned. Remove them, or fix their files." (one track: "1 track can't be burned. Remove it, or fix its file."). It goes when the last error row is fixed or removed.
 
 ## Drag and drop
 

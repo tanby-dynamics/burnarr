@@ -163,9 +163,9 @@
     <label class="check"><input type="radio" name="gap" checked>Gapless</label>
     <label class="check"><input type="radio" name="gap">2 second gaps</label>
     <label class="check check--warn"><input type="checkbox">Erase this CD-RW first</label>
-    <div class="segmented" role="group" aria-label="Disc type">
-      <button type="button" aria-pressed="true">Audio CD</button>
-      <button type="button" aria-pressed="false">Data CD</button>
+    <div class="segmented" role="group" aria-label="Gap mode">
+      <button type="button" aria-pressed="true">Gapless</button>
+      <button type="button" aria-pressed="false">2-second gaps</button>
     </div>
   </div>
 </section>
@@ -230,6 +230,12 @@
         <button class="preview-btn" type="button" aria-label="Preview Denim Heart"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
       </div>
       <div class="track-list__drop-line"></div>
+      <div class="track-row track-row--error" role="option" aria-selected="false" aria-describedby="ref-reason-05">
+        <span class="track-row__num">05</span><svg class="track-row__grip" width="18" height="18" aria-hidden="true"><use href="#i-grip"/></svg>
+        <span class="track-row__title"><svg aria-hidden="true"><use href="#i-error"/></svg>arcade_after_hours.ogg</span>
+        <span class="track-row__reason" id="ref-reason-05">File not found · D:\Music\Summer\arcade_after_hours.ogg</span><span class="track-row__len" style="color:var(--text-dim)">--:--</span>
+        <button class="preview-btn" type="button" aria-label="Preview arcade_after_hours.ogg" disabled><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+      </div>
       <div class="dropzone">Drop audio files here · WAV, FLAC, MP3, OGG, AIFF</div>
       <div class="dropzone is-over">Drop audio files here · WAV, FLAC, MP3, OGG, AIFF</div>
     </div>

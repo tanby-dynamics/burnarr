@@ -44,7 +44,7 @@ fn main() {
                     // Swap the maximise and restore icons as the window changes.
                     cx.observe_window_bounds(window, |_, _, cx| cx.notify())
                         .detach();
-                    MainWindow::new(track_io::track_io(), cx)
+                    MainWindow::new(track_io::track_io(), window, cx)
                 });
                 let focus = view.read(cx).focus_handle(cx);
                 window.focus(&focus, cx);

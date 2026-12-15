@@ -4,18 +4,21 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use burnarr_audio::Gathered;
-use burnarr_project::{Project, ReadState, Track, TrackId};
-
-use crate::skipped::skipped_message;
+use burnarr_project::{
+    Capacity, CapacityLevel, GapMode, Problem, Project, ReadState, Track, TrackId, layout,
+};
 use burnarr_ui::{
-    Alert, Button, Icon, TrackedText, WindowFrame,
+    Alert, Button, Icon, Meter, MeterState, Segmented, TrackedText, WindowFrame,
     tokens::{color, font, radius, size, space, typography},
 };
 use gpui::{
     App, ClickEvent, Context, DispatchPhase, DragMoveEvent, ExternalPaths, FileDropEvent,
     FocusHandle, Focusable, FontWeight, IntoElement, KeyBinding, MouseUpEvent, Render,
-    ScrollHandle, SharedString, Task, Window, actions, canvas, div, prelude::*, px, relative, svg,
+    ScrollHandle, SharedString, Subscription, Task, Window, actions, canvas, div, prelude::*, px,
+    relative, svg,
 };
+
+use crate::skipped::skipped_message;
 
 actions!(burnarr, [AddTracks, AddFolder]);
 
@@ -52,10 +55,18 @@ pub struct MainWindow {
     incoming: Option<Vec<PathBuf>>,
     /// The last add's warning about files that weren't audio.
     skipped: Option<SharedString>,
+    _activation: Subscription,
 }
 
 impl MainWindow {
-    pub fn new(io: TrackIo, cx: &mut Context<Self>) -> Self {
+    pub fn new(io: TrackIo, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        // Getting focus back reads missing and unreadable files again, so
+        // restoring a file in Explorer fixes its row.
+        let activation = cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.read_problem_files_again(cx);
+            }
+        });
         Self {
             project: Project::new(),
             selection: Vec::new(),
@@ -64,6 +75,7 @@ impl MainWindow {
             io,
             incoming: None,
             skipped: None,
+            _activation: activation,
         }
     }
 
@@ -168,17 +180,7 @@ impl MainWindow {
         self.scroll.scroll_to_top_of_item(first_new);
         for (offset, &id) in added.iter().enumerate() {
             let path = self.project.tracks()[first_new + offset].path().to_owned();
-            let read = (self.io.read_track)(path, cx);
-            cx.spawn(async move |this, cx| {
-                let state = read.await;
-                this.update(cx, |this, cx| {
-                    if this.project.set_read_state(id, state) {
-                        cx.notify();
-                    }
-                })
-                .ok();
-            })
-            .detach();
+            self.read(id, path, cx);
         }
         self.selection = added;
         cx.notify();
@@ -189,9 +191,49 @@ impl MainWindow {
         cx.notify();
     }
 
+    /// Reads one track's file in the background and records what it found.
+    fn read(&mut self, id: TrackId, path: PathBuf, cx: &mut Context<Self>) {
+        let read = (self.io.read_track)(path, cx);
+        cx.spawn(async move |this, cx| {
+            let state = read.await;
+            this.update(cx, |this, cx| {
+                if this.project.set_read_state(id, state) {
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Reads the files of missing and unreadable tracks again. Their rows
+    /// keep showing the problem until the new read finishes.
+    fn read_problem_files_again(&mut self, cx: &mut Context<Self>) {
+        let again: Vec<(TrackId, PathBuf)> = self
+            .project
+            .tracks()
+            .iter()
+            .filter(|track| track.problem().is_some_and(Problem::read_again_on_focus))
+            .map(|track| (track.id(), track.path().to_owned()))
+            .collect();
+        for (id, path) in again {
+            self.read(id, path, cx);
+        }
+    }
+
     fn select(&mut self, id: TrackId, cx: &mut Context<Self>) {
         self.selection = vec![id];
         cx.notify();
+    }
+
+    fn set_gap_mode(&mut self, mode: GapMode, cx: &mut Context<Self>) {
+        self.project.set_gap_mode(mode);
+        cx.notify();
+    }
+
+    /// How much of the disc the tracks read so far fill.
+    fn capacity(&self) -> Capacity {
+        layout(&self.project).capacity()
     }
 }
 
@@ -213,14 +255,6 @@ impl Render for MainWindow {
                     .border_color(color::NEON_CYAN)
                     .child(drop_tint_overlay())
             })
-            .when_some(self.skipped.clone(), |el, text| {
-                el.child(
-                    div().flex_none().mb(space::S3).child(
-                        Alert::warn("skipped-alert", text)
-                            .on_dismiss(cx.listener(Self::dismiss_skipped)),
-                    ),
-                )
-            })
             .map(|el| {
                 if empty {
                     el.child(empty_state(cx))
@@ -241,17 +275,48 @@ impl Render for MainWindow {
             .child(drop_catcher(cx))
             .child(
                 WindowFrame::new().child(
-                    div().flex().flex_col().size_full().child(header(cx)).child(
-                        // `.window__body`: 0 28px; the panel fills it.
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_h_0()
-                            .px(px(28.))
-                            .pb(px(20.))
-                            .child(body),
-                    ),
+                    div()
+                        .flex()
+                        .flex_col()
+                        .size_full()
+                        .child(header(cx))
+                        .child(
+                            // `.window__body`: 0 28px; the panel fills it.
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_h_0()
+                                .px(px(28.))
+                                .pb(px(20.))
+                                .gap(space::S3)
+                                // Alerts sit at the top of the body, the error
+                                // alert first. It can't be dismissed: it goes
+                                // when the last error row is fixed or removed.
+                                .when_some(self.project.problem_alert(), |el, text| {
+                                    el.child(
+                                        div()
+                                            .debug_selector(|| "problem-alert".into())
+                                            .flex_none()
+                                            .child(Alert::error(text)),
+                                    )
+                                })
+                                // Then the last add's skipped files, which can
+                                // be dismissed and are replaced by the next add.
+                                .when_some(self.skipped.clone(), |el, text| {
+                                    el.child(
+                                        div()
+                                            .debug_selector(|| "skipped-alert".into())
+                                            .flex_none()
+                                            .child(Alert::warn(text).on_dismiss(
+                                                "dismiss-skipped",
+                                                cx.listener(Self::dismiss_skipped),
+                                            )),
+                                    )
+                                })
+                                .child(body),
+                        )
+                        .child(self.footer(cx)),
                 ),
             )
     }
@@ -279,6 +344,94 @@ fn drop_catcher(cx: &mut Context<MainWindow>) -> impl IntoElement {
     )
     .absolute()
     .size_full()
+}
+
+impl MainWindow {
+    /// `.footerbar`: the gap mode and the capacity meter. (The Burn button
+    /// joins them at the right end.)
+    fn footer(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let mode = self.project.gap_mode();
+        let gap_mode = Segmented::new("gap-mode", "Gap mode")
+            .segment(
+                "gap-gapless",
+                "Gapless",
+                mode == GapMode::Gapless,
+                cx.listener(|this, _: &ClickEvent, _, cx| this.set_gap_mode(GapMode::Gapless, cx)),
+            )
+            .segment(
+                "gap-two-seconds",
+                "2-second gaps",
+                mode == GapMode::TwoSeconds,
+                cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.set_gap_mode(GapMode::TwoSeconds, cx)
+                }),
+            );
+        div()
+            .flex()
+            .flex_none()
+            .flex_wrap()
+            .items_center()
+            .gap(space::S6)
+            .px(px(28.))
+            .py(px(20.))
+            .bg(color::DENIM_900)
+            .border_t_1()
+            .border_color(color::DENIM_500)
+            .child(gap_mode)
+            .child(capacity_meter(self.project.tracks().len(), self.capacity()))
+    }
+}
+
+/// The capacity meter with its label and "used / 80:00" readout. Over 80:00
+/// the label says by how much.
+fn capacity_meter(tracks: usize, capacity: Capacity) -> impl IntoElement {
+    let state = match capacity.level() {
+        CapacityLevel::Fits => MeterState::Ok,
+        CapacityLevel::Tight => MeterState::Warn,
+        CapacityLevel::Over => MeterState::Error,
+    };
+    let count = if tracks == 1 {
+        "1 track".to_owned()
+    } else {
+        format!("{tracks} tracks")
+    };
+    let disc = match capacity.over_by_text() {
+        Some(over) => TrackedText::new(format!(" · Over by {over}"), typography::LABEL)
+            .color(color::NEON_ERROR),
+        None => TrackedText::new(" · 80 min CD-R", typography::LABEL).color(color::TEXT_MUTED),
+    };
+    let readout = TrackedText::new(
+        format!("{} / 80:00", capacity.used_text()),
+        burnarr_ui::TypeStyle {
+            // The footer readout: VT323 at 26px.
+            size: px(26.),
+            line_height: 1.,
+            ..typography::READOUT
+        },
+    )
+    .color(state.color());
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .flex_grow(1.)
+        .flex_basis(px(280.))
+        .min_w_0()
+        .child(
+            div()
+                .flex()
+                .items_end()
+                .justify_between()
+                .gap(space::S3)
+                .child(
+                    div()
+                        .flex()
+                        .child(TrackedText::new(count, typography::LABEL).color(color::TEXT_MUTED))
+                        .child(disc),
+                )
+                .child(readout),
+        )
+        .child(Meter::new(capacity.fill(), state).tick(Capacity::TICK))
 }
 
 fn add_tracks_button(id: &'static str, cx: &mut Context<MainWindow>) -> impl IntoElement {
@@ -496,10 +649,13 @@ impl MainWindow {
         let id = track.id();
         let selected = self.selection.contains(&id);
         let reading = matches!(track.read_state(), ReadState::Reading);
-        let accent = if selected {
-            color::NEON_CYAN
-        } else {
-            color::TEXT_DIM
+        let problem = track.problem_text();
+        let description = problem.clone();
+        let accent = match (problem.is_some(), selected) {
+            // An error row's number stays red, selected or not.
+            (true, _) => color::NEON_ERROR,
+            (false, true) => color::NEON_CYAN,
+            (false, false) => color::TEXT_DIM,
         };
         let title_color = match (selected, reading) {
             (true, _) => color::NEON_CYAN,
@@ -507,23 +663,47 @@ impl MainWindow {
             (false, false) => color::TEXT_PRIMARY,
         };
         let number = TrackedText::new(format!("{:02}", ix + 1), track_number_style()).color(accent);
-        let title = typography::ROW_TITLE
-            .apply(div())
-            .text_color(title_color)
-            .whitespace_nowrap()
-            .text_ellipsis()
-            .child(SharedString::from(track.title().to_owned()));
+        let title = div()
+            .flex()
+            .items_center()
+            .gap(space::S2)
+            .when(problem.is_some(), |el| {
+                el.child(
+                    svg()
+                        .path(Icon::Error.path())
+                        .flex_none()
+                        .size(px(18.))
+                        .text_color(color::NEON_ERROR),
+                )
+            })
+            .child(
+                typography::ROW_TITLE
+                    .apply(div())
+                    .min_w_0()
+                    .text_color(title_color)
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .child(SharedString::from(track.title().to_owned())),
+            );
+        // An error row's reason replaces its file name.
         let file = typography::SMALL
             .apply(div())
-            .text_color(color::TEXT_MUTED)
             .whitespace_nowrap()
             .text_ellipsis()
-            .child(SharedString::from(track.file_name().to_owned()));
+            .map(|el| match problem {
+                Some(reason) => el
+                    .debug_selector(move || format!("track-problem-{ix}"))
+                    .text_color(color::NEON_ERROR)
+                    .child(reason),
+                None => el
+                    .text_color(color::TEXT_MUTED)
+                    .child(SharedString::from(track.file_name().to_owned())),
+            });
         let length = div()
             .font_family(font::UI)
             .text_size(px(15.))
             .font_weight(FontWeight(500.))
-            .text_color(if reading {
+            .text_color(if track.length().is_none() {
                 color::TEXT_DIM
             } else {
                 color::TEXT_PRIMARY
@@ -533,6 +713,8 @@ impl MainWindow {
         div()
             .id(("track", id_number(id)))
             .debug_selector(move || format!("track-row-{ix}"))
+            // The reason describes the row (`aria-describedby` in the design).
+            .when_some(description, |el, reason| el.aria_description(reason))
             .relative()
             .flex_none()
             .min_h(size::ROW_HEIGHT)
@@ -576,7 +758,7 @@ mod tests {
     use std::cell::{Cell, RefCell};
     use std::path::Path;
 
-    use burnarr_project::ReadError;
+    use burnarr_project::{GapMode, Length, Problem, ReadError, TrackInfo};
     use gpui::{
         ExternalPaths, FileDropEvent, Modifiers, Pixels, Point, TestAppContext, VisualTestContext,
     };
@@ -605,6 +787,37 @@ mod tests {
         Rc::new(|_, _| Task::ready(None))
     }
 
+    /// Reads that answer from `answers` by file name (as the real probe
+    /// would for those files) and count how often each file was read.
+    type Answers = Rc<RefCell<Vec<(&'static str, ReadState)>>>;
+    type Reads = Rc<RefCell<Vec<String>>>;
+
+    fn scripted_reads(answers: &[(&'static str, ReadState)]) -> (ReadTrack, Answers, Reads) {
+        let answers: Answers = Rc::new(RefCell::new(answers.to_vec()));
+        let reads: Reads = Rc::default();
+        let (lookup, log) = (answers.clone(), reads.clone());
+        let read: ReadTrack = Rc::new(move |path: PathBuf, _| {
+            let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+            let state = lookup
+                .borrow()
+                .iter()
+                .find(|(file, _)| *file == name)
+                .map(|(_, state)| state.clone())
+                .expect("an answer for every file");
+            log.borrow_mut().push(name);
+            Task::ready(state)
+        });
+        (read, answers, reads)
+    }
+
+    fn ready(seconds: u64, channels: u16) -> ReadState {
+        ReadState::Ready(TrackInfo {
+            title: None,
+            length: Length::new(seconds * 44_100, 44_100),
+            channels,
+        })
+    }
+
     /// Reads that never finish, so tracks stay Reading.
     fn never_read() -> ReadTrack {
         Rc::new(|_, cx| cx.background_executor().spawn(futures_pending()))
@@ -619,7 +832,7 @@ mod tests {
         io: TrackIo,
     ) -> (gpui::Entity<MainWindow>, &mut VisualTestContext) {
         cx.update(bind_keys);
-        let (view, cx) = cx.add_window_view(|_, cx| MainWindow::new(io, cx));
+        let (view, cx) = cx.add_window_view(|window, cx| MainWindow::new(io, window, cx));
         cx.update(|window, cx| {
             let focus = view.read(cx).focus.clone();
             window.focus(&focus, cx);
@@ -917,9 +1130,7 @@ mod tests {
             },
         );
         cx.simulate_keystrokes("ctrl-o");
-        let dismiss = cx
-            .debug_bounds("skipped-alert-dismiss")
-            .expect("dismiss button");
+        let dismiss = cx.debug_bounds("dismiss-skipped").expect("dismiss button");
 
         cx.simulate_click(dismiss.center(), Modifiers::none());
 
@@ -1034,6 +1245,79 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_gap_mode_control_sets_the_projects_gap_mode_and_marks_it_changed(
+        cx: &mut TestAppContext,
+    ) {
+        let (pick_tracks, _) = picker(None);
+        let (view, cx) = open(
+            cx,
+            TrackIo {
+                pick_tracks,
+                pick_folder: no_folder(),
+                read_track: never_read(),
+            },
+        );
+        view.read_with(cx, |this, _| {
+            assert_eq!(this.project().gap_mode(), GapMode::Gapless);
+            assert!(!this.project().is_changed());
+        });
+
+        let two_seconds = cx.debug_bounds("gap-two-seconds").expect("2-second gaps");
+        cx.simulate_click(two_seconds.center(), Modifiers::none());
+
+        view.read_with(cx, |this, _| {
+            assert_eq!(this.project().gap_mode(), GapMode::TwoSeconds);
+            assert!(this.project().is_changed());
+        });
+
+        let gapless = cx.debug_bounds("gap-gapless").expect("Gapless");
+        cx.simulate_click(gapless.center(), Modifiers::none());
+
+        view.read_with(cx, |this, _| {
+            assert_eq!(this.project().gap_mode(), GapMode::Gapless)
+        });
+    }
+
+    /// Reads that finish at once with `seconds` of 44.1 kHz audio.
+    fn read_as(seconds: u64) -> ReadTrack {
+        Rc::new(move |_, _| {
+            Task::ready(ReadState::Ready(TrackInfo {
+                title: None,
+                length: Length::new(seconds * 44_100, 44_100),
+                channels: 2,
+            }))
+        })
+    }
+
+    #[gpui::test]
+    fn capacity_rises_as_track_lengths_are_read_and_counts_gaps_in_2_second_mode(
+        cx: &mut TestAppContext,
+    ) {
+        let (pick_tracks, _) = picker(Some(["D:/1.wav", "D:/2.wav"].map(PathBuf::from).to_vec()));
+        let (view, cx) = open(
+            cx,
+            TrackIo {
+                pick_tracks,
+                pick_folder: no_folder(),
+                read_track: read_as(60),
+            },
+        );
+        let used = |view: &gpui::Entity<MainWindow>, cx: &mut VisualTestContext| {
+            view.read_with(cx, |this, _| this.capacity().used_text())
+        };
+        assert_eq!(used(&view, cx), "00:00");
+
+        cx.simulate_keystrokes("ctrl-o");
+        cx.run_until_parked();
+        // Two minutes of audio and the 2-second pregap.
+        assert_eq!(used(&view, cx), "02:02");
+
+        let two_seconds = cx.debug_bounds("gap-two-seconds").expect("2-second gaps");
+        cx.simulate_click(two_seconds.center(), Modifiers::none());
+        assert_eq!(used(&view, cx), "02:04");
+    }
+
+    #[gpui::test]
     fn a_row_can_be_selected_while_it_is_still_being_read(cx: &mut TestAppContext) {
         let (pick_tracks, _) = picker(Some(
             ["D:/1.wav", "D:/2.wav", "D:/3.wav"]
@@ -1058,5 +1342,139 @@ mod tests {
             assert_eq!(second.read_state(), &ReadState::Reading);
             assert_eq!(this.selection(), [second.id()]);
         });
+    }
+
+    fn problems(
+        view: &gpui::Entity<MainWindow>,
+        cx: &mut VisualTestContext,
+    ) -> Vec<Option<Problem>> {
+        view.read_with(cx, |this, _| {
+            this.project().tracks().iter().map(Track::problem).collect()
+        })
+    }
+
+    /// Adds one track per answer, in name order, and lets every read finish.
+    fn add_and_read<'a>(
+        cx: &'a mut TestAppContext,
+        answers: &[(&'static str, ReadState)],
+    ) -> (
+        gpui::Entity<MainWindow>,
+        &'a mut VisualTestContext,
+        Answers,
+        Reads,
+    ) {
+        let (pick_tracks, _) = picker(Some(
+            answers
+                .iter()
+                .map(|(name, _)| PathBuf::from("D:/Music").join(name))
+                .collect(),
+        ));
+        let (read_track, answers, reads) = scripted_reads(answers);
+        let (view, cx) = open(
+            cx,
+            TrackIo {
+                pick_tracks,
+                pick_folder: no_folder(),
+                read_track,
+            },
+        );
+        cx.simulate_keystrokes("ctrl-o");
+        cx.run_until_parked();
+        (view, cx, answers, reads)
+    }
+
+    #[gpui::test]
+    fn tracks_that_cant_be_burned_show_as_error_rows_under_an_error_alert(cx: &mut TestAppContext) {
+        let (view, cx, _, _) = add_and_read(
+            cx,
+            &[
+                ("1.flac", ReadState::Error(ReadError::Missing)),
+                ("2.flac", ReadState::Error(ReadError::Unreadable)),
+                ("3.flac", ready(3, 2)),
+                ("4.flac", ready(200, 6)),
+                ("5.flac", ready(200, 2)),
+            ],
+        );
+
+        assert_eq!(
+            problems(&view, cx),
+            [
+                Some(Problem::Missing),
+                Some(Problem::Unreadable),
+                Some(Problem::TooShort),
+                Some(Problem::TooManyChannels),
+                None,
+            ]
+        );
+        assert!(cx.debug_bounds("problem-alert").is_some());
+        for reason in [
+            "track-problem-0",
+            "track-problem-1",
+            "track-problem-2",
+            "track-problem-3",
+        ] {
+            assert!(cx.debug_bounds(reason).is_some(), "{reason}");
+        }
+        assert!(cx.debug_bounds("track-problem-4").is_none());
+    }
+
+    #[gpui::test]
+    fn there_is_no_error_alert_while_every_track_can_be_burned(cx: &mut TestAppContext) {
+        let (_view, cx, _, _) = add_and_read(cx, &[("1.flac", ready(200, 2))]);
+
+        assert!(cx.debug_bounds("problem-alert").is_none());
+    }
+
+    #[gpui::test]
+    fn an_error_row_selects_like_any_other(cx: &mut TestAppContext) {
+        let (view, cx, _, _) = add_and_read(
+            cx,
+            &[
+                ("1.flac", ready(200, 2)),
+                ("2.flac", ReadState::Error(ReadError::Missing)),
+            ],
+        );
+        let row = cx.debug_bounds("track-row-1").expect("error row");
+
+        cx.simulate_click(row.center(), Modifiers::none());
+
+        view.read_with(cx, |this, _| {
+            assert_eq!(this.selection(), [this.project().tracks()[1].id()]);
+        });
+    }
+
+    #[gpui::test]
+    fn getting_focus_back_reads_missing_and_unreadable_files_again(cx: &mut TestAppContext) {
+        let (view, cx, answers, reads) = add_and_read(
+            cx,
+            &[
+                ("1.flac", ReadState::Error(ReadError::Missing)),
+                ("2.flac", ReadState::Error(ReadError::Unreadable)),
+                ("3.flac", ready(3, 2)),
+                ("4.flac", ready(200, 6)),
+                ("5.flac", ready(200, 2)),
+            ],
+        );
+        reads.borrow_mut().clear();
+        // The user restores 1.flac in Explorer while the window is in the background.
+        answers.borrow_mut()[0].1 = ready(200, 2);
+
+        cx.deactivate_window();
+        cx.run_until_parked();
+        assert!(reads.borrow().is_empty(), "losing focus reads nothing");
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+
+        assert_eq!(*reads.borrow(), ["1.flac", "2.flac"]);
+        assert_eq!(
+            problems(&view, cx),
+            [
+                None,
+                Some(Problem::Unreadable),
+                Some(Problem::TooShort),
+                Some(Problem::TooManyChannels),
+                None,
+            ]
+        );
     }
 }

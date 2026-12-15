@@ -18,6 +18,10 @@ _Avoid_: Track gaps, pause, pregap (except when talking about the disc format)
 One entry in a **Project**: an audio file at a position in the list, which becomes one track on the disc.
 _Avoid_: Song, file (except when talking about the audio file itself)
 
+**Error row**:
+A **Track** that can't be burned (its file is missing or unreadable, it is under 4 seconds, or it has more than two channels), shown in the list with the reason. It stays in the **Project** until removed or fixed.
+_Avoid_: Bad track, invalid track
+
 **Capacity**:
 How much of the disc the **Project** fills: its **Tracks'** total length plus the silence the disc needs (two seconds before the first **Track**, and the gaps when the **Gap mode** has them), measured against an 80-minute CD-R (80:00).
 _Avoid_: Metrics, usage, size
