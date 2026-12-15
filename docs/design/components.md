@@ -85,9 +85,10 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 
 ## Alerts
 
-**Class:** `.alert` plus `--info`, `--ok`, `--warn`, `--error`; `.alert__text`.
+**Class:** `.alert` plus `--info`, `--ok`, `--warn`, `--error`; `.alert__text`, `.alert__dismiss`.
 
 - An inline message about the current screen or panel, with a leading icon (info, check-circle, warn, error).
+- A dismissable alert ends with `.alert__dismiss`: an `i-close` icon (16px, `text-muted`, primary on hover) in a `target-min` square that reaches into the alert's padding, so the alert stays one line tall. Label it "Dismiss". Only alerts about something that already happened are dismissable (a skipped-files warning); alerts about a standing problem (error rows) stay until it's fixed.
 - `role="status"` for info, ok and warn; `role="alert"` for errors.
 - Text says what happened and what to do next in one or two sentences. Place it at the top of the region it's about, or directly above the action it blocks.
 
@@ -123,7 +124,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 | Dragging (`.is-dragging`) | `denim-500` fill, lifted shadow, 12px nudge; a dashed cyan `.track-list__drop-line` marks the drop point |
 
 - Selected and playing can both apply; playing wins visually.
-- The dropzone sits after the last row, dashed; while files are dragged over it, `.is-over` turns it cyan. When the list is empty, use the [empty state](#empty-state) instead.
+- The dropzone sits after the last row, dashed, outside the scrolling rows so it stays in view. While files are dragged anywhere over the window, `.is-over` turns it cyan (border, text and a 6% cyan fill). When the list is empty, use the [empty state](#empty-state) instead: its panel is the dropzone and lights the same way (dashed cyan border, 6% cyan fill).
 
 ## Preview deck
 

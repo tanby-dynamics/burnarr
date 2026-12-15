@@ -222,7 +222,16 @@ body {
   font: var(--type-body);
 }
 .alert svg { flex: none; width: 20px; height: 20px; margin-top: 1px; }
-.alert__text { color: var(--text-primary); }
+.alert__text { flex: 1; min-width: 0; color: var(--text-primary); }
+/* Close button on a dismissable alert: a full target that reaches into the padding. */
+.alert__dismiss {
+  flex: none; width: var(--target-min); height: var(--target-min);
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-2)) calc(-1 * var(--space-3)) 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); cursor: pointer;
+}
+.alert .alert__dismiss svg { width: 16px; height: 16px; margin: 0; }
+.alert__dismiss:hover { color: var(--text-primary); }
 .alert--warn { color: var(--neon-warn); }
 .alert--error { color: var(--neon-error); }
 .alert--ok { color: var(--neon-ok); }
