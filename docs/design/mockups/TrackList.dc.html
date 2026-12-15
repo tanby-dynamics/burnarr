@@ -17,7 +17,7 @@ button:focus-visible,a:focus-visible{outline:2px solid #FFE14D;outline-offset:3p
 a{color:#2EF2FF}a:hover{color:#B9FBFF}
 </style>
 </helmet>
-<div class="denim" style="width:100%; min-height:800px; box-sizing:border-box; color:#E6EEFF; font-family:'Chakra Petch',sans-serif; display:flex; flex-direction:column">
+<div class="denim" style="position:relative; width:100%; min-height:800px; box-sizing:border-box; color:#E6EEFF; font-family:'Chakra Petch',sans-serif; display:flex; flex-direction:column">
 
 <div style="display:flex; align-items:center; justify-content:space-between; gap:16px; padding:10px 20px; background:#081226; border-bottom:1px solid #1B3468">
 <div style="display:flex; align-items:center; gap:10px">
@@ -25,7 +25,7 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <span style="font-family:Audiowide,sans-serif; font-size:18px; color:#2EF2FF; text-shadow:0 0 8px rgba(46,242,255,.6)">BURNARR</span>
 <span style="font-size:14px; color:#9DB0D8">— Summer Drive Mix.burn •</span>
 </div>
-<div style="display:flex; gap:18px; font-size:14px; color:#9DB0D8"><span>File</span><span>Edit</span><span>Disc</span><span>Help</span></div>
+<div style="display:flex; gap:18px; font-size:14px; color:#9DB0D8"><span onClick="{{askSave}}" title="Click to preview the save prompt that New, Open and closing the window show with unsaved changes" style="cursor:pointer">File</span><span>Edit</span><span>Disc</span><span>Help</span></div>
 </div>
 
 <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; padding:20px 28px">
@@ -90,6 +90,21 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 </div>
 </div>
 
+<!-- The save prompt: New, Open and closing the window with unsaved changes. The scrim starts below the title bar, which keeps working. -->
+<div style="display:{{askDisplay}}; position:absolute; top:44px; left:0; right:0; bottom:0; background:rgba(4,9,20,.72); align-items:center; justify-content:center; padding:40px 20px; box-sizing:border-box">
+<div role="dialog" aria-modal="true" aria-labelledby="save-title" style="width:100%; max-width:480px; display:flex; flex-direction:column; background:#0C1A36; border:1px solid #2A4A88; border-radius:6px; box-shadow:0 24px 60px rgba(0,0,0,.6), 0 0 0 1px rgba(46,242,255,.15)">
+<div style="display:flex; align-items:center; gap:14px; padding:24px 28px 18px; border-bottom:1px solid #1B3468">
+<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#2EF2FF" stroke-width="1.75" aria-hidden="true" style="flex:none"><path d="M12 3l10 18H2zM12 10v5M12 18h.01"></path></svg>
+<h2 id="save-title" style="margin:0; font-family:Audiowide,sans-serif; font-weight:400; font-size:30px; line-height:1.1; color:#2EF2FF">Save changes to Summer Drive Mix?</h2>
+</div>
+<div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px; justify-content:flex-end; padding:18px 28px 24px">
+<button type="button" onClick="{{closeAsk}}" style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #1B3468; background:#0C1A36; color:#E6EEFF; font-weight:600; font-size:15px">Don't save</button>
+<button type="button" onClick="{{closeAsk}}" style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #1B3468; background:#0C1A36; color:#E6EEFF; font-weight:600; font-size:15px">Cancel</button>
+<button type="button" autofocus onClick="{{closeAsk}}" style="height:44px; padding:0 22px; border-radius:4px; border:2px solid #2EF2FF; background:#081226; color:#2EF2FF; font-weight:600; font-size:15px; box-shadow:0 0 8px rgba(46,242,255,.45)">Save</button>
+</div>
+</div>
+</div>
+
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
@@ -98,7 +113,7 @@ class Component extends DCLogic {
     super(props);
     this.state = {
       // Selected track ids; the anchor is the last plain or Ctrl click.
-      sel: [3, 6], anchor: 6, playing: 3, gap: 'gapless', warn: true, over: false,
+      sel: [3, 6], anchor: 6, playing: 3, gap: 'gapless', warn: true, over: false, ask: false,
       tracks: [
         { id: 1, title: 'Night Shift Overture', artist: 'Cassette Kids', file: '01-night-shift.flac', s: 232 },
         { id: 2, title: 'Chrome Horizon', artist: 'Vector Bloom', file: 'chrome_horizon.wav', s: 245 },
@@ -200,6 +215,7 @@ class Component extends DCLogic {
           toggle: () => { this.setState({ playing: isP ? null : t.id, sel: [t.id], anchor: t.id }); }
         };
       }),
+      askDisplay: this.state.ask ? 'flex' : 'none', askSave: () => this.setState({ ask: true }), closeAsk: () => this.setState({ ask: false }),
       warnDisplay: this.state.warn ? 'flex' : 'none', dismiss: () => this.setState({ warn: false }),
       dropBorder: this.state.over ? '#2EF2FF' : '#1B3468', dropColor: this.state.over ? '#2EF2FF' : '#7A8FBF',
       dropBg: this.state.over ? 'rgba(46,242,255,.06)' : 'transparent', toggleOver: () => this.setState({ over: !this.state.over }),

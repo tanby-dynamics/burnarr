@@ -9,10 +9,13 @@ mod alert;
 mod assets;
 mod burn_button;
 mod button;
+mod dialog;
 mod fonts;
 mod ground;
 mod icon_button;
 mod meter;
+mod modal;
+mod prompt;
 mod segmented;
 mod text;
 mod title_bar;
@@ -29,9 +32,14 @@ pub use alert::{Alert, AlertKind};
 pub use assets::Assets;
 pub use burn_button::BurnButton;
 pub use button::Button;
+pub use dialog::{Dialog, DialogTone};
 pub use ground::{Ground, paint_twill};
 pub use icon_button::{IconButton, ToolbarGroup};
 pub use meter::{Meter, MeterState};
+pub use modal::{
+    Dismiss, FocusNextControl, FocusPreviousControl, MODAL_CONTEXT, ModalOverlay, bind_modal_keys,
+};
+pub use prompt::{AnswerStyle, Arrangement, PromptView, install_prompts};
 pub use segmented::Segmented;
 pub use text::{Glow, TrackedText};
 pub use title_bar::TitleBar;
@@ -48,12 +56,16 @@ mod icons {
 }
 pub use icons::Icon;
 
-/// Registers the design system with the app: its bundled fonts.
+/// Registers the design system with the app: its bundled fonts, the keys a
+/// modal uses, and the drawn prompt for `window.prompt(..)`.
 ///
 /// Call once at startup, before opening a window, alongside
 /// `Application::with_assets(Assets)`.
 pub fn init(cx: &mut App) -> gpui::Result<()> {
-    fonts::load(cx)
+    fonts::load(cx)?;
+    bind_modal_keys(cx);
+    install_prompts(cx);
+    Ok(())
 }
 
 /// A text role from the type scale, such as [`tokens::typography::BODY`].

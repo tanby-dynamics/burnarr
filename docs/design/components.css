@@ -340,7 +340,8 @@ body {
 
 /* ---------- Dialog ---------- */
 
-.scrim { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; padding: 40px 20px; }
+/* The scrim starts below the title bar, so the window can still be dragged, minimised, maximised and closed. */
+.scrim { position: fixed; inset: var(--target-min) 0 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; padding: 40px 20px; }
 .dialog {
   width: 100%; max-width: 720px; max-height: calc(100vh - 80px); overflow: auto;
   display: flex; flex-direction: column;
