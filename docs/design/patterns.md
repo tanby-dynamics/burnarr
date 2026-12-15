@@ -77,6 +77,22 @@ Capacity is always visible in the main window footer. Adding tracks past 74:00 t
 - The added tracks become the selection and scroll into view.
 - Rows appear at once and fill in as each file is read: filename and "--:--" in `text-dim` first, then the tag title (else the filename) and the length. Nothing waits for the reads; a reading row can be selected.
 
+### Tracks that can't be burned
+
+A track whose file can't go on the disc stays in the list as an **error row** (`.track-row--error`) and says why, in place of its file name:
+
+| Problem | Reason | Length shown | Read again on window focus |
+|---|---|---|---|
+| File not found | "File not found · D:\Music\Summer\04 x.flac" (the path it looked for) | "--:--" | yes |
+| The file can't be read | "Can't read this file" | "--:--" | yes |
+| Under 4 seconds | "Shorter than 4 seconds, too short to burn" | real, rounded down | no |
+| More than two channels | "5.1 audio isn't supported, only mono and stereo" | real | no |
+
+- burnarr never fixes the audio itself: surround is rejected, not downmixed, and short tracks are never padded.
+- Missing and unreadable files are read again each time the window gets focus back, so restoring a file in Explorer fixes its row. The row keeps its error until that read finishes.
+- Error rows select, drag and remove like any other row.
+- While any exist, a non-dismissable `.alert--error` sits at the top of the body panel, above any skipped-files warning: "2 tracks can't be burned. Remove them, or fix their files." (one track: "1 track can't be burned. Remove it, or fix its file."). It goes when the last error row is fixed or removed.
+
 ## Drag and drop
 
 - Files dropped anywhere on the window are added to the end of the list; while dragging over the window, the dropzone turns cyan (`.is-over`).

@@ -92,6 +92,12 @@ fn mp3_without_a_xing_info_or_vbri_header_is_counted_packet_by_packet() {
 }
 
 #[test]
+fn surround_audio_reports_all_its_channels_rather_than_a_downmix() {
+    // 5.1 FLAC, 0.25 s at 48 kHz: 12,000 frames, 6 channels (ffprobe).
+    expect("flac-5.1.flac", None, 12_000, 48_000, 6);
+}
+
+#[test]
 fn a_missing_file_is_missing() {
     assert_eq!(
         probe(&fixture("no-such-file.flac")),
