@@ -3,9 +3,15 @@
 //! Pure and GPUI-free. Reading audio files happens elsewhere (`burnarr-audio`);
 //! the results come back here through [`Project::set_read_state`].
 
+mod layout;
 mod natural;
 
 use std::path::{Path, PathBuf};
+
+pub use layout::{
+    Capacity, CapacityLevel, DiscLayout, GAP_SECTORS, SAMPLES_PER_SECTOR, SECTORS_PER_SECOND,
+    TrackLayout, layout,
+};
 
 /// Identifies one track in a project. Stable while the track exists, even as
 /// tracks are added, moved or removed around it.
@@ -100,6 +106,9 @@ pub enum ReadError {
     Unreadable,
 }
 
+/// Audio CD's sample rate, in samples per second per channel.
+pub const CD_SAMPLE_RATE: u32 = 44_100;
+
 /// The exact length of a track, in frames at its own sample rate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Length {
@@ -123,6 +132,17 @@ impl Length {
         self.sample_rate
     }
 
+    /// The number of 44.1 kHz samples per channel this length becomes on the
+    /// disc, rounded up. Conversion must produce exactly this many, because
+    /// [`layout`] places the tracks by it.
+    pub fn cd_samples(self) -> u64 {
+        if self.sample_rate == 0 {
+            return 0;
+        }
+        let samples = u128::from(self.frames) * u128::from(CD_SAMPLE_RATE);
+        u64::try_from(samples.div_ceil(u128::from(self.sample_rate))).unwrap_or(u64::MAX)
+    }
+
     /// Whole seconds, rounded down.
     pub fn whole_seconds(self) -> u64 {
         self.frames
@@ -144,11 +164,22 @@ impl std::fmt::Display for Length {
     }
 }
 
-/// An ordered list of tracks.
+/// Whether a project's tracks play straight into each other, or with two
+/// seconds of silence between them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum GapMode {
+    #[default]
+    Gapless,
+    TwoSeconds,
+}
+
+/// An ordered list of tracks and a gap mode.
 #[derive(Clone, Debug, Default)]
 pub struct Project {
     tracks: Vec<Track>,
     next_id: u64,
+    gap_mode: GapMode,
+    changed: bool,
 }
 
 impl Project {
@@ -158,6 +189,24 @@ impl Project {
 
     pub fn tracks(&self) -> &[Track] {
         &self.tracks
+    }
+
+    /// Gapless for a new project.
+    pub fn gap_mode(&self) -> GapMode {
+        self.gap_mode
+    }
+
+    /// Changes the gap mode, marking the project changed if it differs.
+    pub fn set_gap_mode(&mut self, mode: GapMode) {
+        if self.gap_mode != mode {
+            self.gap_mode = mode;
+            self.changed = true;
+        }
+    }
+
+    /// Whether the project has changes that haven't been saved.
+    pub fn is_changed(&self) -> bool {
+        self.changed
     }
 
     /// Appends files to the end as new tracks, sorted among themselves by
@@ -318,5 +367,27 @@ mod tests {
         assert_eq!(text(3600), "1:00:00");
         assert_eq!(text(3600 + 5 * 60 + 7), "1:05:07");
         assert_eq!(Length::new(44_099, 44_100).to_string(), "00:00");
+    }
+
+    #[test]
+    fn a_new_project_is_gapless_and_unchanged() {
+        let project = Project::new();
+        assert_eq!(project.gap_mode(), GapMode::Gapless);
+        assert!(!project.is_changed());
+    }
+
+    #[test]
+    fn changing_the_gap_mode_marks_the_project_changed() {
+        let mut project = Project::new();
+        project.set_gap_mode(GapMode::TwoSeconds);
+        assert_eq!(project.gap_mode(), GapMode::TwoSeconds);
+        assert!(project.is_changed());
+    }
+
+    #[test]
+    fn choosing_the_gap_mode_it_already_has_is_not_a_change() {
+        let mut project = Project::new();
+        project.set_gap_mode(GapMode::Gapless);
+        assert!(!project.is_changed());
     }
 }

@@ -72,9 +72,13 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <div style="height:6px; background:#1B3468; border-radius:999px"><div style="width:{{deckPos}}; height:100%; background:#FF4FD8; border-radius:999px; box-shadow:0 0 8px rgba(255,79,216,.8)"></div></div>
 </div>
 </div>
+<div role="group" aria-label="Gap mode" style="display:inline-flex; flex:none; padding:3px; gap:3px; border:1px solid #1B3468; border-radius:4px; background:#081226">
+<button type="button" aria-pressed="{{gaplessPressed}}" onClick="{{setGapless}}" style="{{gaplessCss}}">Gapless</button>
+<button type="button" aria-pressed="{{gapsPressed}}" onClick="{{setGaps}}" style="{{gapsCss}}">2-second gaps</button>
+</div>
 <div style="display:flex; flex-direction:column; gap:6px; flex:1 1 280px">
-<div style="display:flex; justify-content:space-between; align-items:baseline"><span style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">{{count}} tracks · 80 min CD-R</span><span style="font-family:VT323,monospace; font-size:26px; color:{{capColor}}">{{total}} / 80:00</span></div>
-<div style="height:20px; background:#0C1A36; border:1px solid #1B3468; border-radius:2px; padding:3px; box-sizing:border-box"><div style="height:100%; width:{{capW}}; background:repeating-linear-gradient(90deg,{{capColor}} 0 8px,transparent 8px 11px)"></div></div>
+<div style="display:flex; justify-content:space-between; align-items:baseline"><span style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">{{count}} tracks · <span style="color:{{capNoteColor}}">{{capNote}}</span></span><span style="font-family:VT323,monospace; font-size:26px; color:{{capColor}}">{{total}} / 80:00</span></div>
+<div style="position:relative; height:20px; background:#081226; border:1px solid #1B3468; border-radius:2px; padding:3px; box-sizing:border-box"><div style="height:100%; width:{{capW}}; background:repeating-linear-gradient(90deg,{{capColor}} 0 8px,transparent 8px 11px); box-shadow:0 0 8px {{capColor}}"></div><div style="position:absolute; top:-4px; bottom:-4px; left:92.5%; width:2px; background:#E6EEFF"></div></div>
 </div>
 <a href="BurnDialog.dc.html" style="height:68px; padding:0 34px; border-radius:6px; border:3px solid #FF7A1A; background:linear-gradient(#2A1408,#160A04); color:#FFB27A; font-family:Audiowide,sans-serif; font-size:26px; letter-spacing:.08em; text-decoration:none; box-shadow:0 0 22px rgba(255,122,26,.75), inset 0 0 14px rgba(255,122,26,.45); text-shadow:0 0 10px rgba(255,122,26,.9); display:flex; align-items:center; gap:12px; box-sizing:border-box"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#FF7A1A" stroke-width="2" aria-hidden="true"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 1-9z"></path></svg>BURN</a>
 </div>
@@ -86,7 +90,7 @@ class Component extends DCLogic {
   constructor(props) {
     super(props);
     this.state = {
-      sel: 2, playing: 2,
+      sel: 2, playing: 2, gap: 'gapless',
       tracks: [
         { id: 1, title: 'Night Shift Overture', artist: 'Cassette Kids', file: '01-night-shift.flac', s: 232 },
         { id: 2, title: 'Chrome Horizon', artist: 'Vector Bloom', file: 'chrome_horizon.wav', s: 245 },
@@ -112,7 +116,10 @@ class Component extends DCLogic {
   renderVals() {
     const { tracks, sel, playing } = this.state;
     const play = 'M7 4l13 8-13 8z', pause = 'M6 4h4v16H6zM14 4h4v16h-4z';
-    const total = tracks.reduce((a, t) => a + (t.s || 0), 0), cap = 80 * 60;
+    // Capacity counts only read tracks: 2 s before track 1, the tracks, and 2 s between tracks in 2-second mode.
+    const known = tracks.filter(t => !t.reading), gaps = this.state.gap === 'gaps';
+    const total = known.length ? 2 + known.reduce((a, t) => a + t.s, 0) + (gaps ? 2 * (known.length - 1) : 0) : 0, cap = 80 * 60;
+    const seg = on => 'min-height:38px; padding:0 16px; border:0; border-radius:2px; font:600 14px/1 \'Chakra Petch\',sans-serif; cursor:pointer; ' + (on ? 'background:#122650; color:#2EF2FF; box-shadow:inset 0 0 0 1px #2EF2FF' : 'background:transparent; color:#9DB0D8');
     const capColor = total > cap ? '#FF4A5C' : total > 74 * 60 ?'#FFE14D' : '#C6FF4A';
     const cur = playing >= 0 ? tracks[playing] : null;
     return {
@@ -133,7 +140,10 @@ class Component extends DCLogic {
       }),
       moveUp: () => this.move(-1), moveDown: () => this.move(1),
       remove: () => { const ts = tracks.filter((_, i) => i !== sel); this.setState({ tracks: ts, sel: Math.min(sel, ts.length - 1), playing: playing === sel ? -1 : playing > sel ? playing - 1 : playing }); },
-      count: tracks.length, total: this.fmt(total), capColor, capW: Math.min(100, total / cap * 100).toFixed(1) + '%',
+      count: tracks.length, total: this.fmt(total), capColor,
+      capNote: total > cap ? 'over by ' + this.fmt(total - cap) : '80 min CD-R', capNoteColor: total > cap ? '#FF4A5C' : '#9DB0D8',
+      gaplessPressed: String(!gaps), gapsPressed: String(gaps), gaplessCss: seg(!gaps), gapsCss: seg(gaps),
+      setGapless: () => this.setState({ gap: 'gapless' }), setGaps: () => this.setState({ gap: 'gaps' }), capW: Math.min(100, total / cap * 100).toFixed(1) + '%',
       deckTitle: cur ? 'Previewing · ' + cur.title + ' — ' + cur.artist : 'Preview stopped · click ▶ on any track',
       deckIcon: cur ? pause : play, deckLabel: cur ? 'Pause preview' : 'Play preview',
       deckGlow: cur ? '0 0 14px rgba(255,79,216,.6)' : 'none', deckPos: cur ? '28%' : '0%',

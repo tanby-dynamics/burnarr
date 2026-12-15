@@ -69,7 +69,14 @@ Burning is the one operation that can ruin a disc, so it is the loudest state in
 
 ### Capacity
 
-Capacity is always visible in the main window footer. Adding tracks past 74:00 turns the meter yellow (the project no longer fits a 74-minute disc); past 80:00 turns it red, disables Burn with "Over by 04:02, remove tracks to fit", and the meter readout states the overage.
+Capacity is always visible in the main window footer, beside the gap mode (**Gapless** | **2-second gaps**). Adding tracks past 74:00 turns the meter yellow (the project no longer fits a 74-minute disc); past 80:00 turns it red, disables Burn with "Over by 04:02, remove tracks to fit", and the meter's label states the overage ("8 TRACKS · OVER BY 04:02").
+
+- **What counts:** 2 seconds before track 1 (when there is a track), each track, and in 2-second mode 2 seconds between tracks. Lead-in and lead-out never count. An empty project is 00:00.
+- **Known lengths only:** a track counts once its length is read, so the meter rises as reads finish. Error rows with a known length (too short, 5.1) count.
+- **Units:** sectors of 1/75 s. Gapless runs tracks together and pads only the end of the last; 2-second mode pads the end of each track to a whole sector.
+- **Rounding, in the user's safe direction:** used and "Over by" round up (so "Over by 00:00" can't appear), spare and track lengths round down.
+- **Format:** `mm:ss`, minutes running past 59 as on a CD player ("84:02 / 80:00"), and `h:mm:ss` only when minutes would need three digits.
+- The meter measures against a nominal 80-minute CD-R. The Burn dialog checks the real disc.
 
 ## Adding tracks
 
