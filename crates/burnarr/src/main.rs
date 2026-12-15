@@ -3,6 +3,7 @@
 
 mod main_window;
 mod project_io;
+mod skipped;
 mod track_io;
 
 use std::path::PathBuf;

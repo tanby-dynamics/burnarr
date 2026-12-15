@@ -236,6 +236,7 @@ mod tests {
                 Rc::new(move |_, _| Task::ready(Some(tracks.borrow_mut().remove(0))));
             TrackIo {
                 pick_tracks,
+                pick_folder: Rc::new(|_, _| Task::ready(None)),
                 read_track,
             }
         }
@@ -332,7 +333,9 @@ mod tests {
             .push(vec![touch(&dir.0.join("a.wav"))]);
         dialogs.save.borrow_mut().push(Some(dir.0.join("mix.burn")));
         let (view, cx) = open_window(cx, &dialogs);
-        cx.simulate_keystrokes("ctrl-o ctrl-shift-s");
+        cx.simulate_keystrokes("ctrl-o");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("ctrl-shift-s");
         cx.run_until_parked();
         assert_eq!(title(&view, cx), "mix.burn");
 

@@ -88,7 +88,9 @@ Capacity is always visible in the main window footer, beside the gap mode (**Gap
 
 ## Adding tracks
 
-- Every way of adding (Add tracks…, Ctrl/Cmd+O, a drop) appends to the end of the list. Within one add, files are sorted by path in natural order ("2 - x" before "10 - y"). Duplicates are allowed, silently.
+- Every way of adding (Add tracks…, Add folder…, Ctrl/Cmd+O, a drop) appends to the end of the list, even when files are dropped onto rows. Within one add, files are sorted by path in natural order ("2 - x" before "10 - y"). Duplicates are allowed, silently.
+- Folders (dropped, or picked with Add folder…) are searched recursively for audio files.
+- Files that aren't audio (by extension) are skipped and reported in one dismissable `.alert--warn` per add, at the top of the body (below any error alert), naming at most three: "5 files skipped: not audio (cover.jpg, notes.txt, scan.pdf and 2 more)." One file reads "1 file skipped: not audio (cover.jpg)." The next add replaces the warning, or clears it if nothing was skipped. If everything was skipped and the list is empty, the warning sits above the empty state.
 - The added tracks become the selection and scroll into view.
 - Rows appear at once and fill in as each file is read: filename and "--:--" in `text-dim` first, then the tag title (else the filename) and the length. Nothing waits for the reads; a reading row can be selected.
 
@@ -118,10 +120,10 @@ A track whose file can't go on the disc stays in the list as an **error row** (`
 
 ## Drag and drop
 
-- Files dropped anywhere on the window are added to the end of the list; while dragging over the window, the dropzone turns cyan (`.is-over`).
+- Files and folders dropped anywhere on the window are added to the end of the list; while files are dragged anywhere over the window, the dropzone turns cyan (`.is-over`), or the empty state's panel does when the list is empty. The cursor always shows copy; unsupported files are filtered after the drop.
 - Rows reorder by dragging the row (the grip shows it's draggable). The lifted row uses `.is-dragging`; a dashed cyan drop line shows where it will land.
 - Every drag action has a keyboard equivalent (see below).
-- Unsupported files are skipped and reported once in an `.alert--warn`: "2 files skipped: not audio (cover.jpg, notes.txt)."
+- Unsupported files are skipped and reported once in an `.alert--warn`: "2 files skipped: not audio (cover.jpg, notes.txt)." See [Adding tracks](#adding-tracks).
 
 ## Keyboard
 
