@@ -1,0 +1,217 @@
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+
+use burnarr_audio::ConvertError;
+
+use crate::cache::{Cache, default_cache_root};
+use crate::convert::{Stop, convert_tracks};
+use crate::drive::{Cancel, DiscState, Drive, WriteFailure};
+use crate::snapshot::BurnSnapshot;
+use crate::{RawProgress, WritePart};
+
+/// What a burn reports as it goes, in order: Converting each track,
+/// Preparing, Writing (many), Finishing, then Done or Failed.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BurnEvent {
+    /// Decoding track `track` (1-based) of `of` into the cache. The disc
+    /// isn't involved yet.
+    Converting {
+        track: usize,
+        of: usize,
+    },
+    /// The drive is getting the disc ready, until its first progress.
+    Preparing,
+    /// The drive is writing `part`; `fraction` of the whole job is done.
+    Writing {
+        part: WritePart,
+        fraction: f64,
+    },
+    /// The last sector is written; the drive is closing the disc.
+    Finishing,
+    Done(Done),
+    Failed(Failure),
+}
+
+/// A finished burn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Done {
+    pub tracks: usize,
+    /// The drive's letter: "E:".
+    pub drive: String,
+}
+
+impl Done {
+    /// "8 tracks written on drive E:."
+    pub fn message(&self) -> String {
+        let tracks = if self.tracks == 1 {
+            "1 track".to_owned()
+        } else {
+            format!("{} tracks", self.tracks)
+        };
+        format!("{tracks} written on drive {}.", self.drive)
+    }
+}
+
+/// Why a burn failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// Track `track` (1-based) couldn't be converted.
+    Convert {
+        track: usize,
+        error: ConvertError,
+    },
+    /// The cache couldn't be made or written.
+    Cache(io::ErrorKind),
+    /// Cancelled while converting.
+    Cancelled,
+    Write(WriteFailure),
+}
+
+impl Failure {
+    /// Whether the disc survived.
+    pub fn disc(&self) -> DiscState {
+        match self {
+            Failure::Write(failure) => failure.disc,
+            _ => DiscState::Untouched,
+        }
+    }
+}
+
+/// Runs burns.
+pub struct BurnJob;
+
+impl BurnJob {
+    /// Burns `snapshot` to `drive` on a thread of its own, caching the
+    /// converted audio under `%TEMP%\burnarr`. `sink` hears every event, on
+    /// that thread.
+    pub fn start(
+        drive: Arc<dyn Drive>,
+        snapshot: BurnSnapshot,
+        sink: impl FnMut(BurnEvent) + Send + 'static,
+    ) -> BurnHandle {
+        Self::start_in(&default_cache_root(), drive, snapshot, sink)
+    }
+
+    /// [`BurnJob::start`], with the cache under `cache_root`.
+    pub fn start_in(
+        cache_root: &Path,
+        drive: Arc<dyn Drive>,
+        snapshot: BurnSnapshot,
+        mut sink: impl FnMut(BurnEvent) + Send + 'static,
+    ) -> BurnHandle {
+        let cancel = Cancel::default();
+        let cache = Arc::new(Mutex::new(None));
+        let thread = {
+            let (cancel, cache, root) = (cancel.clone(), cache.clone(), cache_root.to_owned());
+            std::thread::Builder::new()
+                .name("burnarr burn".into())
+                .spawn(move || {
+                    let event = match run(&root, &*drive, &snapshot, &cancel, &cache, &mut sink) {
+                        Ok(()) => BurnEvent::Done(Done {
+                            tracks: snapshot.tracks().len(),
+                            drive: drive.info().letter,
+                        }),
+                        Err(failure) => BurnEvent::Failed(failure),
+                    };
+                    sink(event);
+                })
+                .expect("starting the burn thread")
+        };
+        BurnHandle {
+            cancel,
+            thread: Some(thread),
+            cache,
+        }
+    }
+}
+
+/// The whole pipeline: convert everything, then write.
+fn run(
+    root: &Path,
+    drive: &dyn Drive,
+    snapshot: &BurnSnapshot,
+    cancel: &Cancel,
+    slot: &Mutex<Option<Cache>>,
+    sink: &mut dyn FnMut(BurnEvent),
+) -> Result<(), Failure> {
+    let cache = Cache::create(root).map_err(|e| Failure::Cache(e.kind()))?;
+    let of = snapshot.tracks().len();
+    let converted = convert_tracks(snapshot, &cache, cancel, |track| {
+        sink(BurnEvent::Converting { track, of })
+    });
+    *slot.lock().unwrap() = Some(cache);
+    let files = converted.map_err(|stop| match stop {
+        Stop::Track(track, error) => Failure::Convert { track, error },
+        Stop::Cache(kind) => Failure::Cache(kind),
+        Stop::Cancelled => Failure::Cancelled,
+    })?;
+
+    sink(BurnEvent::Preparing);
+    let layout = snapshot.layout();
+    let mut finishing = false;
+    drive
+        .write(
+            layout,
+            &files,
+            &mut |progress: RawProgress| {
+                if finishing {
+                    return;
+                }
+                sink(BurnEvent::Writing {
+                    part: WritePart::at(layout, progress.last_written_lba),
+                    fraction: progress.fraction(),
+                });
+                if progress.is_at_end() {
+                    finishing = true;
+                    sink(BurnEvent::Finishing);
+                }
+            },
+            cancel,
+        )
+        .map_err(Failure::Write)
+}
+
+/// A running or finished burn. Keeps the burn's cache until dropped;
+/// dropping it waits for the burn's thread, so for the drive.
+pub struct BurnHandle {
+    cancel: Cancel,
+    thread: Option<JoinHandle<()>>,
+    cache: Arc<Mutex<Option<Cache>>>,
+}
+
+impl BurnHandle {
+    /// Asks the burn to stop: at once while converting; at the drive's next
+    /// progress event while writing, which ruins the disc.
+    pub fn cancel(&self) {
+        self.cancel.set();
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.thread.as_ref().is_none_or(JoinHandle::is_finished)
+    }
+
+    /// Blocks until the burn has ended. The cache stays.
+    pub fn wait(&mut self) {
+        if let Some(thread) = self.thread.take() {
+            thread.join().ok();
+        }
+    }
+
+    /// The burn's cache folder, once converting has started.
+    pub fn cache_dir(&self) -> Option<PathBuf> {
+        self.cache
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|cache| cache.dir().to_owned())
+    }
+}
+
+impl Drop for BurnHandle {
+    fn drop(&mut self) {
+        self.wait();
+        self.cache.lock().unwrap().take();
+    }
+}

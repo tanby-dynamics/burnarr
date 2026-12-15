@@ -594,8 +594,10 @@ name = "burnarr"
 version = "0.1.0"
 dependencies = [
  "burnarr-audio",
+ "burnarr-burn",
  "burnarr-project",
  "burnarr-ui",
+ "futures",
  "gpui",
  "gpui_platform",
  "rfd",
@@ -607,6 +609,14 @@ version = "0.1.0"
 dependencies = [
  "lofty",
  "symphonia",
+]
+
+[[package]]
+name = "burnarr-burn"
+version = "0.1.0"
+dependencies = [
+ "burnarr-audio",
+ "burnarr-project",
 ]
 
 [[package]]

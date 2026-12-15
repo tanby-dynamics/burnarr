@@ -16,6 +16,7 @@ pub const GAP_SECTORS: u64 = 2 * SECTORS_PER_SECOND;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DiscLayout {
     tracks: Vec<TrackLayout>,
+    gap_mode: GapMode,
 }
 
 /// One track's place on the disc.
@@ -53,6 +54,11 @@ impl TrackLayout {
 impl DiscLayout {
     pub fn tracks(&self) -> &[TrackLayout] {
         &self.tracks
+    }
+
+    /// The gap mode the tracks were placed by.
+    pub fn gap_mode(&self) -> GapMode {
+        self.gap_mode
     }
 
     /// Sectors the project fills: track 1's pregap (when there is a track),
@@ -184,7 +190,10 @@ pub fn layout(project: &Project) -> DiscLayout {
             next_lba += GAP_SECTORS;
         }
     }
-    DiscLayout { tracks }
+    DiscLayout {
+        tracks,
+        gap_mode: project.gap_mode(),
+    }
 }
 
 #[cfg(test)]

@@ -16,8 +16,10 @@ use symphonia::core::formats::{FormatOptions, FormatReader, Track, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
+mod convert;
 mod gather;
 
+pub use convert::{CdAudio, ConvertError};
 pub use gather::{Gathered, gather};
 
 /// The file extensions burnarr reads, lowercase and without the dot.
@@ -54,23 +56,7 @@ pub enum ProbeError {
 /// it (MP3s without a Xing/Info/VBRI header have their frames counted).
 /// Blocks on file I/O: call it off the UI thread.
 pub fn probe(path: &Path) -> Result<Probe, ProbeError> {
-    let file = File::open(path).map_err(|error| match error.kind() {
-        io::ErrorKind::NotFound => ProbeError::Missing,
-        _ => ProbeError::Unreadable,
-    })?;
-    let stream = MediaSourceStream::new(Box::new(file), Default::default());
-    let mut hint = Hint::new();
-    if let Some(ext) = path.extension().and_then(|ext| ext.to_str()) {
-        hint.with_extension(ext);
-    }
-    let mut format = symphonia::default::get_probe()
-        .probe(
-            &hint,
-            stream,
-            FormatOptions::default(),
-            MetadataOptions::default(),
-        )
-        .map_err(|_| ProbeError::Unreadable)?;
+    let mut format = open_format(path)?;
 
     let track = format
         .default_track(TrackType::Audio)
@@ -102,6 +88,27 @@ pub fn probe(path: &Path) -> Result<Probe, ProbeError> {
         sample_rate,
         channels,
     })
+}
+
+/// Opens a file and finds its container format.
+fn open_format(path: &Path) -> Result<Box<dyn FormatReader>, ProbeError> {
+    let file = File::open(path).map_err(|error| match error.kind() {
+        io::ErrorKind::NotFound => ProbeError::Missing,
+        _ => ProbeError::Unreadable,
+    })?;
+    let stream = MediaSourceStream::new(Box::new(file), Default::default());
+    let mut hint = Hint::new();
+    if let Some(ext) = path.extension().and_then(|ext| ext.to_str()) {
+        hint.with_extension(ext);
+    }
+    symphonia::default::get_probe()
+        .probe(
+            &hint,
+            stream,
+            FormatOptions::default(),
+            MetadataOptions::default(),
+        )
+        .map_err(|_| ProbeError::Unreadable)
 }
 
 /// Counts a track's frames by reading every packet, without decoding.

@@ -41,22 +41,30 @@ Gap mode and capacity: the gap mode belongs to the project and is set only here;
 
 Source: [`mockups/BurnDialog.dc.html`](mockups/BurnDialog.dc.html)
 
-Opened by the Burn button. Picks the drive and settings, then writes the disc, all in one dialog that changes phase.
+Opened by the Burn button or Ctrl+B (only when Burn is on). Picks the drive and settings, then writes the disc, all in one in-window modal that changes phase. The project can't change while it is open: the main window's shortcuts, clicks and file drops do nothing until it closes.
 
 | Region | Contents |
 |---|---|
 | Header | Flame icon and "Burn disc" (`.dialog__title--burn`); close button. |
-| Summary well | Project name and "N TRK · mm:ss · AUDIO CD" as readouts. |
+| Summary well | Project name and "N TRK · mm:ss · GAPLESS" (or "· 2-SECOND GAPS") as readouts; the time is the project's used capacity. |
 | Drive picker | Legend "Choose a drive with a blank disc", then one [choice card](components.md#choice-cards) per drive: letter, drive name, disc detail ("Blank CD-R · 80 min · 700 MB"), badge (READY, NEEDS ERASE, NO DISC, DISC FULL). The first ready drive is preselected. A rewritable disc with data reveals "Erase this CD-RW before burning (everything on it is lost)" (`.check--warn`). |
 | Options | Write speed (readout select: MAX, 24×, 16×, 8× · safest) and Track gaps (Gapless (disc-at-once), 2 second gaps) side by side; checkboxes Verify after burning, Write CD-Text, Eject when done. In the MVP, Track gaps is gone: the gap mode is set in the main window's footer. |
 | Footer | Left: the situation ("33:32 fits on this disc · 46:28 spare") or the reason Burn is off ("Insert a blank CD-R in drive G:", "Tick “Erase” to reuse this CD-RW") in yellow. Right: Cancel, then Burn (compact). |
 
 Phases:
 
-1. **Setup:** as above.
-2. **Burning:** the body becomes the [burn progress](patterns.md#burning): phase label ("PREPARING · WRITING LEAD-IN", "WRITING TRACK 4 OF 8", "VERIFYING"), large orange percentage, progress bar, current track readout, "Keep the computer awake and the drive closed. Cancelling now leaves an unusable CD-R." The Burn button is gone; Cancel asks for confirmation.
-3. **Done:** lime check-circle, "Disc ready", "8 tracks written and verified on drive E:." The footer button becomes "Back to project".
+1. **Setup:** as above. With no drive at all, the picker reads "No drive that can burn CDs" and the footer says "Connect a drive that can burn CDs". Cancel and Escape close the dialog.
+2. **Burning:** the body becomes the [burn progress](patterns.md#burning), and the Burn button is gone. It runs through these phases, each with its `.label`:
+   - **Converting** (cyan `.progress--convert`, "CONVERTING TRACK 3 OF 8", percentage by tracks converted): every track is decoded into a temporary cache. The disc isn't touched yet.
+   - **Preparing** (orange from here, "PREPARING", 0%): the drive readies the disc, until its first progress.
+   - **Writing** ("WRITING LEAD-IN", "WRITING TRACK 4 OF 8", "WRITING LEAD-OUT"): the percentage of the whole job, lead-in and lead-out included; while a track is written, the current track readout ("04 · DENIM HEART") sits under the bar. A 2-second gap counts as part of the track after it.
+   - **Finishing** ("FINISHING", 100%): the drive is closing the disc.
+
+   From Preparing on, "Keep the computer awake and the drive closed. Cancelling now leaves an unusable CD-R." sits under the bar. Escape does nothing while burning; Cancel and its confirmation are described in [Burning](patterns.md#burning).
+3. **Done:** lime check-circle, "Disc ready", "8 tracks written on drive E:." The footer button becomes "Back to project", which closes the dialog. No verify in the MVP.
 4. **Failed:** red alert with the cause and a suggestion; footer offers "Try again" (primary) and "Back to project".
+
+The converted audio stays cached while the dialog is open and is deleted when it closes.
 
 ## Screens not designed yet
 

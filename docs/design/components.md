@@ -104,11 +104,13 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 
 ## Burn progress
 
-**Classes:** `.progress`, `.progress__fill` with `--fill`.
+**Classes:** `.progress`, `.progress__fill` with `--fill`, `.progress--convert`.
 
-- The meter's orange sibling, 26px tall, used only while writing.
-- Above it: a `.label` phase ("WRITING TRACK 4 OF 8", "VERIFYING") and the percentage as a large orange readout. Below: the current track as a readout.
+- The meter's orange sibling, 26px tall, used only while burning. Its fill steps in whole 10px segments, 3px apart.
+- `.progress--convert` is cyan, for Converting: the disc isn't touched yet, so it doesn't take the burn's orange. The percentage readout is cyan with it.
+- Above it: a `.label` phase ("CONVERTING TRACK 3 OF 8", "PREPARING", "WRITING TRACK 4 OF 8", "FINISHING") and the percentage as a large orange readout. Below: the current track as a readout ("04 · DENIM HEART") while a track is being written.
 - `role="progressbar"` with `aria-valuenow`.
+- GPUI: `Progress::new(fill, ProgressTone::{Burn, Convert})`.
 
 ## Track list and rows
 

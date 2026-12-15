@@ -35,7 +35,7 @@ pub use button::Button;
 pub use dialog::{Dialog, DialogTone};
 pub use ground::{Ground, paint_twill};
 pub use icon_button::{IconButton, ToolbarGroup};
-pub use meter::{Meter, MeterState};
+pub use meter::{Meter, MeterState, Progress, ProgressTone};
 pub use modal::{
     Dismiss, FocusNextControl, FocusPreviousControl, MODAL_CONTEXT, ModalOverlay, bind_modal_keys,
 };
