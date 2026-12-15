@@ -110,7 +110,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 
 ## Track list and rows
 
-**Classes:** `.track-list`, `.track-list__head`, `.track-row` (+ `__num`, `__grip`, `__title`, `__artist`, `__file`, `__len`), `.track-list__drop-line`, `.preview-btn`, `.dropzone`.
+**Classes:** `.track-list`, `.track-list__head`, `.track-row` (+ `__num`, `__grip`, `__title`, `__artist`, `__file`, `__reason`, `__len`, `--error`), `.track-list__drop-line`, `.preview-btn`, `.dropzone`.
 
 - Columns: number (VT323 24px) · grip · title over artist · file name · length (Chakra 500 15px, `tabular-nums`) · preview button. Narrow windows scroll the list horizontally inside its panel (min width 640px).
 - `role="listbox"` with rows as `role="option"`; multi-select allowed.
@@ -122,8 +122,10 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 | Selected (`aria-selected="true"`) | `denim-600` fill, 3px cyan inner left edge, cyan number and title |
 | Playing (`.is-playing`) | Magenta 8% fill, 1px magenta inner ring, magenta glow, magenta number and title, pause icon |
 | Dragging (`.is-dragging`) | `denim-500` fill, lifted shadow, 12px nudge; a dashed cyan `.track-list__drop-line` marks the drop point |
+| Error (`.track-row--error`) | No fill; red number; 18px red error icon before the title; the red reason (`.track-row__reason`, `type-small`) in place of the file name, linked by `aria-describedby` |
 
 - Selected and playing can both apply; playing wins visually.
+- An error row can also be selected: it gets the selected fill, edge and title, and keeps its red number, icon and reason.
 - The dropzone sits after the last row, dashed; while files are dragged over it, `.is-over` turns it cyan. When the list is empty, use the [empty state](#empty-state) instead.
 
 ## Preview deck

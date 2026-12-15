@@ -35,6 +35,10 @@ $wav = [IO.File]::ReadAllBytes("$PSScriptRoot\wav-id3-chunk.wav") + $chunk
 Invoke-Ffmpeg -f lavfi -i ($tone -f 48000, 0.25) -ac 1 '-c:a' flac `
     -metadata title='Flac Title' flac-vorbis-title.flac
 
+# FLAC, 5.1 surround at 48 kHz, no title. 0.25 s: 12,000 frames, 6 channels.
+Invoke-Ffmpeg -f lavfi -i ($tone -f 48000, 0.25) -af 'aformat=channel_layouts=5.1' `
+    '-c:a' flac -map_metadata -1 flac-5.1.flac
+
 # Ogg Vorbis, Vorbis comment TITLE. 0.5 s at 44.1 kHz stereo: 22,050 frames.
 Invoke-Ffmpeg -f lavfi -i ($tone -f 44100, 0.5) -ac 2 '-c:a' libvorbis '-q:a' 0 `
     -metadata title='Ogg Title' ogg-vorbis-title.ogg

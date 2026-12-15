@@ -21,6 +21,7 @@ States:
 
 - **Empty project:** the panel shows the empty state ("No tracks yet", Add tracks…). Burn is disabled: "Add tracks to burn".
 - **Reading:** a row whose file is still being read shows the filename as its title and "--:--" as its length, both in `text-dim`. When the read finishes it switches to the tag title and length. A reading row can be selected like any other.
+- **Tracks that can't be burned:** each shows as an error row: red track number, the error icon before the title, and the red reason in place of the file name ("File not found · <path>", "Can't read this file", "Shorter than 4 seconds, too short to burn", "5.1 audio isn't supported, only mono and stereo"). No red fill. The length column shows the real length for too-short and 5.1 tracks, "--:--" otherwise. A non-dismissable error alert sits at the top of the body, above the panel and any skipped-files warning: "2 tracks can't be burned. Remove them, or fix their files." Missing and unreadable files are read again when the window gets focus back. See [Tracks that can't be burned](patterns.md#tracks-that-cant-be-burned).
 - **Previewing:** the playing row and the deck are magenta; only one track plays.
 Gap mode and capacity: the gap mode belongs to the project and is set only here; changing it marks the project changed. The meter counts only tracks whose length is known, so it rises as reads finish, and counts the 2-second gaps when that mode is on. An empty project reads "00:00 / 80:00". See [Capacity](patterns.md#capacity).
 

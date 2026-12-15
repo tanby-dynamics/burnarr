@@ -273,6 +273,25 @@ mod tests {
     }
 
     #[test]
+    fn error_rows_with_a_known_length_still_count() {
+        let mut project = Project::new();
+        let ids = project.add(["short.wav", "surround.flac"].map(PathBuf::from));
+        // One second: too short to burn.
+        project.set_read_state(ids[0], ready(Length::new(44_100, 44_100)));
+        // Ten seconds of 5.1.
+        project.set_read_state(
+            ids[1],
+            ReadState::Ready(TrackInfo {
+                title: None,
+                length: Length::new(441_000, 44_100),
+                channels: 6,
+            }),
+        );
+        assert!(project.tracks().iter().all(|t| t.problem().is_some()));
+        assert_eq!(layout(&project).used_sectors(), 150 + 75 + 750);
+    }
+
+    #[test]
     fn other_sample_rates_are_counted_as_they_will_be_converted_to_44_1_khz() {
         let mut project = Project::new();
         let ids = project.add(["a.flac", "b.flac"].map(PathBuf::from));
