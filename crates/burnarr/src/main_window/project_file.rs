@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use burnarr_project::{EXTENSION, Project, Selection, project_name, with_extension};
-use gpui::{App, Context, KeyBinding, PromptLevel, Task, Window, actions, prelude::*};
+use gpui::{
+    App, Context, KeyBinding, PromptButton, PromptLevel, Task, Window, actions, prelude::*,
+};
 
 use super::MainWindow;
 
@@ -13,6 +15,10 @@ actions!(
     burnarr,
     [NewProject, OpenProject, SaveProject, SaveProjectAs]
 );
+
+/// The save prompt's answers, in the order they're passed to it.
+const SAVE: usize = 0;
+const DONT_SAVE: usize = 1;
 
 /// The project shortcuts. They work wherever focus is in the window.
 pub fn bind_keys(cx: &mut App) {
@@ -69,27 +75,115 @@ impl MainWindow {
         root: gpui::Stateful<gpui::Div>,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
-        root.on_action(
-            cx.listener(|this, _: &NewProject, _, cx| {
-                this.replace_project(Project::new(), None, cx)
-            }),
-        )
-        .on_action(cx.listener(|this, _: &OpenProject, window, cx| this.pick_and_open(window, cx)))
-        .on_action(cx.listener(|this, _: &SaveProject, window, cx| this.save(window, cx)))
-        .on_action(cx.listener(|this, _: &SaveProjectAs, window, cx| this.save_as(window, cx)))
+        root.on_action(cx.listener(|this, _: &NewProject, window, cx| this.new_project(window, cx)))
+            .on_action(
+                cx.listener(|this, _: &OpenProject, window, cx| this.pick_and_open(window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &SaveProject, window, cx| this.save(window, cx).detach()),
+            )
+            .on_action(
+                cx.listener(|this, _: &SaveProjectAs, window, cx| {
+                    this.save_as(window, cx).detach()
+                }),
+            )
     }
 
-    /// Open: picks a `.burn` file, then opens it. (Asking to save the
-    /// current project first comes with the save prompt.)
-    fn pick_and_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let picked = (self.project_io.pick_open)(window, cx);
+    /// With unsaved changes, asks "Save changes to <name>?" and saves if
+    /// told to. Resolves to whether to go on: false after Cancel, or when
+    /// Save didn't save (Save as was cancelled, or the write failed).
+    fn save_changes_first(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
+        if !self.project.is_changed() {
+            return Task::ready(true);
+        }
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            &format!("Save changes to {}?", self.name()),
+            None,
+            &[
+                PromptButton::ok("Save"),
+                PromptButton::new("Don't save"),
+                PromptButton::cancel("Cancel"),
+            ],
+            cx,
+        );
+        cx.spawn_in(window, async move |this, cx| match answer.await {
+            Ok(SAVE) => {
+                let Ok(saved) = this.update_in(cx, |this, window, cx| this.save(window, cx)) else {
+                    return false;
+                };
+                saved.await
+            }
+            Ok(DONT_SAVE) => true,
+            _ => false,
+        })
+    }
+
+    /// Runs `then` once any unsaved changes are saved or let go, unless
+    /// the user cancels. A prompt already showing means a question is
+    /// already being asked, so nothing happens.
+    fn after_saving_changes(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        if window.has_active_prompt() {
+            return;
+        }
+        let go_on = self.save_changes_first(window, cx);
         cx.spawn_in(window, async move |this, cx| {
-            if let Some(file) = picked.await {
-                this.update_in(cx, |this, window, cx| this.open_file(file, window, cx))
+            if go_on.await {
+                this.update_in(cx, |this, window, cx| then(this, window, cx))
                     .ok();
             }
         })
         .detach();
+    }
+
+    /// New: an empty, untitled project, once changes are dealt with.
+    fn new_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.after_saving_changes(window, cx, |this, _, cx| {
+            this.replace_project(Project::new(), None, cx)
+        });
+    }
+
+    /// Open: once changes are dealt with, picks a `.burn` file and opens
+    /// it. Cancelling the picker leaves the project as it was.
+    fn pick_and_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.after_saving_changes(window, cx, |this, window, cx| {
+            let picked = (this.project_io.pick_open)(window, cx);
+            cx.spawn_in(window, async move |this, cx| {
+                if let Some(file) = picked.await {
+                    this.update_in(cx, |this, window, cx| this.open_file(file, window, cx))
+                        .ok();
+                }
+            })
+            .detach();
+        });
+    }
+
+    /// The window is being closed (the drawn close button, Alt+F4, the
+    /// taskbar): with unsaved changes, asks first and closes only if not
+    /// cancelled. Returns whether to close now.
+    pub(super) fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if window.has_active_prompt() {
+            return false;
+        }
+        if !self.project.is_changed() {
+            return true;
+        }
+        self.after_saving_changes(window, cx, |_, window, _| window.remove_window());
+        false
+    }
+
+    /// Closes the window the way the close button does, asking about
+    /// unsaved changes first. For File › Exit.
+    #[allow(dead_code)]
+    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.should_close(window, cx) {
+            window.remove_window();
+        }
     }
 
     /// Opens the project in `file` in place of the current one, and reads
@@ -138,38 +232,40 @@ impl MainWindow {
     }
 
     /// Save: writes the project to its file, or acts as Save as when it has
-    /// none yet.
-    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// none yet. Resolves to whether it saved.
+    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
         match self.file.clone() {
-            Some(file) => self.write_to(file, window, cx),
+            Some(file) => Task::ready(self.write_to(file, window, cx)),
             None => self.save_as(window, cx),
         }
     }
 
     /// Save as: picks where to save, always ending the name in `.burn`.
-    fn save_as(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Resolves to whether it saved.
+    fn save_as(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
         let suggested = format!("{}.{EXTENSION}", self.name());
         let picked = (self.project_io.pick_save)(suggested, window, cx);
         cx.spawn_in(window, async move |this, cx| {
-            if let Some(file) = picked.await {
-                this.update_in(cx, |this, window, cx| {
-                    this.write_to(with_extension(&file), window, cx)
-                })
-                .ok();
-            }
+            let Some(file) = picked.await else {
+                return false;
+            };
+            this.update_in(cx, |this, window, cx| {
+                this.write_to(with_extension(&file), window, cx)
+            })
+            .unwrap_or(false)
         })
-        .detach();
     }
 
     /// Writes the project to `file`, with track paths relative to it, and
-    /// makes it the project's file.
-    fn write_to(&mut self, file: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    /// makes it the project's file. Returns whether it was written.
+    fn write_to(&mut self, file: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let file = std::path::absolute(&file).unwrap_or(file);
         match std::fs::write(&file, self.project.to_burn(&file)) {
             Ok(()) => {
                 self.project.mark_saved();
                 self.file = Some(file);
                 cx.notify();
+                true
             }
             Err(error) => {
                 drop(window.prompt(
@@ -179,6 +275,7 @@ impl MainWindow {
                     &["OK"],
                     cx,
                 ));
+                false
             }
         }
     }
@@ -193,7 +290,7 @@ fn file_label(file: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
 
     use burnarr_project::{GapMode, Length, Problem, ReadState, TrackInfo};
     use gpui::{Modifiers, TestAppContext, VisualTestContext};
@@ -227,6 +324,8 @@ mod tests {
         open: Rc<RefCell<Vec<Option<PathBuf>>>>,
         save: Rc<RefCell<Vec<Option<PathBuf>>>>,
         suggested: Rc<RefCell<Vec<String>>>,
+        /// How many times the Open dialog was shown.
+        opens: Rc<Cell<usize>>,
     }
 
     impl Dialogs {
@@ -242,10 +341,17 @@ mod tests {
         }
 
         fn project_io(&self) -> ProjectIo {
-            let (open, save, suggested) =
-                (self.open.clone(), self.save.clone(), self.suggested.clone());
+            let (open, save, suggested, opens) = (
+                self.open.clone(),
+                self.save.clone(),
+                self.suggested.clone(),
+                self.opens.clone(),
+            );
             ProjectIo {
-                pick_open: Rc::new(move |_, _| Task::ready(open.borrow_mut().remove(0))),
+                pick_open: Rc::new(move |_, _| {
+                    opens.set(opens.get() + 1);
+                    Task::ready(open.borrow_mut().remove(0))
+                }),
                 pick_save: Rc::new(move |name, _, _| {
                     suggested.borrow_mut().push(name);
                     Task::ready(save.borrow_mut().remove(0))
@@ -273,7 +379,11 @@ mod tests {
         cx: &'a mut TestAppContext,
         dialogs: &Dialogs,
     ) -> (gpui::Entity<MainWindow>, &'a mut VisualTestContext) {
-        cx.update(super::super::bind_keys);
+        cx.update(|cx| {
+            super::super::bind_keys(cx);
+            burnarr_ui::bind_modal_keys(cx);
+            burnarr_ui::install_prompts(cx);
+        });
         let (track_io, project_io) = (dialogs.track_io(read_existing()), dialogs.project_io());
         let (view, cx) = cx.add_window_view(|window, cx| {
             MainWindow::new(track_io, window, cx).with_project_io(project_io)
@@ -287,6 +397,30 @@ mod tests {
 
     fn title(view: &gpui::Entity<MainWindow>, cx: &mut VisualTestContext) -> String {
         view.read_with(cx, |this, _| this.title())
+    }
+
+    /// `debug_bounds` takes only static names.
+    fn selector(name: String) -> &'static str {
+        Box::leak(name.into_boxed_str())
+    }
+
+    fn prompt_is_open(cx: &mut VisualTestContext) -> bool {
+        cx.update(|window, _| window.has_active_prompt())
+    }
+
+    /// Whether the drawn prompt asks exactly `question`.
+    fn asks(cx: &mut VisualTestContext, question: &str) -> bool {
+        cx.debug_bounds(selector(format!("prompt: {question}")))
+            .is_some()
+    }
+
+    /// Clicks the prompt's `label` button.
+    fn answer(cx: &mut VisualTestContext, label: &str) {
+        let button = cx
+            .debug_bounds(selector(format!("prompt-{label}")))
+            .unwrap_or_else(|| panic!("no {label} button"));
+        cx.simulate_click(button.center(), Modifiers::none());
+        cx.run_until_parked();
     }
 
     fn touch(path: &Path) -> PathBuf {
@@ -391,7 +525,7 @@ mod tests {
         cx.simulate_keystrokes("ctrl-o");
 
         cx.simulate_keystrokes("ctrl-shift-o");
-        cx.run_until_parked();
+        answer(cx, "Don't save");
 
         view.read_with(cx, |this, _| {
             let project = this.project();
@@ -421,10 +555,11 @@ mod tests {
             .push(vec![PathBuf::from("D:/a.wav")]);
         dialogs.open.borrow_mut().push(Some(file));
         let (view, cx) = open_window(cx, &dialogs);
-        cx.simulate_keystrokes("ctrl-o ctrl-shift-o");
-        cx.run_until_parked();
+        cx.simulate_keystrokes("ctrl-o");
+        cx.simulate_keystrokes("ctrl-shift-o");
+        answer(cx, "Don't save");
 
-        assert!(cx.has_pending_prompt());
+        assert!(asks(cx, "Couldn't open future.burn"));
         view.read_with(cx, |this, _| assert_eq!(this.project().tracks().len(), 1));
         assert_eq!(title(&view, cx), "Untitled •");
     }
@@ -443,7 +578,7 @@ mod tests {
         view.update_in(cx, |this, window, cx| this.open_file(file, window, cx));
 
         assert_eq!(title(&view, cx), "mix.burn");
-        assert!(!cx.has_pending_prompt());
+        assert!(!prompt_is_open(cx));
     }
 
     #[gpui::test]
@@ -457,7 +592,191 @@ mod tests {
         cx.simulate_keystrokes("ctrl-o");
         cx.run_until_parked();
         cx.simulate_keystrokes("ctrl-n");
+        answer(cx, "Don't save");
         view.read_with(cx, |this, _| assert!(this.project().tracks().is_empty()));
         assert_eq!(title(&view, cx), "Untitled");
+    }
+
+    /// A window holding one unsaved track, "D:/a.wav".
+    fn unsaved<'a>(
+        cx: &'a mut TestAppContext,
+        dialogs: &Dialogs,
+    ) -> (gpui::Entity<MainWindow>, &'a mut VisualTestContext) {
+        dialogs
+            .tracks
+            .borrow_mut()
+            .push(vec![PathBuf::from("D:/a.wav")]);
+        let (view, cx) = open_window(cx, dialogs);
+        cx.simulate_keystrokes("ctrl-o");
+        assert_eq!(title(&view, cx), "Untitled •");
+        (view, cx)
+    }
+
+    fn track_count(view: &gpui::Entity<MainWindow>, cx: &mut VisualTestContext) -> usize {
+        view.read_with(cx, |this, _| this.project().tracks().len())
+    }
+
+    #[gpui::test]
+    fn new_asks_to_save_changes_first_and_cancel_keeps_the_project(cx: &mut TestAppContext) {
+        let (view, cx) = unsaved(cx, &Dialogs::default());
+
+        cx.simulate_keystrokes("ctrl-n");
+        assert!(asks(cx, "Save changes to Untitled?"));
+        assert_eq!(track_count(&view, cx), 1, "nothing happens until answered");
+
+        answer(cx, "Cancel");
+        assert!(!prompt_is_open(cx));
+        assert_eq!(track_count(&view, cx), 1);
+        assert_eq!(title(&view, cx), "Untitled •");
+    }
+
+    #[gpui::test]
+    fn escape_cancels_the_save_prompt(cx: &mut TestAppContext) {
+        let (view, cx) = unsaved(cx, &Dialogs::default());
+        cx.simulate_keystrokes("ctrl-n escape");
+        assert!(!prompt_is_open(cx));
+        assert_eq!(track_count(&view, cx), 1);
+    }
+
+    #[gpui::test]
+    fn the_prompt_names_a_saved_project(cx: &mut TestAppContext) {
+        let dir = TempDir::new("prompt-name");
+        let dialogs = Dialogs::default();
+        dialogs
+            .save
+            .borrow_mut()
+            .push(Some(dir.0.join("Summer mix.burn")));
+        let (_, cx) = unsaved(cx, &dialogs);
+        cx.simulate_keystrokes("ctrl-s");
+        let two_seconds = cx.debug_bounds("gap-two-seconds").expect("2-second gaps");
+        cx.simulate_click(two_seconds.center(), Modifiers::none());
+
+        cx.simulate_keystrokes("ctrl-n");
+
+        assert!(asks(cx, "Save changes to Summer mix?"));
+    }
+
+    #[gpui::test]
+    fn save_saves_then_starts_the_new_project(cx: &mut TestAppContext) {
+        let dir = TempDir::new("prompt-save");
+        let dialogs = Dialogs::default();
+        dialogs.save.borrow_mut().push(Some(dir.0.join("mix")));
+        let (view, cx) = unsaved(cx, &dialogs);
+
+        cx.simulate_keystrokes("ctrl-n");
+        answer(cx, "Save");
+
+        assert!(dir.0.join("mix.burn").exists());
+        assert_eq!(track_count(&view, cx), 0);
+        assert_eq!(title(&view, cx), "Untitled");
+    }
+
+    #[gpui::test]
+    fn cancelling_save_as_from_the_prompt_keeps_the_project(cx: &mut TestAppContext) {
+        let dialogs = Dialogs::default();
+        dialogs.save.borrow_mut().push(None);
+        let (view, cx) = unsaved(cx, &dialogs);
+
+        cx.simulate_keystrokes("ctrl-n");
+        answer(cx, "Save");
+
+        assert_eq!(dialogs.suggested.borrow().len(), 1, "Save as was asked");
+        assert_eq!(track_count(&view, cx), 1);
+        assert_eq!(title(&view, cx), "Untitled •");
+    }
+
+    #[gpui::test]
+    fn an_unchanged_project_is_replaced_without_asking(cx: &mut TestAppContext) {
+        let (_, cx) = open_window(cx, &Dialogs::default());
+        cx.simulate_keystrokes("ctrl-n");
+        assert!(!prompt_is_open(cx));
+    }
+
+    #[gpui::test]
+    fn open_asks_before_its_dialog_and_cancelling_that_after_dont_save_keeps_the_project(
+        cx: &mut TestAppContext,
+    ) {
+        let dialogs = Dialogs::default();
+        dialogs.open.borrow_mut().push(None);
+        let (view, cx) = unsaved(cx, &dialogs);
+
+        cx.simulate_keystrokes("ctrl-shift-o");
+        assert!(asks(cx, "Save changes to Untitled?"));
+        assert_eq!(dialogs.opens.get(), 0, "the prompt comes first");
+
+        answer(cx, "Don't save");
+        assert_eq!(dialogs.opens.get(), 1);
+        assert_eq!(track_count(&view, cx), 1);
+        assert_eq!(title(&view, cx), "Untitled •");
+    }
+
+    #[gpui::test]
+    fn cancelling_the_prompt_never_shows_open_s_dialog(cx: &mut TestAppContext) {
+        let dialogs = Dialogs::default();
+        let (_, cx) = unsaved(cx, &dialogs);
+        cx.simulate_keystrokes("ctrl-shift-o escape");
+        assert_eq!(dialogs.opens.get(), 0);
+    }
+
+    #[gpui::test]
+    fn app_shortcuts_do_nothing_under_the_prompt(cx: &mut TestAppContext) {
+        let dialogs = Dialogs::default();
+        let (view, cx) = unsaved(cx, &dialogs);
+        cx.simulate_keystrokes("ctrl-n");
+
+        // Add tracks would take a script entry that isn't there, and panic.
+        cx.simulate_keystrokes("ctrl-o ctrl-shift-o ctrl-a delete ctrl-s");
+
+        assert!(asks(cx, "Save changes to Untitled?"));
+        assert_eq!(track_count(&view, cx), 1);
+        assert_eq!(dialogs.opens.get(), 0);
+        assert!(dialogs.suggested.borrow().is_empty());
+    }
+
+    #[gpui::test]
+    fn closing_with_changes_asks_and_dont_save_closes(cx: &mut TestAppContext) {
+        let (_, cx) = unsaved(cx, &Dialogs::default());
+
+        assert!(!cx.simulate_close(), "the window waits for the answer");
+        assert!(asks(cx, "Save changes to Untitled?"));
+        answer(cx, "Don't save");
+
+        assert!(cx.windows().is_empty());
+    }
+
+    #[gpui::test]
+    fn cancelling_the_close_keeps_the_window_and_project(cx: &mut TestAppContext) {
+        let (view, cx) = unsaved(cx, &Dialogs::default());
+        assert!(!cx.simulate_close());
+        assert!(
+            !cx.simulate_close(),
+            "a second close while asking does nothing"
+        );
+
+        answer(cx, "Cancel");
+
+        assert_eq!(cx.windows().len(), 1);
+        assert_eq!(track_count(&view, cx), 1);
+        assert!(!prompt_is_open(cx));
+    }
+
+    #[gpui::test]
+    fn closing_saves_first_when_asked(cx: &mut TestAppContext) {
+        let dir = TempDir::new("close-save");
+        let dialogs = Dialogs::default();
+        dialogs.save.borrow_mut().push(Some(dir.0.join("mix.burn")));
+        let (_, cx) = unsaved(cx, &dialogs);
+
+        assert!(!cx.simulate_close());
+        answer(cx, "Save");
+
+        assert!(dir.0.join("mix.burn").exists());
+        assert!(cx.windows().is_empty());
+    }
+
+    #[gpui::test]
+    fn closing_an_unchanged_project_closes_at_once(cx: &mut TestAppContext) {
+        let (_, cx) = open_window(cx, &Dialogs::default());
+        assert!(cx.simulate_close());
     }
 }

@@ -1,12 +1,12 @@
 use gpui::{
-    App, BoxShadow, ClickEvent, ElementId, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, Rgba, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    point, prelude::FluentBuilder, px, svg,
+    App, BoxShadow, ClickEvent, ElementId, FocusHandle, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, RenderOnce, Rgba, SharedString, StatefulInteractiveElement, Styled,
+    Window, div, point, prelude::FluentBuilder, px, svg,
 };
 
 use crate::{
     Icon,
-    tokens::{color, font, glow, radius, size, space},
+    tokens::{color, focus, font, glow, radius, size, space},
 };
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -15,16 +15,18 @@ type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 enum Variant {
     Primary,
     Secondary,
+    Danger,
 }
 
-/// A text button (`.btn` in `components.css`). The primary and secondary
-/// variants exist so far. See "Buttons" in `docs/design/components.md`.
+/// A text button (`.btn` in `components.css`): primary, secondary and
+/// danger. See "Buttons" in `docs/design/components.md`.
 #[derive(IntoElement)]
 pub struct Button {
     variant: Variant,
     id: ElementId,
     label: SharedString,
     icon: Option<Icon>,
+    focus: Option<FocusHandle>,
     on_click: Option<ClickHandler>,
 }
 
@@ -40,12 +42,19 @@ impl Button {
         Self::new(Variant::Secondary, id, label)
     }
 
+    /// `.btn--danger`: red border and text, for the action of a destructive
+    /// confirm ("Stop and close").
+    pub fn danger(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
+        Self::new(Variant::Danger, id, label)
+    }
+
     fn new(variant: Variant, id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
         Self {
             variant,
             id: id.into(),
             label: label.into(),
             icon: None,
+            focus: None,
             on_click: None,
         }
     }
@@ -53,6 +62,14 @@ impl Button {
     /// An icon before the label.
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// Makes the button take keyboard focus through `handle`. Enter and
+    /// Space click it while it has focus, and the yellow focus ring shows
+    /// when the last input was the keyboard.
+    pub fn focus(mut self, handle: &FocusHandle) -> Self {
+        self.focus = Some(handle.clone());
         self
     }
 
@@ -75,16 +92,33 @@ fn glow_shadow(color: Rgba, blur: gpui::Pixels) -> BoxShadow {
     }
 }
 
+/// The yellow focus ring, `focus::OFFSET` outside a control with `radius`
+/// corners. GPUI has no outline, so it is a border on an absolute child.
+fn focus_ring(radius: gpui::Pixels) -> impl IntoElement {
+    let outset = -(focus::OFFSET + focus::WIDTH);
+    div()
+        .absolute()
+        .top(outset)
+        .left(outset)
+        .right(outset)
+        .bottom(outset)
+        .border(focus::WIDTH)
+        .border_color(focus::COLOR)
+        .rounded(radius + focus::OFFSET)
+}
+
 impl RenderOnce for Button {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let tint = Rgba {
-            a: 0.12,
-            ..color::NEON_CYAN
-        };
+    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        let tint = |signal: Rgba| Rgba { a: 0.12, ..signal };
+        let ring = self
+            .focus
+            .as_ref()
+            .is_some_and(|h| h.is_focused(window) && window.last_input_was_keyboard());
         let group = SharedString::from(format!("btn-{:?}", self.id));
         div()
             .id(self.id)
             .group(group.clone())
+            .relative()
             .flex()
             .flex_none()
             .items_center()
@@ -98,6 +132,7 @@ impl RenderOnce for Button {
             .text_size(px(15.))
             .font_weight(FontWeight(600.))
             .line_height(px(15.))
+            .when_some(self.focus, |el, handle| el.track_focus(&handle))
             .map(|el| match self.variant {
                 Variant::Primary => el
                     .border_2()
@@ -107,7 +142,7 @@ impl RenderOnce for Button {
                     .shadow(vec![glow_shadow(color::NEON_CYAN_GLOW, glow::SOFT_BLUR)])
                     .hover(|style| {
                         style
-                            .bg(tint)
+                            .bg(tint(color::NEON_CYAN))
                             .text_color(color::TEXT_CYAN_HOVER)
                             .shadow(vec![glow_shadow(color::NEON_CYAN_GLOW, glow::HOT_BLUR)])
                     }),
@@ -117,11 +152,23 @@ impl RenderOnce for Button {
                     .bg(color::DENIM_800)
                     .text_color(color::TEXT_PRIMARY)
                     .hover(|style| style.bg(color::DENIM_600)),
+                Variant::Danger => el
+                    .border_2()
+                    .border_color(color::NEON_ERROR)
+                    .bg(color::DENIM_900)
+                    .text_color(color::NEON_ERROR)
+                    .shadow(vec![glow_shadow(color::NEON_ERROR_GLOW, glow::SOFT_BLUR)])
+                    .hover(|style| {
+                        style
+                            .bg(tint(color::NEON_ERROR))
+                            .shadow(vec![glow_shadow(color::NEON_ERROR_GLOW, glow::HOT_BLUR)])
+                    }),
             })
             .when_some(self.icon, |el, icon| {
                 let (color, hover) = match self.variant {
                     Variant::Primary => (color::NEON_CYAN, color::TEXT_CYAN_HOVER),
                     Variant::Secondary => (color::TEXT_PRIMARY, color::TEXT_PRIMARY),
+                    Variant::Danger => (color::NEON_ERROR, color::NEON_ERROR),
                 };
                 el.child(
                     svg()
@@ -133,6 +180,7 @@ impl RenderOnce for Button {
                 )
             })
             .child(self.label)
+            .when(ring, |el| el.child(focus_ring(radius::MD)))
             .when_some(self.on_click, |el, handler| el.on_click(handler))
     }
 }

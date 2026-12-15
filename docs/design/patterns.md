@@ -29,7 +29,9 @@ Minimum window size is 960×640. Content regions wrap (`flex-wrap`) rather than 
 ## Dialogs
 
 - **Use a dialog** for a task that needs a decision before continuing (Burn, confirm erase, project settings). Use an inline alert or the footer for information that doesn't block.
-- Modal: `aria-modal="true"`, labelled by its title, focus moves to the first useful control on open, focus is trapped inside, Escape and the close button cancel, focus returns to the control that opened it.
+- Modal: `aria-modal="true"`, labelled by its title, focus moves to the first useful control on open, focus is trapped inside (Tab and Shift+Tab go round the dialog's controls), Escape and the close button cancel, focus returns to the control that opened it.
+- While a dialog is open the menu bar and the app's shortcuts do nothing; only the dialog's keys work (Escape, Tab, Enter). The scrim stops below the title bar, so dragging the window and its minimise, maximise and close buttons still work. Closing the window while a question is open does nothing more: the open question has to be answered first.
+- Simple questions (save changes, confirms) are [prompts](components.md#prompts).
 - One primary action per dialog, rightmost in the footer. In the Burn dialog that action is the Burn button; everywhere else it is a primary or destructive button.
 - The footer's left side states the current situation or why the primary action is disabled.
 - A dialog may change body content through phases (setup → in progress → done) instead of opening another dialog; keep the header and footer in place and change their text.
@@ -83,6 +85,7 @@ Capacity is always visible in the main window footer, beside the gap mode (**Gap
 - One window, one project. A new project is "Untitled"; a saved one is named after its `.burn` file, without the extension.
 - Adding, removing, reordering tracks and changing the gap mode mark the project changed: the title bar shows " •" after the name ("— Summer mix.burn •"). Saving clears it. Reading a track's file is not a change.
 - Save on an untitled project acts as Save as. Save as always ends the name in `.burn`.
+- New, Open and closing the window (the close button, Alt+F4, the taskbar) with unsaved changes ask first: "Save changes to Summer mix?" with **Save** (primary), **Don't save** and **Cancel**. Save saves as Ctrl+S would (asking where for an untitled project), then carries on; Don't save carries on without saving. Open asks before its file dialog. Cancelling at any step (the prompt, Save as's dialog, Open's dialog after Don't save) leaves the project exactly as it was. Without unsaved changes nothing is asked.
 - The file stores each track's path (relative to the `.burn` file when on the same volume, so a project folder can move) and the gap mode. Titles and lengths are read again on every open, so a project opened from another computer shows missing files as error rows rather than stale lengths.
 - A project from a newer Burnarr isn't opened: "This project was saved by a newer Burnarr". Nothing about the current project changes when an open fails.
 
@@ -165,6 +168,9 @@ Use Ctrl on Windows and Linux, Cmd on macOS. Show shortcuts in menus as readouts
 | Select all tracks | Ctrl/Cmd+A |
 | Open Burn dialog | Ctrl/Cmd+B |
 | Close dialog / menu | Escape |
+| Move between a dialog's buttons | Tab / Shift+Tab |
+| Press the focused button | Enter / Space |
+| Close the window (asks to save changes) | Alt+F4 |
 
 Not in the MVP: Space (preview), Enter, F2 (edit track details) and undo/redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) do nothing.
 

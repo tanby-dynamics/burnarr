@@ -33,6 +33,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 
 - Label with a verb or verb phrase, sentence case ("Add tracks", "Erase disc"). Leading icon optional, 18px.
 - Height 44px minimum, 22px side padding.
+- With keyboard focus, the yellow focus ring sits 3px outside the button; Enter and Space press it.
 - Prefer `aria-disabled="true"` over `disabled` when the button should stay focusable so its reason can be announced; pair it with `aria-describedby` pointing at the reason text.
 
 ## Icon buttons and toolbar groups
@@ -175,6 +176,17 @@ Burnarr draws its own title bar, so it draws the minimise, maximise/restore and 
 - Body: 22px gaps between groups.
 - Footer: a status or reason line on the left, actions on the right (secondary, then primary or Burn, rightmost).
 - 720px max width; `--sm` (480px) for confirms. See [Dialogs](patterns.md#dialogs) for behaviour.
+- The `.scrim` covers the window below the title bar only, so the window can still be dragged, minimised, maximised and closed while a dialog is open.
+- A title that may not fit on one line (a prompt's question carries the project's name) wraps and goes without its glow: the app can't draw glowing text across lines.
+
+### Prompts
+
+A prompt is a `.dialog--sm` for one short question with two or three answers: "Save changes to Summer mix?" with **Don't save**, **Cancel** and **Save**. In the app, every `window.prompt(..)` draws as one (`burnarr_ui::install_prompts`).
+
+- Header: the level's icon (info, warning, or error in red for a critical prompt) and the question as the title. No close button; Escape and Cancel close it.
+- Body: the detail, if any, in `type-body` `text-body`. With no detail there is no body, and the footer has no top border.
+- Footer: the answers, right-aligned in the order given, with the main answer (the prompt's OK) last as a primary button. In a critical prompt that can be cancelled (a destructive confirm) that answer is a danger button and Cancel takes the first focus; otherwise the main answer does.
+- Keys: Tab and Shift+Tab go round the answers and never leave the prompt; Enter or Space presses the focused one; Escape is Cancel. A prompt with a single answer ("OK") takes Escape as that answer.
 
 ## Empty state
 
