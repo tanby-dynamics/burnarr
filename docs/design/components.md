@@ -123,7 +123,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 | Hover | `denim-600` fill; preview button turns cyan |
 | Selected (`aria-selected="true"`) | `denim-600` fill, 3px cyan inner left edge, cyan number and title |
 | Playing (`.is-playing`) | Magenta 8% fill, 1px magenta inner ring, magenta glow, magenta number and title, pause icon |
-| Dragging (`.is-dragging`) | `denim-500` fill, lifted shadow, 12px nudge; a dashed cyan `.track-list__drop-line` marks the drop point |
+| Dragging (`.is-dragging`) | The lifted copy under the cursor: `denim-500` fill, `shadow-lift`, 12px nudge, cyan number and title; carrying several tracks, a cyan "N TRACKS" label in the file column. A dashed cyan `.track-list__drop-line` (inset 12px) marks the drop point on the edge of the row it goes before, or under the last row |
 | Error (`.track-row--error`) | No fill; red number; 18px red error icon before the title; the red reason (`.track-row__reason`, `type-small`) in place of the file name, linked by `aria-describedby` |
 
 - Selected and playing can both apply; playing wins visually.
