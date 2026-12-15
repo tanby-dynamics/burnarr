@@ -346,6 +346,28 @@ impl Project {
         moved
     }
 
+    /// Moves the `dragged` tracks, as one block in their list order, to the
+    /// drop line at `gap`: the gap before row `gap` of the current list
+    /// (`tracks().len()` is the end). Returns false if the order didn't
+    /// change.
+    pub fn move_to(&mut self, dragged: &[TrackId], gap: usize) -> bool {
+        let before: Vec<TrackId> = self.tracks.iter().map(|t| t.id).collect();
+        // Where the block goes among the tracks that stay: after every
+        // staying track above the drop line.
+        let at = self.tracks[..gap.min(self.tracks.len())]
+            .iter()
+            .filter(|t| !dragged.contains(&t.id))
+            .count();
+        let (block, mut staying): (Vec<Track>, Vec<Track>) = std::mem::take(&mut self.tracks)
+            .into_iter()
+            .partition(|t| dragged.contains(&t.id));
+        staying.splice(at..at, block);
+        self.tracks = staying;
+        let moved = self.tracks.iter().map(|t| t.id).ne(before);
+        self.changed |= moved;
+        moved
+    }
+
     /// Why moving the `selected` tracks would change nothing, if it would.
     pub fn move_blocked(&self, selected: &[TrackId], direction: Direction) -> Option<MoveBlocked> {
         let flags = self.selected_flags(selected);
@@ -762,6 +784,43 @@ mod tests {
         let ids = project.add(["a.wav"].map(PathBuf::from));
         project.remove(&ids);
         assert!(project.is_changed());
+    }
+
+    #[test]
+    fn dragged_tracks_land_as_one_block_at_the_drop_line_in_their_order() {
+        // The drop line sits before row 5 (gap 4): 6 and 2 land there, as
+        // 2 then 6, the order they had.
+        let (mut project, dragged) = numbered(7, &[6, 2]);
+        assert!(project.move_to(&dragged, 4));
+        assert_eq!(paths(&project), ["1", "3", "4", "2", "6", "5", "7"]);
+        assert!(project.is_changed());
+    }
+
+    #[test]
+    fn dragging_to_the_top_or_the_end() {
+        let (mut project, dragged) = numbered(4, &[3]);
+        assert!(project.move_to(&dragged, 0));
+        assert_eq!(paths(&project), ["3", "1", "2", "4"]);
+
+        let (mut project, dragged) = numbered(4, &[1, 3]);
+        assert!(project.move_to(&dragged, 4));
+        assert_eq!(paths(&project), ["2", "4", "1", "3"]);
+    }
+
+    #[test]
+    fn dropping_a_track_next_to_itself_changes_nothing() {
+        let (mut project, dragged) = numbered(3, &[2]);
+        assert!(!project.move_to(&dragged, 1));
+        assert!(!project.move_to(&dragged, 2));
+        assert_eq!(paths(&project), ["1", "2", "3"]);
+        assert!(!project.is_changed());
+    }
+
+    #[test]
+    fn dropping_a_scattered_selection_inside_itself_gathers_it() {
+        let (mut project, dragged) = numbered(5, &[1, 3, 5]);
+        assert!(project.move_to(&dragged, 3));
+        assert_eq!(paths(&project), ["2", "1", "3", "5", "4"]);
     }
 
     #[test]

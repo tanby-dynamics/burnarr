@@ -111,7 +111,9 @@ A track whose file can't go on the disc stays in the list as an **error row** (`
 ## Drag and drop
 
 - Files dropped anywhere on the window are added to the end of the list; while dragging over the window, the dropzone turns cyan (`.is-over`).
-- Rows reorder by dragging the row (the grip shows it's draggable). The lifted row uses `.is-dragging`; a dashed cyan drop line shows where it will land.
+- Rows reorder by dragging the row (the grip shows it's draggable). The lifted row uses `.is-dragging` and follows the cursor; a dashed cyan drop line shows where it will land: above the row under the cursor, or below it once the cursor is past the row's middle. Letting go outside the list changes nothing.
+- Dragging a selected row drags the whole selection, which lands as one block at the drop line in its list order (a scattered selection closes up). Dragging an unselected row selects it and drags only it. The lifted row names how many tracks it carries when it's more than one ("3 TRACKS").
+- Only row drags reorder. Files dragged in from outside never show the drop line, even over the rows: they're added at the end.
 - Every drag action has a keyboard equivalent (see below).
 - Unsupported files are skipped and reported once in an `.alert--warn`: "2 files skipped: not audio (cover.jpg, notes.txt)."
 
