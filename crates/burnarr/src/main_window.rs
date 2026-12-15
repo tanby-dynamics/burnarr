@@ -3,9 +3,11 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use burnarr_project::{Problem, Project, ReadState, Track, TrackId};
+use burnarr_project::{
+    Capacity, CapacityLevel, GapMode, Problem, Project, ReadState, Track, TrackId, layout,
+};
 use burnarr_ui::{
-    Alert, Button, Icon, TrackedText, WindowFrame,
+    Alert, Button, Icon, Meter, MeterState, Segmented, TrackedText, WindowFrame,
     tokens::{color, font, radius, size, space, typography},
 };
 use gpui::{
@@ -138,6 +140,16 @@ impl MainWindow {
         self.selection = vec![id];
         cx.notify();
     }
+
+    fn set_gap_mode(&mut self, mode: GapMode, cx: &mut Context<Self>) {
+        self.project.set_gap_mode(mode);
+        cx.notify();
+    }
+
+    /// How much of the disc the tracks read so far fill.
+    fn capacity(&self) -> Capacity {
+        layout(&self.project).capacity()
+    }
 }
 
 impl Focusable for MainWindow {
@@ -161,32 +173,126 @@ impl Render for MainWindow {
             .size_full()
             .child(
                 WindowFrame::new().child(
-                    div().flex().flex_col().size_full().child(header(cx)).child(
-                        // `.window__body`: 0 28px; the panel fills it.
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_h_0()
-                            .px(px(28.))
-                            .pb(px(20.))
-                            .gap(space::S3)
-                            // Alerts sit at the top of the body, the error
-                            // alert first. It can't be dismissed: it goes
-                            // when the last error row is fixed or removed.
-                            .when_some(self.project.problem_alert(), |el, text| {
-                                el.child(
-                                    div()
-                                        .debug_selector(|| "problem-alert".into())
-                                        .flex_none()
-                                        .child(Alert::error(text)),
-                                )
-                            })
-                            .child(body),
-                    ),
+                    div()
+                        .flex()
+                        .flex_col()
+                        .size_full()
+                        .child(header(cx))
+                        .child(
+                            // `.window__body`: 0 28px; the panel fills it.
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_h_0()
+                                .px(px(28.))
+                                .pb(px(20.))
+                                .gap(space::S3)
+                                // Alerts sit at the top of the body, the error
+                                // alert first. It can't be dismissed: it goes
+                                // when the last error row is fixed or removed.
+                                .when_some(self.project.problem_alert(), |el, text| {
+                                    el.child(
+                                        div()
+                                            .debug_selector(|| "problem-alert".into())
+                                            .flex_none()
+                                            .child(Alert::error(text)),
+                                    )
+                                })
+                                .child(body),
+                        )
+                        .child(self.footer(cx)),
                 ),
             )
     }
+}
+
+impl MainWindow {
+    /// `.footerbar`: the gap mode and the capacity meter. (The Burn button
+    /// joins them at the right end.)
+    fn footer(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let mode = self.project.gap_mode();
+        let gap_mode = Segmented::new("gap-mode", "Gap mode")
+            .segment(
+                "gap-gapless",
+                "Gapless",
+                mode == GapMode::Gapless,
+                cx.listener(|this, _: &ClickEvent, _, cx| this.set_gap_mode(GapMode::Gapless, cx)),
+            )
+            .segment(
+                "gap-two-seconds",
+                "2-second gaps",
+                mode == GapMode::TwoSeconds,
+                cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.set_gap_mode(GapMode::TwoSeconds, cx)
+                }),
+            );
+        div()
+            .flex()
+            .flex_none()
+            .flex_wrap()
+            .items_center()
+            .gap(space::S6)
+            .px(px(28.))
+            .py(px(20.))
+            .bg(color::DENIM_900)
+            .border_t_1()
+            .border_color(color::DENIM_500)
+            .child(gap_mode)
+            .child(capacity_meter(self.project.tracks().len(), self.capacity()))
+    }
+}
+
+/// The capacity meter with its label and "used / 80:00" readout. Over 80:00
+/// the label says by how much.
+fn capacity_meter(tracks: usize, capacity: Capacity) -> impl IntoElement {
+    let state = match capacity.level() {
+        CapacityLevel::Fits => MeterState::Ok,
+        CapacityLevel::Tight => MeterState::Warn,
+        CapacityLevel::Over => MeterState::Error,
+    };
+    let count = if tracks == 1 {
+        "1 track".to_owned()
+    } else {
+        format!("{tracks} tracks")
+    };
+    let disc = match capacity.over_by_text() {
+        Some(over) => TrackedText::new(format!(" · Over by {over}"), typography::LABEL)
+            .color(color::NEON_ERROR),
+        None => TrackedText::new(" · 80 min CD-R", typography::LABEL).color(color::TEXT_MUTED),
+    };
+    let readout = TrackedText::new(
+        format!("{} / 80:00", capacity.used_text()),
+        burnarr_ui::TypeStyle {
+            // The footer readout: VT323 at 26px.
+            size: px(26.),
+            line_height: 1.,
+            ..typography::READOUT
+        },
+    )
+    .color(state.color());
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .flex_grow(1.)
+        .flex_basis(px(280.))
+        .min_w_0()
+        .child(
+            div()
+                .flex()
+                .items_end()
+                .justify_between()
+                .gap(space::S3)
+                .child(
+                    div()
+                        .flex()
+                        .child(TrackedText::new(count, typography::LABEL).color(color::TEXT_MUTED))
+                        .child(disc),
+                )
+                .child(readout),
+        )
+        .child(Meter::new(capacity.fill(), state).tick(Capacity::TICK))
 }
 
 fn add_tracks_button(id: &'static str, cx: &mut Context<MainWindow>) -> impl IntoElement {
@@ -452,7 +558,7 @@ mod tests {
     use std::cell::{Cell, RefCell};
     use std::path::Path;
 
-    use burnarr_project::{Length, Problem, ReadError, TrackInfo};
+    use burnarr_project::{GapMode, Length, Problem, ReadError, TrackInfo};
     use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
     use super::*;
@@ -662,6 +768,77 @@ mod tests {
                 &ReadState::Error(ReadError::Missing)
             );
         });
+    }
+
+    #[gpui::test]
+    fn the_gap_mode_control_sets_the_projects_gap_mode_and_marks_it_changed(
+        cx: &mut TestAppContext,
+    ) {
+        let (pick_tracks, _) = picker(None);
+        let (view, cx) = open(
+            cx,
+            TrackIo {
+                pick_tracks,
+                read_track: never_read(),
+            },
+        );
+        view.read_with(cx, |this, _| {
+            assert_eq!(this.project().gap_mode(), GapMode::Gapless);
+            assert!(!this.project().is_changed());
+        });
+
+        let two_seconds = cx.debug_bounds("gap-two-seconds").expect("2-second gaps");
+        cx.simulate_click(two_seconds.center(), Modifiers::none());
+
+        view.read_with(cx, |this, _| {
+            assert_eq!(this.project().gap_mode(), GapMode::TwoSeconds);
+            assert!(this.project().is_changed());
+        });
+
+        let gapless = cx.debug_bounds("gap-gapless").expect("Gapless");
+        cx.simulate_click(gapless.center(), Modifiers::none());
+
+        view.read_with(cx, |this, _| {
+            assert_eq!(this.project().gap_mode(), GapMode::Gapless)
+        });
+    }
+
+    /// Reads that finish at once with `seconds` of 44.1 kHz audio.
+    fn read_as(seconds: u64) -> ReadTrack {
+        Rc::new(move |_, _| {
+            Task::ready(ReadState::Ready(TrackInfo {
+                title: None,
+                length: Length::new(seconds * 44_100, 44_100),
+                channels: 2,
+            }))
+        })
+    }
+
+    #[gpui::test]
+    fn capacity_rises_as_track_lengths_are_read_and_counts_gaps_in_2_second_mode(
+        cx: &mut TestAppContext,
+    ) {
+        let (pick_tracks, _) = picker(Some(["D:/1.wav", "D:/2.wav"].map(PathBuf::from).to_vec()));
+        let (view, cx) = open(
+            cx,
+            TrackIo {
+                pick_tracks,
+                read_track: read_as(60),
+            },
+        );
+        let used = |view: &gpui::Entity<MainWindow>, cx: &mut VisualTestContext| {
+            view.read_with(cx, |this, _| this.capacity().used_text())
+        };
+        assert_eq!(used(&view, cx), "00:00");
+
+        cx.simulate_keystrokes("ctrl-o");
+        cx.run_until_parked();
+        // Two minutes of audio and the 2-second pregap.
+        assert_eq!(used(&view, cx), "02:02");
+
+        let two_seconds = cx.debug_bounds("gap-two-seconds").expect("2-second gaps");
+        cx.simulate_click(two_seconds.center(), Modifiers::none());
+        assert_eq!(used(&view, cx), "02:04");
     }
 
     #[gpui::test]
