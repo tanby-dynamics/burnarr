@@ -5,6 +5,7 @@
 
 mod layout;
 mod natural;
+mod selection;
 
 use std::path::{Path, PathBuf};
 
@@ -12,6 +13,7 @@ pub use layout::{
     Capacity, CapacityLevel, DiscLayout, GAP_SECTORS, SAMPLES_PER_SECTOR, SECTORS_PER_SECOND,
     TrackLayout, layout,
 };
+pub use selection::{Mode, Nav, Selection};
 
 /// Identifies one track in a project. Stable while the track exists, even as
 /// tracks are added, moved or removed around it.
@@ -233,6 +235,32 @@ pub enum GapMode {
     TwoSeconds,
 }
 
+/// Which way a move takes tracks: towards the start or the end of the list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Direction {
+    Up,
+    Down,
+}
+
+/// Why Move up or Move down is unavailable. Displays as the reason shown
+/// beside the disabled control.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MoveBlocked {
+    NothingSelected,
+    AtTop,
+    AtBottom,
+}
+
+impl std::fmt::Display for MoveBlocked {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::NothingSelected => "Select tracks to move",
+            Self::AtTop => "Already at the top",
+            Self::AtBottom => "Already at the bottom",
+        })
+    }
+}
+
 /// An ordered list of tracks and a gap mode.
 #[derive(Clone, Debug, Default)]
 pub struct Project {
@@ -287,6 +315,76 @@ impl Project {
             ids.push(id);
         }
         ids
+    }
+
+    /// Moves each of the `selected` tracks one place up or down, past its
+    /// unselected neighbour. Selected tracks never swap with each other, so
+    /// a block already at the edge stays put: moving 2, 3 and 6 up leaves
+    /// them at 1, 2 and 5. Returns false if nothing moved.
+    pub fn move_tracks(&mut self, selected: &[TrackId], direction: Direction) -> bool {
+        let mut is_selected = self.selected_flags(selected);
+        let mut moved = false;
+        let len = self.tracks.len();
+        // Walk from the edge being moved towards, so an unselected track
+        // carries on past a whole block of selected ones.
+        for step in 1..len {
+            let (a, b) = match direction {
+                Direction::Up => (step - 1, step),
+                Direction::Down => (len - 1 - step, len - step),
+            };
+            let (moving, neighbour) = match direction {
+                Direction::Up => (b, a),
+                Direction::Down => (a, b),
+            };
+            if is_selected[moving] && !is_selected[neighbour] {
+                self.tracks.swap(a, b);
+                is_selected.swap(a, b);
+                moved = true;
+            }
+        }
+        self.changed |= moved;
+        moved
+    }
+
+    /// Why moving the `selected` tracks would change nothing, if it would.
+    pub fn move_blocked(&self, selected: &[TrackId], direction: Direction) -> Option<MoveBlocked> {
+        let flags = self.selected_flags(selected);
+        if !flags.contains(&true) {
+            return Some(MoveBlocked::NothingSelected);
+        }
+        // Something moves exactly when a selected track has an unselected
+        // neighbour on the side it moves towards.
+        let can_move = flags.windows(2).any(|pair| match direction {
+            Direction::Up => !pair[0] && pair[1],
+            Direction::Down => pair[0] && !pair[1],
+        });
+        if can_move {
+            return None;
+        }
+        Some(match direction {
+            Direction::Up => MoveBlocked::AtTop,
+            Direction::Down => MoveBlocked::AtBottom,
+        })
+    }
+
+    /// Removes the given tracks from the project (their files are left
+    /// alone) and returns the index the first of them had, or `None` if none
+    /// of them was in the project.
+    pub fn remove(&mut self, ids: &[TrackId]) -> Option<usize> {
+        let first = self
+            .tracks
+            .iter()
+            .position(|track| ids.contains(&track.id))?;
+        self.tracks.retain(|track| !ids.contains(&track.id));
+        self.changed = true;
+        Some(first)
+    }
+
+    fn selected_flags(&self, selected: &[TrackId]) -> Vec<bool> {
+        self.tracks
+            .iter()
+            .map(|track| selected.contains(&track.id))
+            .collect()
     }
 
     /// The error alert shown while any track can't be burned.
@@ -429,6 +527,103 @@ mod tests {
         assert_eq!(project.tracks()[0].read_state(), &ReadState::Reading);
     }
 
+    /// A project of `n` tracks named "1".."n", and the ids of those numbered
+    /// in `selected`.
+    fn numbered(n: usize, selected: &[usize]) -> (Project, Vec<TrackId>) {
+        let mut project = Project::new();
+        let ids = project.add((1..=n).map(|i| PathBuf::from(i.to_string())));
+        let selected = selected.iter().map(|&i| ids[i - 1]).collect();
+        (project, selected)
+    }
+
+    fn order(project: &Project) -> Vec<usize> {
+        project
+            .tracks()
+            .iter()
+            .map(|t| t.file_name().parse().unwrap())
+            .collect()
+    }
+
+    fn positions(project: &Project, ids: &[TrackId]) -> Vec<usize> {
+        project
+            .tracks()
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| ids.contains(&t.id()))
+            .map(|(ix, _)| ix + 1)
+            .collect()
+    }
+
+    #[test]
+    fn moving_up_takes_each_selected_track_past_its_unselected_neighbour() {
+        let (mut project, selected) = numbered(7, &[2, 3, 6]);
+        assert!(project.move_tracks(&selected, Direction::Up));
+        assert_eq!(order(&project), [2, 3, 1, 4, 6, 5, 7]);
+        assert_eq!(positions(&project, &selected), [1, 2, 5]);
+    }
+
+    #[test]
+    fn a_block_at_the_top_stays_put_while_the_rest_move_up() {
+        let (mut project, selected) = numbered(7, &[1, 2, 5, 7]);
+        assert!(project.move_tracks(&selected, Direction::Up));
+        assert_eq!(order(&project), [1, 2, 3, 5, 4, 7, 6]);
+    }
+
+    #[test]
+    fn moving_down_mirrors_moving_up() {
+        let (mut project, selected) = numbered(7, &[2, 5, 6, 7]);
+        assert!(project.move_tracks(&selected, Direction::Down));
+        assert_eq!(order(&project), [1, 3, 2, 4, 5, 6, 7]);
+        let (mut project, selected) = numbered(6, &[1, 3, 4]);
+        assert!(project.move_tracks(&selected, Direction::Down));
+        assert_eq!(order(&project), [2, 1, 5, 3, 4, 6]);
+    }
+
+    #[test]
+    fn a_move_that_changes_nothing_says_why() {
+        let (mut project, none) = numbered(3, &[]);
+        assert_eq!(
+            project.move_blocked(&none, Direction::Up),
+            Some(MoveBlocked::NothingSelected)
+        );
+        assert!(!project.move_tracks(&none, Direction::Down));
+
+        let (project, top) = numbered(3, &[1, 2]);
+        assert_eq!(
+            project.move_blocked(&top, Direction::Up),
+            Some(MoveBlocked::AtTop)
+        );
+        assert_eq!(project.move_blocked(&top, Direction::Down), None);
+
+        let (mut project, bottom) = numbered(3, &[3]);
+        assert_eq!(
+            project.move_blocked(&bottom, Direction::Down),
+            Some(MoveBlocked::AtBottom)
+        );
+        assert!(!project.move_tracks(&bottom, Direction::Down));
+        assert_eq!(order(&project), [1, 2, 3]);
+    }
+
+    #[test]
+    fn removing_drops_the_tracks_and_reports_where_the_first_one_was() {
+        let (mut project, selected) = numbered(6, &[5, 2, 3]);
+        assert_eq!(project.remove(&selected), Some(1));
+        assert_eq!(order(&project), [1, 4, 6]);
+        let (mut project, none) = numbered(2, &[]);
+        assert_eq!(project.remove(&none), None);
+        assert_eq!(order(&project), [1, 2]);
+    }
+
+    #[test]
+    fn move_blocked_reasons_read_as_the_spec_words_them() {
+        assert_eq!(
+            MoveBlocked::NothingSelected.to_string(),
+            "Select tracks to move"
+        );
+        assert_eq!(MoveBlocked::AtTop.to_string(), "Already at the top");
+        assert_eq!(MoveBlocked::AtBottom.to_string(), "Already at the bottom");
+    }
+
     fn read_as(state: ReadState) -> Track {
         let (mut project, id) = one_track(r"D:\Music\Summer\04 x.flac");
         project.set_read_state(id, state);
@@ -548,6 +743,24 @@ mod tests {
         let mut project = Project::new();
         project.set_gap_mode(GapMode::TwoSeconds);
         assert_eq!(project.gap_mode(), GapMode::TwoSeconds);
+        assert!(project.is_changed());
+    }
+
+    #[test]
+    fn moving_or_removing_tracks_marks_the_project_changed() {
+        let mut project = Project::new();
+        let ids = project.add(["a.wav", "b.wav"].map(PathBuf::from));
+        assert!(!project.move_tracks(&ids[..1], Direction::Up));
+        assert!(
+            !project.is_changed(),
+            "a move that does nothing is no change"
+        );
+        assert!(project.move_tracks(&ids[1..], Direction::Up));
+        assert!(project.is_changed());
+
+        let mut project = Project::new();
+        let ids = project.add(["a.wav"].map(PathBuf::from));
+        project.remove(&ids);
         assert!(project.is_changed());
     }
 

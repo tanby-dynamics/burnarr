@@ -36,12 +36,12 @@ Minimum window size is 960×640. Content regions wrap (`flex-wrap`) rather than 
 
 ### Confirming destructive actions
 
-Use a `.dialog--sm` with a red `.dialog__title--danger` when an action loses data that can't be recovered (erasing a CD-RW, removing all tracks, cancelling a burn in progress).
+Use a `.dialog--sm` with a red `.dialog__title--danger` when an action loses data that can't be recovered (erasing a CD-RW, cancelling a burn in progress).
 
 - Title states the action as a question: "Erase this CD-RW?"
 - Body says exactly what will be lost: "Everything on the disc in drive F: will be deleted."
 - Buttons: "Cancel" (secondary, gets initial focus) and the action as a verb in a `.btn--danger` ("Erase disc"). Never "OK" or "Yes".
-- Removing a single track needs no confirm: it's undoable (Ctrl/Cmd+Z).
+- Removing tracks never confirms, whatever the count: it only takes them out of the project and never touches their files. (Undo is out of scope for now.)
 
 ## Feedback and states
 
@@ -100,6 +100,14 @@ A track whose file can't go on the disc stays in the list as an **error row** (`
 - Error rows select, drag and remove like any other row.
 - While any exist, a non-dismissable `.alert--error` sits at the top of the body panel, above any skipped-files warning: "2 tracks can't be burned. Remove them, or fix their files." (one track: "1 track can't be burned. Remove it, or fix its file."). It goes when the last error row is fixed or removed.
 
+## Selecting, moving and removing
+
+- The track list selects like a Windows listbox: click selects one row, Ctrl+click toggles a row, Shift+click selects the range from the last click, Ctrl+A selects every row.
+- **Move up / Move down** take each selected track one place past its unselected neighbour. Selected tracks never swap with each other, and a block already at the edge stays put: moving 2, 3 and 6 up gives 1, 2 and 5. The selection follows the tracks.
+- When a move is off, the toolbar says why beside its buttons: "Select tracks to move", "Already at the top", "Already at the bottom".
+- **Remove** is immediate and never confirms, whatever the count, and never touches files. Afterwards the row that took the first removed row's place is selected, or the new last row if the removed rows were at the end.
+- The keyboard has a focused row, separate from the selection, shown with the yellow focus ring while the keyboard is in use. Ctrl+↑/↓ move it without changing the selection; Ctrl+Space toggles it.
+
 ## Drag and drop
 
 - Files dropped anywhere on the window are added to the end of the list; while dragging over the window, the dropzone turns cyan (`.is-over`).
@@ -114,14 +122,18 @@ Use Ctrl on Windows and Linux, Cmd on macOS. Show shortcuts in menus as readouts
 | Action | Shortcut |
 |---|---|
 | Add tracks | Ctrl/Cmd+O |
-| Preview selected / pause | Space |
+| Select previous / next track | ↑ / ↓ |
+| Extend the selection up / down | Shift+↑ / Shift+↓ |
+| Move the focused row without selecting | Ctrl/Cmd+↑ / Ctrl/Cmd+↓ |
+| Toggle the focused row | Ctrl/Cmd+Space |
+| Select first / last track | Home / End |
 | Move selected up / down | Alt+↑ / Alt+↓ |
 | Remove selected | Delete / Backspace |
-| Edit track details | F2 |
-| Undo / redo | Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z |
 | Select all tracks | Ctrl/Cmd+A |
 | Open Burn dialog | Ctrl/Cmd+B |
 | Close dialog / menu | Escape |
+
+Not in the MVP: Space (preview), Enter, F2 (edit track details) and undo/redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) do nothing.
 
 Tab order follows reading order: title bar menus, header actions, list, footer (deck, Burn). Inside the list, arrow keys move between rows.
 

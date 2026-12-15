@@ -36,10 +36,11 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center">
 <button type="button" style="height:44px; padding:0 20px; border-radius:4px; border:2px solid #2EF2FF; background:#081226; color:#2EF2FF; font-weight:600; font-size:15px; box-shadow:0 0 8px rgba(46,242,255,.45); display:flex; align-items:center; gap:8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add tracks…</button>
 <div style="display:flex; border:1px solid #1B3468; border-radius:4px; background:#0C1A36">
-<button type="button" aria-label="Move selected track up" onClick="{{moveUp}}" style="width:44px; height:44px; border:0; border-right:1px solid #1B3468; background:transparent; color:#2EF2FF"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
-<button type="button" aria-label="Move selected track down" onClick="{{moveDown}}" style="width:44px; height:44px; border:0; border-right:1px solid #1B3468; background:transparent; color:#2EF2FF"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button>
-<button type="button" aria-label="Remove selected track" onClick="{{remove}}" style="width:44px; height:44px; border:0; background:transparent; color:#FF4A5C"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg></button>
+<button type="button" aria-label="Move selected tracks up" aria-disabled="{{upOff}}" aria-describedby="move-reason" onClick="{{moveUp}}" style="width:44px; height:44px; border:0; border-right:1px solid #1B3468; background:transparent; color:{{upColor}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
+<button type="button" aria-label="Move selected tracks down" aria-disabled="{{downOff}}" aria-describedby="move-reason" onClick="{{moveDown}}" style="width:44px; height:44px; border:0; border-right:1px solid #1B3468; background:transparent; color:{{downColor}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button>
+<button type="button" aria-label="Remove selected tracks" aria-disabled="{{removeOff}}" onClick="{{remove}}" style="width:44px; height:44px; border:0; background:transparent; color:{{removeColor}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg></button>
 </div>
+<span id="move-reason" style="font-size:13px; color:#9DB0D8; white-space:nowrap">{{moveReason}}</span>
 </div>
 </div>
 
@@ -49,8 +50,9 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <div style="display:grid; grid-template-columns:48px 28px minmax(0,1fr) minmax(0,220px) 80px 52px; gap:12px; padding:6px 12px 10px; font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#7A8FBF; border-bottom:1px solid #1B3468">
 <span>#</span><span></span><span>Title</span><span>File</span><span>Length</span><span>Play</span>
 </div>
+<div role="listbox" aria-multiselectable="true" aria-label="Tracks">
 <sc-for list="{{tracks}}" as="t" hint-placeholder-count="8">
-<div style="display:grid; grid-template-columns:48px 28px minmax(0,1fr) minmax(0,220px) 80px 52px; gap:12px; align-items:center; min-height:54px; padding:0 12px; border-radius:3px; {{t.css}}">
+<div role="option" aria-selected="{{t.selected}}" style="display:grid; grid-template-columns:48px 28px minmax(0,1fr) minmax(0,220px) 80px 52px; gap:12px; align-items:center; min-height:54px; padding:0 12px; border-radius:3px; {{t.css}}">
 <span style="font-family:VT323,monospace; font-size:24px; color:{{t.accent}}">{{t.n}}</span>
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7A8FBF" stroke-width="3" stroke-linecap="round" aria-hidden="true" style="cursor:grab"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"></path></svg>
 <button type="button" onClick="{{t.select}}" style="display:flex; flex-direction:column; align-items:flex-start; min-width:0; min-height:44px; justify-content:center; padding:0; border:0; background:transparent; color:inherit; text-align:left"><span style="display:flex; align-items:center; gap:8px; max-width:100%"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF4A5C" stroke-width="1.75" aria-hidden="true" style="flex:none; display:{{t.iconDisplay}}"><circle cx="12" cy="12" r="9"></circle><path d="M9 9l6 6M15 9l-6 6"></path></svg><span style="min-width:0; font-weight:600; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:{{t.titleColor}}">{{t.title}}</span></span><span style="font-size:13px; color:#9DB0D8">{{t.artist}}</span></button>
@@ -59,6 +61,7 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <button type="button" aria-label="{{t.playLabel}}" onClick="{{t.toggle}}" style="width:40px; height:40px; border-radius:999px; border:2px solid {{t.btn}}; background:transparent; color:{{t.btn}}; box-shadow:{{t.btnGlow}}; display:flex; align-items:center; justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{t.icon}}"></path></svg></button>
 </div>
 </sc-for>
+</div>
 <div style="margin-top:10px; padding:16px; border:1px dashed #1B3468; border-radius:4px; text-align:center; font-size:14px; color:#7A8FBF">Drop audio files here · WAV, FLAC, MP3, OGG, AIFF</div>
 </div>
 </div>
@@ -90,7 +93,8 @@ class Component extends DCLogic {
   constructor(props) {
     super(props);
     this.state = {
-      sel: 2, playing: 2, gap: 'gapless',
+      // Selected track ids; the anchor is the last plain or Ctrl click.
+      sel: [3, 6], anchor: 6, playing: 3, gap: 'gapless',
       tracks: [
         { id: 1, title: 'Night Shift Overture', artist: 'Cassette Kids', file: '01-night-shift.flac', s: 232 },
         { id: 2, title: 'Chrome Horizon', artist: 'Vector Bloom', file: 'chrome_horizon.wav', s: 245 },
@@ -109,15 +113,50 @@ class Component extends DCLogic {
     };
   }
   fmt(s) { const m = Math.floor(s / 60), r = s % 60; return String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0'); }
+  // Each selected track moves one place past its unselected neighbour.
+  // Selected tracks never swap, so a block at the edge stays put.
   move(d) {
-    const ts = this.state.tracks.slice(), i = this.state.sel, j = i + d;
-    if (i < 0 || j < 0 || j >= ts.length) return;
-    const tmp = ts[i]; ts[i] = ts[j]; ts[j] = tmp;
-    const p = this.state.playing === i ? j : this.state.playing === j ? i : this.state.playing;
-    this.setState({ tracks: ts, sel: j, playing: p });
+    const ts = this.state.tracks.slice(), on = t => this.state.sel.includes(t.id), n = ts.length;
+    for (let k = 1; k < n; k++) {
+      const a = d < 0 ? k - 1 : n - 1 - k, b = a + 1; // swap ts[a] and ts[b]?
+      const mover = d < 0 ? ts[b] : ts[a], other = d < 0 ? ts[a] : ts[b];
+      if (on(mover) && !on(other)) { const tmp = ts[a]; ts[a] = ts[b]; ts[b] = tmp; }
+    }
+    this.setState({ tracks: ts });
+  }
+  // The written reason Move up (d = -1) or Move down (d = 1) is off, or ''.
+  blocked(d) {
+    const f = this.state.tracks.map(t => this.state.sel.includes(t.id));
+    if (!f.includes(true)) return 'Select tracks to move';
+    const can = f.some((s, i) => i > 0 && (d < 0 ? s && !f[i - 1] : f[i - 1] && !s));
+    return can ? '' : d < 0 ? 'Already at the top' : 'Already at the bottom';
+  }
+  // Click, Ctrl+click and Shift+click, as in a Windows listbox.
+  select(e, id) {
+    const { tracks, sel, anchor } = this.state, ids = tracks.map(t => t.id);
+    if (e && e.shiftKey && ids.includes(anchor)) {
+      const a = ids.indexOf(anchor), b = ids.indexOf(id);
+      this.setState({ sel: ids.slice(Math.min(a, b), Math.max(a, b) + 1) });
+    } else if (e && (e.ctrlKey || e.metaKey)) {
+      this.setState({ sel: sel.includes(id) ? sel.filter(x => x !== id) : sel.concat(id), anchor: id });
+    } else {
+      this.setState({ sel: [id], anchor: id });
+    }
+  }
+  // Never confirms. Selects the row that took the first removed row's
+  // place, or the new last row.
+  remove() {
+    const { tracks, sel, playing } = this.state;
+    const first = tracks.findIndex(t => sel.includes(t.id));
+    if (first < 0) return;
+    const ts = tracks.filter(t => !sel.includes(t.id)), next = ts[Math.min(first, ts.length - 1)];
+    this.setState({ tracks: ts, sel: next ? [next.id] : [], anchor: next ? next.id : null, playing: sel.includes(playing) ? null : playing });
   }
   renderVals() {
-    const { tracks, sel, playing } = this.state;
+    const { tracks, sel } = this.state;
+    const playingId = this.state.playing, playing = tracks.findIndex(t => t.id === playingId);
+    const up = this.blocked(-1), down = this.blocked(1);
+    const moveReason = up === 'Select tracks to move' ? up : [up, down].filter(Boolean).join(' · ');
     const play = 'M7 4l13 8-13 8z', pause = 'M6 4h4v16H6zM14 4h4v16h-4z';
     // Capacity counts only tracks with a known length (error rows too if they have one): 2 s before track 1, the tracks, and 2 s between tracks in 2-second mode.
     const known = tracks.filter(t => t.s != null), gaps = this.state.gap === 'gaps';
@@ -128,7 +167,7 @@ class Component extends DCLogic {
     const problems = tracks.filter(t => t.problem).length;
     return {
       tracks: tracks.map((t, i) => {
-        const isP = i === playing, isS = i === sel;
+        const isP = i === playing, isS = sel.includes(t.id);
         return {
           n: String(i + 1).padStart(2, '0'), title: t.title || t.file, artist: t.artist || '', file: t.file,
           fileText: t.problem || t.file, fileColor: t.problem ? '#FF4A5C' : '#9DB0D8', iconDisplay: t.problem ? 'block' : 'none',
@@ -139,12 +178,16 @@ class Component extends DCLogic {
           btn: isP ? '#FF4FD8' : isS ? '#2EF2FF' : '#3A5590',
           btnGlow: isP ? '0 0 12px rgba(255,79,216,.6)' : 'none',
           icon: isP ? pause : play, playLabel: (isP ? 'Pause ' : 'Preview ') + t.title,
-          select: () => this.setState({ sel: i }),
-          toggle: () => { this.setState({ playing: isP ? -1 : i, sel: i }); }
+          selected: String(isS),
+          select: (e) => this.select(e, t.id),
+          toggle: () => { this.setState({ playing: isP ? null : t.id, sel: [t.id], anchor: t.id }); }
         };
       }),
       moveUp: () => this.move(-1), moveDown: () => this.move(1),
-      remove: () => { const ts = tracks.filter((_, i) => i !== sel); this.setState({ tracks: ts, sel: Math.min(sel, ts.length - 1), playing: playing === sel ? -1 : playing > sel ? playing - 1 : playing }); },
+      remove: () => this.remove(),
+      upOff: String(!!up), downOff: String(!!down), removeOff: String(sel.length === 0),
+      upColor: up ? '#7A8FBF' : '#2EF2FF', downColor: down ? '#7A8FBF' : '#2EF2FF',
+      removeColor: sel.length ? '#FF4A5C' : '#7A8FBF', moveReason,
       alertDisplay: problems ? 'flex' : 'none',
       alertText: problems === 1 ? "1 track can't be burned. Remove it, or fix its file." : problems + " tracks can't be burned. Remove them, or fix their files.",
       count: tracks.length, total: this.fmt(total), capColor,
@@ -154,7 +197,7 @@ class Component extends DCLogic {
       deckTitle: cur ? 'Previewing · ' + cur.title + ' — ' + cur.artist : 'Preview stopped · click ▶ on any track',
       deckIcon: cur ? pause : play, deckLabel: cur ? 'Pause preview' : 'Play preview',
       deckGlow: cur ? '0 0 14px rgba(255,79,216,.6)' : 'none', deckPos: cur ? '28%' : '0%',
-      deckToggle: () => this.setState({ playing: cur ? -1 : Math.max(sel, 0) })
+      deckToggle: () => this.setState({ playing: cur ? null : (sel.length ? sel[0] : tracks.length ? tracks[0].id : null) })
     };
   }
 }
