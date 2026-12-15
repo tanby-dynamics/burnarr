@@ -2,8 +2,11 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod main_window;
+mod project_io;
 mod skipped;
 mod track_io;
+
+use std::path::PathBuf;
 
 use burnarr_ui::Assets;
 use gpui::{
@@ -50,8 +53,17 @@ fn main() {
                 window.focus(&focus, cx);
                 view
             });
-            cx.spawn(async move |cx| {
-                if let Err(error) = opened.await {
+            // `burnarr.exe some.burn` opens that project.
+            let project_file = std::env::args_os().nth(1).map(PathBuf::from);
+            cx.spawn(async move |cx| match opened.await {
+                Ok(handle) => {
+                    if let Some(file) = project_file {
+                        handle
+                            .update(cx, |view, window, cx| view.open_file(file, window, cx))
+                            .ok();
+                    }
+                }
+                Err(error) => {
                     eprintln!("burnarr: could not open the main window: {error:#}");
                     cx.update(|cx| cx.quit());
                 }
