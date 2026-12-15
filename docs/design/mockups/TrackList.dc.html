@@ -111,7 +111,7 @@ class Component extends DCLogic {
     const { tracks, sel, playing } = this.state;
     const play = 'M7 4l13 8-13 8z', pause = 'M6 4h4v16H6zM14 4h4v16h-4z';
     const total = tracks.reduce((a, t) => a + t.s, 0), cap = 80 * 60;
-    const capColor = total > cap ? '#FF4A5C' : total > cap * 0.95 ? '#FFE14D' : '#C6FF4A';
+    const capColor = total > cap ? '#FF4A5C' : total > 74 * 60 ?'#FFE14D' : '#C6FF4A';
     const cur = playing >= 0 ? tracks[playing] : null;
     return {
       tracks: tracks.map((t, i) => {
