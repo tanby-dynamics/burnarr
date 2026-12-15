@@ -11,11 +11,17 @@ use crate::{
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
-/// A text button (`.btn` in `components.css`). Only the primary variant
-/// exists so far: the one action per region the user most likely wants.
-/// See "Buttons" in `docs/design/components.md`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Variant {
+    Primary,
+    Secondary,
+}
+
+/// A text button (`.btn` in `components.css`). The primary and secondary
+/// variants exist so far. See "Buttons" in `docs/design/components.md`.
 #[derive(IntoElement)]
 pub struct Button {
+    variant: Variant,
     id: ElementId,
     label: SharedString,
     icon: Option<Icon>,
@@ -24,8 +30,19 @@ pub struct Button {
 
 impl Button {
     /// `.btn--primary`: cyan border and text, soft glow; hot glow on hover.
+    /// The one action per region the user most likely wants.
     pub fn primary(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
+        Self::new(Variant::Primary, id, label)
+    }
+
+    /// `.btn--secondary`: a quiet denim button for the region's other actions.
+    pub fn secondary(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
+        Self::new(Variant::Secondary, id, label)
+    }
+
+    fn new(variant: Variant, id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
         Self {
+            variant,
             id: id.into(),
             label: label.into(),
             icon: None,
@@ -77,29 +94,42 @@ impl RenderOnce for Button {
             // `.btn` padding: 0 22px.
             .px(px(22.))
             .rounded(radius::MD)
-            .border_2()
-            .border_color(color::NEON_CYAN)
-            .bg(color::DENIM_900)
-            .text_color(color::NEON_CYAN)
             .font_family(font::UI)
             .text_size(px(15.))
             .font_weight(FontWeight(600.))
             .line_height(px(15.))
-            .shadow(vec![glow_shadow(color::NEON_CYAN_GLOW, glow::SOFT_BLUR)])
-            .hover(|style| {
-                style
-                    .bg(tint)
-                    .text_color(color::TEXT_CYAN_HOVER)
-                    .shadow(vec![glow_shadow(color::NEON_CYAN_GLOW, glow::HOT_BLUR)])
+            .map(|el| match self.variant {
+                Variant::Primary => el
+                    .border_2()
+                    .border_color(color::NEON_CYAN)
+                    .bg(color::DENIM_900)
+                    .text_color(color::NEON_CYAN)
+                    .shadow(vec![glow_shadow(color::NEON_CYAN_GLOW, glow::SOFT_BLUR)])
+                    .hover(|style| {
+                        style
+                            .bg(tint)
+                            .text_color(color::TEXT_CYAN_HOVER)
+                            .shadow(vec![glow_shadow(color::NEON_CYAN_GLOW, glow::HOT_BLUR)])
+                    }),
+                Variant::Secondary => el
+                    .border_1()
+                    .border_color(color::DENIM_500)
+                    .bg(color::DENIM_800)
+                    .text_color(color::TEXT_PRIMARY)
+                    .hover(|style| style.bg(color::DENIM_600)),
             })
             .when_some(self.icon, |el, icon| {
+                let (color, hover) = match self.variant {
+                    Variant::Primary => (color::NEON_CYAN, color::TEXT_CYAN_HOVER),
+                    Variant::Secondary => (color::TEXT_PRIMARY, color::TEXT_PRIMARY),
+                };
                 el.child(
                     svg()
                         .path(icon.path())
                         .size(px(18.))
                         .flex_none()
-                        .text_color(color::NEON_CYAN)
-                        .group_hover(group, |style| style.text_color(color::TEXT_CYAN_HOVER)),
+                        .text_color(color)
+                        .group_hover(group, |style| style.text_color(hover)),
                 )
             })
             .child(self.label)

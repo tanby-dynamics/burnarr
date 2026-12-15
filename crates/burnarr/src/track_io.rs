@@ -1,5 +1,5 @@
-//! The real file system behind [`TrackIo`]: the Add tracks file dialog and
-//! background reads of each track's file.
+//! The real file system behind [`TrackIo`]: the Add tracks and Add folder
+//! dialogs, and background reads of each track's file.
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -7,11 +7,12 @@ use std::rc::Rc;
 use burnarr_audio::ProbeError;
 use burnarr_project::{Length, ReadError, ReadState, TrackInfo};
 
-use crate::main_window::{PickTracks, ReadTrack, TrackIo};
+use crate::main_window::{PickFolder, PickTracks, ReadTrack, TrackIo};
 
 pub fn track_io() -> TrackIo {
     TrackIo {
         pick_tracks: pick_tracks(),
+        pick_folder: pick_folder(),
         read_track: read_track(),
     }
 }
@@ -29,6 +30,18 @@ fn pick_tracks() -> PickTracks {
                 .await
                 .map(|files| files.iter().map(|file| file.path().to_owned()).collect())
         })
+    })
+}
+
+/// The system folder dialog, picking one folder.
+fn pick_folder() -> PickFolder {
+    Rc::new(|window, cx| {
+        let dialog = rfd::AsyncFileDialog::new()
+            .set_title("Add folder")
+            .set_parent(window)
+            .pick_folder();
+        cx.foreground_executor()
+            .spawn(async move { dialog.await.map(|folder| folder.path().to_owned()) })
     })
 }
 
