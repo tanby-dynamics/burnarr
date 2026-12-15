@@ -50,7 +50,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 
 - 68px tall (60px compact), 3px orange border, ember gradient, Audiowide caps "BURN" with the flame icon, permanent orange glow.
 - Exactly one per screen. In the main window it opens the Burn dialog; in the Burn dialog it starts writing. Its label is always "BURN".
-- Disabled (dashed brown border, no glow) when the project is empty, over capacity, or no usable drive is chosen. The reason is always written beside it, in `neon-warn` small text, linked with `aria-describedby`.
+- Disabled (dashed brown border, no glow, brown flame and label) when the project can't be burned (empty, still reading, error rows, over 99 tracks, over capacity: [When Burn is off](patterns.md#when-burn-is-off)), or in the Burn dialog when no usable drive is chosen. The reason is always written beside it, in `neon-warn` small text, linked with `aria-describedby`. In GPUI: `BurnButton::new(id).disabled_because(reason)`.
 - Placement: right end of the window footer bar; rightmost in a dialog footer.
 
 ## Form controls

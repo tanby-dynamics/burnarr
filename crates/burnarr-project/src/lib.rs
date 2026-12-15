@@ -3,12 +3,14 @@
 //! Pure and GPUI-free. Reading audio files happens elsewhere (`burnarr-audio`);
 //! the results come back here through [`Project::set_read_state`].
 
+mod burn_blocked;
 mod layout;
 mod natural;
 mod selection;
 
 use std::path::{Path, PathBuf};
 
+pub use burn_blocked::{BurnBlocked, MAX_TRACKS};
 pub use layout::{
     Capacity, CapacityLevel, DiscLayout, GAP_SECTORS, SAMPLES_PER_SECTOR, SECTORS_PER_SECOND,
     TrackLayout, layout,

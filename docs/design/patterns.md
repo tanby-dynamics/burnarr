@@ -100,6 +100,23 @@ A track whose file can't go on the disc stays in the list as an **error row** (`
 - Error rows select, drag and remove like any other row.
 - While any exist, a non-dismissable `.alert--error` sits at the top of the body panel, above any skipped-files warning: "2 tracks can't be burned. Remove them, or fix their files." (one track: "1 track can't be burned. Remove it, or fix its file."). It goes when the last error row is fixed or removed.
 
+### When Burn is off
+
+Burn in the main window shows one reason at a time, the first that applies, in small `neon-warn` text just before the button (never only a tooltip). The same rule decides the Disc menu's Burn… item and Ctrl+B.
+
+| Order | Case | Reason |
+|---|---|---|
+| 1 | No tracks | "Add tracks to burn" |
+| 2 | A track's length is still being read | "Reading track lengths…" |
+| 3 | Error rows, all with the same problem | "2 tracks are missing, remove or restore them", "Track 3 is too short to burn, remove it", "Track 5 can't be read, remove it or fix its file", "2 tracks are 5.1 audio, remove them" |
+| 3 | Error rows with different problems | "3 tracks can't be burned, remove them or fix their files" |
+| 4 | More than 99 tracks | "Over the 99-track limit, remove 3 tracks" ("remove 1 track") |
+| 5 | Over 80:00 | "Over by 04:02, remove tracks to fit" |
+
+- More than 99 tracks can be added; the footer's "N TRACKS" turns red and Burn is off until enough are removed.
+- A track number in a reason is its row number ("Track 3"), named only when one track is at fault.
+- Burn is not off for lack of a drive or blank disc: the Burn dialog explains those.
+
 ## Selecting, moving and removing
 
 - The track list selects like a Windows listbox: click selects one row, Ctrl+click toggles a row, Shift+click selects the range from the last click, Ctrl+A selects every row.

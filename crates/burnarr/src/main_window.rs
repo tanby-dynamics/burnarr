@@ -4,12 +4,12 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use burnarr_project::{
-    Capacity, CapacityLevel, Direction, GapMode, Mode, MoveBlocked, Nav, Problem, Project,
-    ReadState, Selection, Track, TrackId, layout,
+    BurnBlocked, Capacity, CapacityLevel, Direction, GapMode, MAX_TRACKS, Mode, MoveBlocked, Nav,
+    Problem, Project, ReadState, Selection, Track, TrackId, layout,
 };
 use burnarr_ui::{
-    Alert, Button, Icon, IconButton, Meter, MeterState, Segmented, ToolbarGroup, TrackedText,
-    WindowFrame,
+    Alert, BurnButton, Button, Icon, IconButton, Meter, MeterState, Segmented, ToolbarGroup,
+    TrackedText, WindowFrame,
     tokens::{color, focus, font, radius, size, space, typography},
 };
 use gpui::{
@@ -306,6 +306,11 @@ impl MainWindow {
         cx.notify();
     }
 
+    /// Why Burn is off, if it is. The Burn button writes it beside itself.
+    pub fn burn_reason(&self) -> Option<BurnBlocked> {
+        self.project.burn_blocked()
+    }
+
     /// How much of the disc the tracks read so far fill.
     fn capacity(&self) -> Capacity {
         layout(&self.project).capacity()
@@ -367,8 +372,8 @@ impl Render for MainWindow {
 }
 
 impl MainWindow {
-    /// `.footerbar`: the gap mode and the capacity meter. (The Burn button
-    /// joins them at the right end.)
+    /// `.footerbar`: the gap mode, the capacity meter and, at the right end,
+    /// the Burn button with the reason it's off written beside it.
     fn footer(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let mode = self.project.gap_mode();
         let gap_mode = Segmented::new("gap-mode", "Gap mode")
@@ -399,7 +404,31 @@ impl MainWindow {
             .border_color(color::DENIM_500)
             .child(gap_mode)
             .child(capacity_meter(self.project.tracks().len(), self.capacity()))
+            .child(burn(self.burn_reason()))
     }
+}
+
+/// The Burn button, and the reason it's off in small yellow text before it
+/// (design rule 8). It opens nothing yet: the Burn dialog comes later.
+fn burn(reason: Option<BurnBlocked>) -> impl IntoElement {
+    let reason: Option<SharedString> = reason.map(|r| r.to_string().into());
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(space::S3)
+        .ml_auto()
+        .when_some(reason.clone(), |el, reason| {
+            el.child(
+                typography::SMALL
+                    .apply(div())
+                    .debug_selector(|| "burn-reason".into())
+                    .text_color(color::NEON_WARN)
+                    .max_w(px(240.))
+                    .child(reason),
+            )
+        })
+        .child(BurnButton::new("burn").disabled_because(reason))
 }
 
 /// The capacity meter with its label and "used / 80:00" readout. Over 80:00
@@ -409,11 +438,6 @@ fn capacity_meter(tracks: usize, capacity: Capacity) -> impl IntoElement {
         CapacityLevel::Fits => MeterState::Ok,
         CapacityLevel::Tight => MeterState::Warn,
         CapacityLevel::Over => MeterState::Error,
-    };
-    let count = if tracks == 1 {
-        "1 track".to_owned()
-    } else {
-        format!("{tracks} tracks")
     };
     let disc = match capacity.over_by_text() {
         Some(over) => TrackedText::new(format!(" · Over by {over}"), typography::LABEL)
@@ -443,15 +467,27 @@ fn capacity_meter(tracks: usize, capacity: Capacity) -> impl IntoElement {
                 .items_end()
                 .justify_between()
                 .gap(space::S3)
-                .child(
-                    div()
-                        .flex()
-                        .child(TrackedText::new(count, typography::LABEL).color(color::TEXT_MUTED))
-                        .child(disc),
-                )
+                .child(div().flex().child(track_count(tracks)).child(disc))
                 .child(readout),
         )
         .child(Meter::new(capacity.fill(), state).tick(Capacity::TICK))
+}
+
+/// "N TRACKS", red past the 99-track limit.
+fn track_count(tracks: usize) -> impl IntoElement {
+    let count = if tracks == 1 {
+        "1 track".to_owned()
+    } else {
+        format!("{tracks} tracks")
+    };
+    let over = tracks > MAX_TRACKS;
+    div()
+        .when(over, |el| el.debug_selector(|| "track-count-over".into()))
+        .child(TrackedText::new(count, typography::LABEL).color(if over {
+            color::NEON_ERROR
+        } else {
+            color::TEXT_MUTED
+        }))
 }
 
 fn add_tracks_button(id: &'static str, cx: &mut Context<MainWindow>) -> impl IntoElement {
@@ -1282,6 +1318,78 @@ mod tests {
         assert_eq!(used(&view, cx), "02:04");
     }
 
+    /// Why Burn is off, checking the reason is written on screen.
+    fn burn_reason(view: &gpui::Entity<MainWindow>, cx: &mut VisualTestContext) -> Option<String> {
+        let shown = cx.debug_bounds("burn-reason").is_some();
+        let reason = view.read_with(cx, |this, _| this.burn_reason().map(|r| r.to_string()));
+        assert_eq!(shown, reason.is_some(), "the reason is visible text");
+        reason
+    }
+
+    #[gpui::test]
+    fn burn_is_off_with_its_reason_written_beside_it(cx: &mut TestAppContext) {
+        let (pick_tracks, _) = picker(Some(vec![PathBuf::from("D:/1.wav")]));
+        let (view, cx) = open(
+            cx,
+            TrackIo {
+                pick_tracks,
+                read_track: read_as(42 * 60),
+            },
+        );
+        assert!(cx.debug_bounds("burn").is_some());
+        assert_eq!(
+            burn_reason(&view, cx).as_deref(),
+            Some("Add tracks to burn")
+        );
+
+        cx.simulate_keystrokes("ctrl-o");
+        cx.run_until_parked();
+        assert_eq!(burn_reason(&view, cx), None, "one 42-minute track fits");
+
+        cx.simulate_keystrokes("ctrl-o");
+        cx.run_until_parked();
+        assert_eq!(
+            burn_reason(&view, cx).as_deref(),
+            Some("Over by 04:02, remove tracks to fit")
+        );
+        view.read_with(cx, |this, _| assert_eq!(this.project().tracks().len(), 2));
+    }
+
+    #[gpui::test]
+    fn burn_waits_for_track_lengths(cx: &mut TestAppContext) {
+        let (view, cx) = with_tracks(cx, 2);
+        assert_eq!(
+            burn_reason(&view, cx).as_deref(),
+            Some("Reading track lengths…")
+        );
+    }
+
+    #[gpui::test]
+    fn more_than_99_tracks_can_be_added_and_the_count_turns_red(cx: &mut TestAppContext) {
+        let (pick_tracks, _) = picker(Some(
+            (1..=100)
+                .map(|i| PathBuf::from(format!("D:/{i}.wav")))
+                .collect(),
+        ));
+        let (view, cx) = open(
+            cx,
+            TrackIo {
+                pick_tracks,
+                read_track: read_as(5),
+            },
+        );
+        assert!(cx.debug_bounds("track-count-over").is_none());
+
+        cx.simulate_keystrokes("ctrl-o");
+        cx.run_until_parked();
+
+        view.read_with(cx, |this, _| assert_eq!(this.project().tracks().len(), 100));
+        assert!(cx.debug_bounds("track-count-over").is_some());
+        assert_eq!(
+            burn_reason(&view, cx).as_deref(),
+            Some("Over the 99-track limit, remove 1 track")
+        );
+    }
     #[gpui::test]
     fn a_row_can_be_selected_while_it_is_still_being_read(cx: &mut TestAppContext) {
         let (pick_tracks, _) = picker(Some(

@@ -7,6 +7,7 @@
 
 mod alert;
 mod assets;
+mod burn_button;
 mod button;
 mod fonts;
 mod ground;
@@ -26,6 +27,7 @@ use gpui::{App, FontWeight, Pixels, Rgba, Styled, relative};
 
 pub use alert::{Alert, AlertKind};
 pub use assets::Assets;
+pub use burn_button::BurnButton;
 pub use button::Button;
 pub use ground::{Ground, paint_twill};
 pub use icon_button::{IconButton, ToolbarGroup};
