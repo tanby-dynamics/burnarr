@@ -91,9 +91,10 @@ Phases:
    - **Writing** ("WRITING LEAD-IN", "WRITING TRACK 4 OF 8", "WRITING LEAD-OUT"): the percentage of the whole job, lead-in and lead-out included; while a track is written, the current track readout ("04 · DENIM HEART") sits under the bar. A 2-second gap counts as part of the track after it.
    - **Finishing** ("FINISHING", 100%): the drive is closing the disc.
 
-   From Preparing on, "Keep the computer awake and the drive closed. Cancelling now leaves an unusable CD-R." sits under the bar. Escape does nothing while burning; Cancel and its confirmation are described in [Burning](patterns.md#burning).
+   From Preparing on, "Keep the computer awake and the drive closed. Cancelling now leaves an unusable CD-R." sits under the bar. The footer holds only Cancel (secondary). Escape does nothing while burning; Cancel and its confirmation are described in [Burning](patterns.md#burning).
+   - **Stopping** (after Cancel burn is confirmed): the bar and percentage hold, the label reads "STOPPING" and the line under the bar reads "Stopping… the drive may take a few minutes". The footer is empty and the window's close button is off until the drive lets go; then Failed.
 3. **Done:** lime check-circle, "Disc ready", "8 tracks written on drive E:." The footer button becomes "Back to project", which closes the dialog. No verify in the MVP.
-4. **Failed:** red alert with the cause and a suggestion; footer offers "Try again" (primary) and "Back to project".
+4. **Failed:** red alert, its title naming what happened and its body what to do (a cancel: "Burn cancelled · this CD-R can't be used" over "Insert a new blank CD-R to burn again."); footer offers "Try again" (primary) and "Back to project".
 
 The converted audio stays cached while the dialog is open and is deleted when it closes.
 

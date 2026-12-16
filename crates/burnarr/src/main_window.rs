@@ -573,6 +573,7 @@ impl Render for MainWindow {
         let root = self.menu_actions(root, cx);
         let frame = WindowFrame::new()
             .document(self.title())
+            .close_disabled(self.is_stopping(cx))
             .menu_bar(self.menu_bar(window));
         let content = self
             .list_actions(root, cx)

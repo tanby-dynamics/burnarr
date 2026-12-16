@@ -1,6 +1,7 @@
 use gpui::{
-    App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Rgba,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, svg,
+    App, ClickEvent, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    RenderOnce, Rgba, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, px, svg,
 };
 
 use crate::{
@@ -47,6 +48,7 @@ impl AlertKind {
 pub struct Alert {
     kind: AlertKind,
     text: SharedString,
+    body: Option<SharedString>,
     dismiss: Option<(SharedString, ClickHandler)>,
 }
 
@@ -55,6 +57,7 @@ impl Alert {
         Self {
             kind,
             text: text.into(),
+            body: None,
             dismiss: None,
         }
     }
@@ -67,6 +70,13 @@ impl Alert {
     /// `.alert--warn`.
     pub fn warn(text: impl Into<SharedString>) -> Self {
         Self::new(AlertKind::Warn, text)
+    }
+
+    /// Makes the text a title (`.alert__title`) and puts `body` under it:
+    /// what happened, then what to do. For a failed burn.
+    pub fn body(mut self, body: impl Into<SharedString>) -> Self {
+        self.body = Some(body.into());
+        self
     }
 
     /// Adds a close button (`.alert__dismiss`) that calls `handler`. `id`
@@ -107,8 +117,16 @@ impl RenderOnce for Alert {
                 div()
                     .flex_1()
                     .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(space::S1)
                     .text_color(color::TEXT_PRIMARY)
-                    .child(self.text),
+                    .map(|el| match self.body {
+                        Some(body) => el
+                            .child(div().font_weight(FontWeight::SEMIBOLD).child(self.text))
+                            .child(div().text_color(color::TEXT_BODY).child(body)),
+                        None => el.child(self.text),
+                    }),
             )
             .when_some(self.dismiss, |el, (id, handler)| {
                 let selector = id.to_string();

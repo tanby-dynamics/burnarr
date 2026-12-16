@@ -89,10 +89,11 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 
 ## Alerts
 
-**Class:** `.alert` plus `--info`, `--ok`, `--warn`, `--error`; `.alert__text`, `.alert__dismiss`.
+**Class:** `.alert` plus `--info`, `--ok`, `--warn`, `--error`; `.alert__text`, `.alert__title`, `.alert__body`, `.alert__dismiss`.
 
 - An inline message about the current screen or panel, with a leading icon (info, check-circle, warn, error).
 - A dismissable alert ends with `.alert__dismiss`: an `i-close` icon (16px, `text-muted`, primary on hover) in a `target-min` square that reaches into the alert's padding, so the alert stays one line tall. Label it "Dismiss". Only alerts about something that already happened are dismissable (a skipped-files warning); alerts about a standing problem (error rows) stay until it's fixed.
+- **Title and body:** an alert can put a semibold `.alert__title` over an `.alert__body` in `text-body` (4px apart, both inside `.alert__text`), as a failed burn does: the title names what happened ("Burn cancelled · this CD-R can't be used"), the body says what to do ("Insert a new blank CD-R to burn again."). In GPUI: `Alert::error(title).body(body)`.
 - `role="status"` for info, ok and warn; `role="alert"` for errors.
 - Text says what happened and what to do next in one or two sentences. Place it at the top of the region it's about, or directly above the action it blocks.
 
@@ -175,6 +176,7 @@ Burnarr draws its own title bar, so it draws the minimise, maximise/restore and 
 - **Anatomy:** three borderless buttons, `target-min` wide and the full title-bar height, each holding a 16px icon (`i-minimize`, `i-maximize` or `i-restore` while maximised, `i-close`) in `text-muted`. The title bar's right padding is dropped so the close button meets the window edge.
 - **States:** hover fills `denim-600` and turns the icon `text-primary`. No glow: they are window chrome, not app actions. Close does not use `neon-error`, because closing the window is not destructive (a burn in progress asks for confirmation; see [patterns](patterns.md#burning)).
 - **Behaviour:** the platform owns them: snap layouts on hover of maximise (Windows), double-click on the rest of the title bar maximises, and dragging the title bar moves the window.
+- **Disabled close:** while a cancelled burn waits for the drive (the Burn dialog's Stopping state), close is off: its icon turns `denim-300`, it has no hover, and clicking it, Alt+F4 or the taskbar's Close do nothing. In GPUI: `WindowFrame::close_disabled(true)`, and the window's should-close hook refuses.
 
 **Classes:** `.window-controls`, `.window-controls__btn`.
 

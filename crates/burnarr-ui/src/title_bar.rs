@@ -30,6 +30,7 @@ const WORDMARK: TypeStyle = TypeStyle {
 pub struct TitleBar {
     document: Option<SharedString>,
     menu_bar: Option<AnyElement>,
+    close_disabled: bool,
 }
 
 impl TitleBar {
@@ -46,6 +47,14 @@ impl TitleBar {
     /// The menu bar ([`crate::MenuBar`]), drawn before the window controls.
     pub fn menu_bar(mut self, menu_bar: impl IntoElement) -> Self {
         self.menu_bar = Some(menu_bar.into_any_element());
+        self
+    }
+
+    /// Turns the close button off (dimmed, no hover, does nothing), as while
+    /// a cancelled burn waits for the drive. Alt+F4 and the taskbar are the
+    /// window's should-close hook's to refuse.
+    pub fn close_disabled(mut self, disabled: bool) -> Self {
+        self.close_disabled = disabled;
         self
     }
 }
@@ -110,7 +119,12 @@ impl RenderOnce for TitleBar {
                             .h_full()
                             .child(control("minimize", Icon::Minimize, WindowControlArea::Min))
                             .child(control("maximize", maximise, WindowControlArea::Max))
-                            .child(control("close", Icon::Close, WindowControlArea::Close)),
+                            .child(if self.close_disabled {
+                                disabled_control("close-disabled", Icon::Close).into_any_element()
+                            } else {
+                                control("close", Icon::Close, WindowControlArea::Close)
+                                    .into_any_element()
+                            }),
                     ),
             )
     }
@@ -133,5 +147,25 @@ fn control(id: &'static str, icon: Icon, area: WindowControlArea) -> impl IntoEl
                 .size(px(16.))
                 .text_color(color::TEXT_MUTED)
                 .group_hover(id, |style| style.text_color(color::TEXT_PRIMARY)),
+        )
+}
+
+/// A window control that is off: dimmed, no hover, and outside the
+/// platform's hit test so clicking it does nothing.
+fn disabled_control(id: &'static str, icon: Icon) -> impl IntoElement {
+    div()
+        .id(ElementId::Name(id.into()))
+        .debug_selector(move || id.into())
+        .flex()
+        .items_center()
+        .justify_center()
+        .w(size::TARGET_MIN)
+        .h_full()
+        .occlude()
+        .child(
+            svg()
+                .path(icon.path())
+                .size(px(16.))
+                .text_color(color::DENIM_300),
         )
 }
