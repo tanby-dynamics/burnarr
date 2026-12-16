@@ -60,6 +60,15 @@ impl ComThread {
             Err(panic) => resume_unwind(panic),
         }
     }
+
+    /// Queues `job` on the thread without waiting for it. A job that panics
+    /// just ends; the thread keeps going.
+    pub fn send(&self, job: impl FnOnce() + Send + 'static) {
+        let job: Job = Box::new(move || {
+            let _ = catch_unwind(AssertUnwindSafe(job));
+        });
+        self.jobs.send(job).expect("the COM thread is running");
+    }
 }
 
 #[cfg(test)]

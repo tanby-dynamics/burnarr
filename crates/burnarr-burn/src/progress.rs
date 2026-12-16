@@ -1,6 +1,8 @@
+use std::collections::VecDeque;
 use std::fmt;
+use std::time::Duration;
 
-use burnarr_project::DiscLayout;
+use burnarr_project::{DiscLayout, SECTORS_PER_SECOND};
 
 /// Progress as the drive reports it. IMAPI's counts cover the whole job,
 /// lead-in and lead-out included.
@@ -64,6 +66,89 @@ impl fmt::Display for WritePart {
             WritePart::LeadIn => f.write_str("Writing lead-in"),
             WritePart::Track { number, of } => write!(f, "Writing track {number} of {of}"),
             WritePart::LeadOut => f.write_str("Writing lead-out"),
+        }
+    }
+}
+
+/// How long a stretch of progress the write speed is measured over: long
+/// enough to smooth IMAPI2's half-second events, short enough to follow a
+/// drive that changes speed.
+const RATE_WINDOW: Duration = Duration::from_secs(5);
+
+/// The shortest stretch worth estimating from.
+const RATE_MIN_SPAN: Duration = Duration::from_secs(1);
+
+/// Measures how fast the drive is really writing, from the LBAs it reports
+/// over time. IMAPI2's own time fields are fixed values (#13), and its
+/// `CurrentWriteSpeed` is what was asked for, not what happens.
+#[derive(Clone, Debug, Default)]
+pub struct RateMeter {
+    /// Recent (time, last written LBA) samples, oldest first.
+    samples: VecDeque<(Duration, i64)>,
+}
+
+impl RateMeter {
+    /// Takes in a progress event seen at `at` (from any fixed start), and
+    /// gives the estimate so far, once there's enough to go on.
+    pub fn observe(&mut self, at: Duration, progress: RawProgress) -> Option<Estimate> {
+        self.samples.push_back((at, progress.last_written_lba));
+        while self
+            .samples
+            .front()
+            .is_some_and(|&(t, _)| at.saturating_sub(t) > RATE_WINDOW)
+        {
+            self.samples.pop_front();
+        }
+        let &(t0, lba0) = self.samples.front()?;
+        let span = at.checked_sub(t0)?;
+        if span < RATE_MIN_SPAN {
+            return None;
+        }
+        let rate = (progress.last_written_lba - lba0) as f64 / span.as_secs_f64();
+        if rate <= 0. {
+            return None;
+        }
+        let end = progress.start_lba + progress.sector_count as i64;
+        let left = (end - progress.last_written_lba - 1).max(0) as f64;
+        Some(Estimate::new(rate, Duration::from_secs_f64(left / rate)))
+    }
+}
+
+/// The measured write speed and the time left at it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Estimate {
+    sectors_per_second: f64,
+    remaining: Duration,
+}
+
+impl Estimate {
+    pub fn new(sectors_per_second: f64, remaining: Duration) -> Self {
+        Self {
+            sectors_per_second,
+            remaining,
+        }
+    }
+
+    /// The speed as a CD multiple (75 sectors a second is 1×), rounded
+    /// down.
+    pub fn speed(&self) -> u32 {
+        (self.sectors_per_second / SECTORS_PER_SECOND as f64).floor() as u32
+    }
+
+    pub fn remaining(&self) -> Duration {
+        self.remaining
+    }
+}
+
+impl fmt::Display for Estimate {
+    /// "Writing at 48× · about 2 min left".
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Writing at {}× · ", self.speed())?;
+        let secs = self.remaining.as_secs_f64();
+        if secs < 60. {
+            f.write_str("less than a minute left")
+        } else {
+            write!(f, "about {} min left", (secs / 60.).round() as u64)
         }
     }
 }

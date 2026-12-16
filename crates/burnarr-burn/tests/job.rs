@@ -879,3 +879,32 @@ fn a_failed_write_is_unmarked_too() {
     assert!(matches!(last, BurnEvent::Failed(_)));
     assert!(marked.is_empty());
 }
+
+#[test]
+fn writing_carries_the_measured_speed_and_time_left_once_measured() {
+    let dir = TempDir::new("estimate");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    // 1,500 sectors every 0.1 s: 15,000 a second, 200x.
+    let drive = FakeDrive::new("E:", "Fake Writer")
+        .with_step(1_500)
+        .with_delay(std::time::Duration::from_millis(100));
+
+    let (_handle, events) = burn(&dir.0.join("cache"), &drive, &project);
+
+    let estimates: Vec<_> = events
+        .iter()
+        .filter_map(|e| match e {
+            BurnEvent::Writing { estimate, .. } => Some(*estimate),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(estimates.first(), Some(&None), "nothing measured yet");
+    let last = estimates
+        .iter()
+        .rev()
+        .find_map(|e| *e)
+        .expect("an estimate");
+    // Sleeping can overrun, so the drive is never faster than scripted.
+    assert!((100..=200).contains(&last.speed()), "{}", last.speed());
+    assert!(last.remaining() < std::time::Duration::from_secs(1));
+}

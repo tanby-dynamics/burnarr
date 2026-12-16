@@ -2,6 +2,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
+use std::time::Instant;
 
 use burnarr_audio::ConvertError;
 
@@ -14,7 +15,7 @@ use crate::failed::{Failed, Stage, TempSpace};
 use crate::setup::{DiscCheck, WriteSpeed};
 use crate::snapshot::BurnSnapshot;
 use crate::space::CacheRoot;
-use crate::{RawProgress, WritePart};
+use crate::{Estimate, RateMeter, RawProgress, WritePart};
 
 /// Bytes in a sector of CD audio.
 const SECTOR_BYTES: u64 = SAMPLES_PER_SECTOR * 4;
@@ -32,9 +33,12 @@ pub enum BurnEvent {
     /// The drive is getting the disc ready, until its first progress.
     Preparing,
     /// The drive is writing `part`; `fraction` of the whole job is done.
+    /// `estimate` is the speed it's really writing at and the time left,
+    /// once a second or so of writing has been measured.
     Writing {
         part: WritePart,
         fraction: f64,
+        estimate: Option<Estimate>,
     },
     /// The last sector is written; the drive is closing the disc.
     Finishing,
@@ -317,6 +321,8 @@ fn prepare_and_write(
     }
 
     let mut finishing = false;
+    let mut meter = RateMeter::default();
+    let began = Instant::now();
     drive
         .write(
             layout,
@@ -332,7 +338,12 @@ fn prepare_and_write(
                     WritePart::LeadIn => Stage::LeadIn,
                     _ => Stage::Percent((fraction * 100.).floor() as u32),
                 };
-                sink(BurnEvent::Writing { part, fraction });
+                let estimate = meter.observe(began.elapsed(), progress);
+                sink(BurnEvent::Writing {
+                    part,
+                    fraction,
+                    estimate,
+                });
                 if progress.is_at_end() {
                     finishing = true;
                     report.at = Stage::Finishing;
