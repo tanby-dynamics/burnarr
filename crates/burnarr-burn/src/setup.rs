@@ -54,21 +54,8 @@ impl DiscStatus {
         Some(match self {
             DiscStatus::Ready { .. } => return None,
             DiscStatus::NoDisc => format!("Insert a blank CD-R in drive {g}"),
-            DiscStatus::NotBlank => {
-                format!("The disc in drive {g} isn't blank · insert a blank CD-R")
-            }
-            DiscStatus::NotSupported(Unsupported::Drive) => {
-                format!("Drive {g} can't burn audio CDs · choose another drive")
-            }
-            DiscStatus::NotSupported(Unsupported::Disc) => {
-                format!("Drive {g} holds a disc Burnarr can't burn to · insert a blank CD-R")
-            }
-            DiscStatus::NotSupported(Unsupported::UpsideDown) => {
-                format!("The disc in drive {g} is upside down · turn it label side up")
-            }
-            DiscStatus::NotSupported(Unsupported::WriteProtected) => {
-                format!("The disc in drive {g} is write-protected · insert a blank CD-R")
-            }
+            DiscStatus::NotBlank => Unburnable::NotBlank.reason(g),
+            DiscStatus::NotSupported(why) => Unburnable::Unsupported(*why).reason(g),
             DiscStatus::Busy(BusyReason::InUseBy(app)) => {
                 let app = app.as_deref().unwrap_or("another app");
                 format!("Drive {g} is in use by {app} · close it to burn here")
@@ -92,6 +79,65 @@ impl DiscStatus {
             DiscStatus::NotSupported(Unsupported::WriteProtected) => "Disc write-protected",
             DiscStatus::Busy(_) => "In use",
         }
+    }
+}
+
+/// A disc or drive that can't be burned, which setup's footer and a failed
+/// burn's body name the same way: what's wrong, then what to do.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Unburnable {
+    NotBlank,
+    Unsupported(Unsupported),
+}
+
+impl Unburnable {
+    /// What's wrong with drive `g`: "The disc in drive G: isn't blank".
+    fn what(self, g: &str) -> String {
+        match self {
+            Unburnable::NotBlank => format!("The disc in drive {g} isn't blank"),
+            Unburnable::Unsupported(Unsupported::Drive) => {
+                format!("Drive {g} can't burn audio CDs")
+            }
+            Unburnable::Unsupported(Unsupported::Disc) => {
+                format!("Drive {g} holds a disc Burnarr can't burn to")
+            }
+            Unburnable::Unsupported(Unsupported::UpsideDown) => {
+                format!("The disc in drive {g} is upside down")
+            }
+            Unburnable::Unsupported(Unsupported::WriteProtected) => {
+                format!("The disc in drive {g} is write-protected")
+            }
+        }
+    }
+
+    /// What to do, in lower case: "insert a blank CD-R".
+    fn fix(self) -> &'static str {
+        match self {
+            Unburnable::NotBlank
+            | Unburnable::Unsupported(Unsupported::Disc | Unsupported::WriteProtected) => {
+                "insert a blank CD-R"
+            }
+            Unburnable::Unsupported(Unsupported::Drive) => "choose another drive",
+            Unburnable::Unsupported(Unsupported::UpsideDown) => "turn it label side up",
+        }
+    }
+
+    /// Setup's reason Burn is off: "The disc in drive G: isn't blank ·
+    /// insert a blank CD-R".
+    pub(crate) fn reason(self, g: &str) -> String {
+        format!("{} · {}", self.what(g), self.fix())
+    }
+
+    /// A failed burn's body: "The disc in drive E: isn't blank. Insert a
+    /// blank CD-R and try again."
+    pub(crate) fn failed_body(self, e: &str) -> String {
+        let fix = self.fix();
+        let mut chars = fix.chars();
+        let fix = chars
+            .next()
+            .map(|first| first.to_uppercase().chain(chars).collect::<String>())
+            .unwrap_or_default();
+        format!("{}. {fix} and try again.", self.what(e))
     }
 }
 

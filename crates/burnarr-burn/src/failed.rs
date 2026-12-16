@@ -6,8 +6,9 @@
 use burnarr_audio::ConvertError;
 use burnarr_project::{ReadError, SECTORS_PER_SECOND, time_text};
 
-use crate::drive::{DiscState, DriveError, WriteFailure};
+use crate::drive::{DiscState, DriveError, Unsupported, WriteFailure};
 use crate::job::Failure;
+use crate::setup::Unburnable;
 
 /// A failed burn, with what the Failed screen needs to say about it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -161,21 +162,13 @@ fn untouched(e: &str, error: &DriveError) -> String {
         DriveError::NoDisc => {
             format!("There's no disc in drive {e}. Insert a blank CD-R and try again.")
         }
-        DriveError::NotBlank => {
-            format!("The disc in drive {e} isn't blank. Insert a blank CD-R and try again.")
-        }
-        DriveError::UpsideDown => {
-            format!("The disc in drive {e} is upside down. Turn it label side up and try again.")
-        }
+        DriveError::NotBlank => Unburnable::NotBlank.failed_body(e),
+        DriveError::UpsideDown => Unburnable::Unsupported(Unsupported::UpsideDown).failed_body(e),
         DriveError::WriteProtected => {
-            format!("The disc in drive {e} is write-protected. Insert a blank CD-R and try again.")
+            Unburnable::Unsupported(Unsupported::WriteProtected).failed_body(e)
         }
-        DriveError::CantBurnAudio => {
-            format!("Drive {e} can't burn audio CDs. Choose another drive and try again.")
-        }
-        DriveError::UnsupportedDisc => format!(
-            "Drive {e} holds a disc Burnarr can't burn to. Insert a blank CD-R and try again."
-        ),
+        DriveError::CantBurnAudio => Unburnable::Unsupported(Unsupported::Drive).failed_body(e),
+        DriveError::UnsupportedDisc => Unburnable::Unsupported(Unsupported::Disc).failed_body(e),
         DriveError::DoesNotFit { holds, needs } => format!(
             "This disc holds {} · the project needs {}. \
              Insert an 80-minute CD-R, or remove tracks to fit.",
@@ -337,6 +330,14 @@ mod tests {
             (
                 DriveError::WriteProtected,
                 "The disc in drive E: is write-protected. Insert a blank CD-R and try again.",
+            ),
+            (
+                DriveError::CantBurnAudio,
+                "Drive E: can't burn audio CDs. Choose another drive and try again.",
+            ),
+            (
+                DriveError::UnsupportedDisc,
+                "Drive E: holds a disc Burnarr can't burn to. Insert a blank CD-R and try again.",
             ),
             (
                 // 74:00 and 78:10 (rounded up), in sectors.
