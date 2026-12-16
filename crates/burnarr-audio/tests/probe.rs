@@ -92,6 +92,18 @@ fn mp3_without_a_xing_info_or_vbri_header_is_counted_packet_by_packet() {
 }
 
 #[test]
+fn mp3_without_a_header_whose_first_frames_are_large_is_counted_in_full() {
+    // Estimating from the first, loud frames gives too short a length here.
+    expect(
+        "mp3-no-xing-header-loud-start.mp3",
+        None,
+        116 * 1_152,
+        44_100,
+        2,
+    );
+}
+
+#[test]
 fn surround_audio_reports_all_its_channels_rather_than_a_downmix() {
     // 5.1 FLAC, 0.25 s at 48 kHz: 12,000 frames, 6 channels (ffprobe).
     expect("flac-5.1.flac", None, 12_000, 48_000, 6);
