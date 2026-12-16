@@ -62,6 +62,12 @@ fn main() {
                 window.focus(&focus, cx);
                 view
             });
+            // Caches earlier runs left behind go, except those another
+            // running burnarr is burning from; one cut off mid-write is
+            // reported once.
+            let swept = cx.background_spawn(async {
+                burnarr_burn::sweep_stale_cache(&burnarr_burn::default_cache_root())
+            });
             // `burnarr.exe some.burn` opens that project.
             let project_file = std::env::args_os().nth(1).map(PathBuf::from);
             cx.spawn(async move |cx| match opened.await {
@@ -69,6 +75,13 @@ fn main() {
                     if let Some(file) = project_file {
                         handle
                             .update(cx, |view, window, cx| view.open_file(file, window, cx))
+                            .ok();
+                    }
+                    if let Some(letter) = swept.await.interrupted {
+                        handle
+                            .update(cx, |view, _, cx| {
+                                view.report_interrupted_burn(letter.into(), cx)
+                            })
                             .ok();
                     }
                 }

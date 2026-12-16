@@ -156,6 +156,8 @@ fn failure_copy(failure: &Failure) -> (&'static str, Option<&'static str>) {
 pub enum BurnDialogEvent {
     /// Cancel, Back to project or Escape: the main window drops the dialog.
     Closed,
+    /// The burn reached Done or Failed: the drive has let go.
+    Ended,
 }
 
 pub struct BurnDialog {
@@ -446,9 +448,23 @@ impl BurnDialog {
         .detach();
     }
 
+    /// The window is closing. A burn still converting stops as Cancel
+    /// stops it, and setup comes back. Returns whether the window can go
+    /// on closing without asking about the disc: false once the drive has
+    /// the disc, or while it stops.
+    pub fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if matches!(self.phase, Phase::Converting { .. })
+            && self.burn.as_ref().is_some_and(BurnHandle::stop_converting)
+        {
+            self.back_to_setup(window, cx);
+            return true;
+        }
+        self.phase.can_close()
+    }
+
     /// Cancels the running burn, which ruins the disc once the drive has it,
-    /// and waits in Stopping for the drive to let go. Closing the window
-    /// mid-burn (#38) comes through here too.
+    /// and waits in Stopping for the drive to let go. Stop and close comes
+    /// through here too.
     pub fn stop(&mut self, cx: &mut Context<Self>) {
         if !self.phase.is_burning() {
             return;
@@ -541,6 +557,7 @@ impl BurnDialog {
                         this.phase = next;
                         if matches!(this.phase, Phase::Done(_) | Phase::Failed(_)) {
                             window.focus(&this.back_focus, cx);
+                            cx.emit(BurnDialogEvent::Ended);
                         }
                         cx.notify();
                     });

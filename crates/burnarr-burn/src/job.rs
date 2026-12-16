@@ -5,7 +5,7 @@ use std::thread::JoinHandle;
 
 use burnarr_audio::ConvertError;
 
-use crate::cache::{Cache, default_cache_root};
+use crate::cache::{Cache, MARKER_FILE, default_cache_root};
 use crate::convert::{Stop, convert_tracks};
 use crate::drive::{Cancel, DiscState, Drive, DriveError, WriteFailure};
 use crate::setup::WriteSpeed;
@@ -220,10 +220,20 @@ fn run(
         }
         *writing = true;
     }
+    // Should burnarr be cut off while the drive has the disc, the next
+    // launch finds this and says the disc is unusable.
+    let marker = slot
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|cache| cache.dir().join(MARKER_FILE));
+    if let Some(marker) = &marker {
+        std::fs::write(marker, drive.info().letter).map_err(|e| Failure::Cache(e.kind()))?;
+    }
     sink(BurnEvent::Preparing);
     let layout = snapshot.layout();
     let mut finishing = false;
-    drive
+    let written = drive
         .write(
             layout,
             &files,
@@ -243,7 +253,12 @@ fn run(
             },
             cancel,
         )
-        .map_err(Failure::Write)
+        .map_err(Failure::Write);
+    // The drive has let go: whatever happened, nothing was cut off.
+    if let Some(marker) = marker {
+        std::fs::remove_file(marker).ok();
+    }
+    written
 }
 
 /// A running or finished burn. Keeps the burn's cache until dropped;
