@@ -641,7 +641,12 @@ impl BurnDialog {
         });
         // Drained once a frame rather than awaited: progress arrives faster
         // than it's worth drawing, and nothing wakes the UI thread from the
-        // burn's thread.
+        // burn's thread. Awaiting the channel (`rx.next().await`) would be
+        // event-driven, but then the burn's thread wakes this task, and
+        // GPUI's test scheduler fails every Burn dialog test with "Detected
+        // activity on thread "burnarr burn" ... Your test is not
+        // deterministic" (tried in the MVP review). A 16 ms timer costs next
+        // to nothing while a burn runs and keeps the tests deterministic.
         self._events = Some(cx.spawn_in(window, async move |this, cx| {
             loop {
                 let mut latest = None;
