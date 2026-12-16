@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 lofty = "0.26.0"
+rubato = "5.1.1"
 symphonia = { version = "0.6.1", default-features = false, features = ["wav", "aiff", "pcm", "flac", "mp3", "ogg", "vorbis", "id3v1", "id3v2", "ape", "opt-simd"] }
 
 [lints]
