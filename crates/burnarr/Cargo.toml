@@ -15,7 +15,11 @@ gpui.workspace = true
 gpui_platform.workspace = true
 rfd = "0.15"
 
+[build-dependencies]
+serde_json = "1"
+
 [dev-dependencies]
+serde_json = "1"
 gpui = { workspace = true, features = ["test-support"] }
 
 [lints]

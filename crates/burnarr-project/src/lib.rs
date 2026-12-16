@@ -15,7 +15,7 @@ pub use burn_blocked::{BurnBlocked, MAX_TRACKS};
 pub use file::{EXTENSION, OpenError, project_name, with_extension};
 pub use layout::{
     Capacity, CapacityLevel, DiscLayout, GAP_SECTORS, SAMPLES_PER_SECTOR, SECTORS_PER_SECOND,
-    TrackLayout, layout,
+    TrackLayout, layout, time_text,
 };
 pub use selection::{Mode, Nav, Selection};
 

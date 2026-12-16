@@ -33,6 +33,7 @@ Minimum window size is 960×640. Content regions wrap (`flex-wrap`) rather than 
 - While a dialog is open the menu bar and the app's shortcuts do nothing; only the dialog's keys work (Escape, Tab, Enter). The scrim stops below the title bar, so dragging the window and its minimise, maximise and close buttons still work. Closing the window while a question is open does nothing more: the open question has to be answered first.
 - Simple questions (save changes, confirms) are [prompts](components.md#prompts).
 - One primary action per dialog, rightmost in the footer. In the Burn dialog that action is the Burn button; everywhere else it is a primary or destructive button.
+- A dialog that only tells (About) has one action, **Close**, as its primary button, and Escape does the same. Long reference text, such as licence notices, scrolls inside a `.well` so the dialog keeps its header and footer on screen.
 - The footer's left side states the current situation or why the primary action is disabled.
 - A dialog may change body content through phases (setup → in progress → done) instead of opening another dialog; keep the header and footer in place and change their text.
 
@@ -65,10 +66,13 @@ Design every one of these for any new screen. Each has a home:
 
 Burning is the one operation that can ruin a disc, so it is the loudest state in the app.
 
+- Before Burn, setup shows every drive with a badge and keeps it current by asking the drives about every 2 seconds, so inserting or swapping a disc updates the dialog without a refresh button. The footer says, in yellow, the one thing stopping the burn for the chosen drive, phrased as what to do ("Insert a blank CD-R in drive G:"); Burn stays off while it shows. When nothing stops it, the footer instead says how the project fits the real disc ("33:32 fits on this disc · 46:28 spare"). The exact table is in [Burn dialog](screens.md#burn-dialog).
+- Setup choices (write speed, Eject when done) are per burn: they start at MAX and ticked every time and are never saved with the project.
 - Every track is converted before the disc is touched. That phase is cyan, like any other work in the app; orange starts only once the drive has the disc (Preparing, Writing, Finishing).
 - While writing: orange progress bar, phase label, large percentage readout, current track readout, and a line saying not to interrupt. The phase label and percentage come from what the drive has written so far, so they are honest about the lead-in and lead-out, which take real time.
 - The project is frozen from pressing Burn until the dialog closes; the burn works from a snapshot of it.
 - Closing the window or cancelling during a burn asks for confirmation, explaining that the disc will be unusable.
+- **Cancelling:** while converting, Cancel asks nothing: the burn stops, its cache is deleted and the dialog goes back to setup; the disc was never touched. From Preparing on, Cancel asks with a [danger confirm](#confirming-destructive-actions), "Cancel this burn?" · "Cancelling leaves this CD-R unusable." with **Keep burning** (focused) and **Cancel burn** (danger). Cancel burn asks the drive to stop at its next progress, and the dialog shows **Stopping**: the bar holds where it was, the label reads "STOPPING", the line under it reads "Stopping… the drive may take a few minutes", there is nothing to click, Escape does nothing and the window's close button is off, until the drive lets go. Then Failed: "Burn cancelled · this CD-R can't be used" over "Insert a new blank CD-R to burn again." If the burn ends while the confirm is open, the answer changes nothing.
 - When done: lime "Disc ready" with what was written and where, then "Back to project". On failure: red alert with the cause and a suggestion (lower write speed, another disc).
 
 ### Capacity

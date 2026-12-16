@@ -64,6 +64,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 - **Checkbox / radio:** native inputs in `.check`, 20px, cyan accent, the whole label is the hit target (44px tall). `.check--warn` (yellow) for an option with consequences, such as erasing a disc.
 - **Segmented:** 2–4 mutually exclusive modes that change what's shown or how something is made (Gapless / 2-second gaps). Buttons with `aria-pressed` in a labelled group; the pressed one is cyan with an inner ring, the others muted, brightening to `text-primary` on hover. Clicking a mode takes effect at once.
 - Errors appear under the field after the user leaves it or submits, never while they're still typing the first time.
+- In GPUI: `Check::new(id, label, checked).on_click(..)` and `ReadoutSelect::new(id, aria_label, options, selected).open(bool).on_open(..).on_select(..)`; the caller holds the state. The select's open list is drawn over everything below it (like a menu) and closes on a press outside it. Neither takes keyboard focus yet.
 
 ## Choice cards
 
@@ -75,6 +76,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 - Selected: cyan border, `denim-600` fill, soft cyan glow, filled radio dot, cyan key.
 - An unusable option stays selectable so the user can see why it's unusable (its badge, plus the footer reason); the action that needs it is disabled instead.
 - Extra options that apply only to the chosen card (Erase first) appear directly below the list.
+- In GPUI: `Choice::new(id, key, name, checked).detail(..).badge(Badge).on_click(..)`. Arrow keys don't move the choice yet.
 
 ## Badges
 
@@ -83,13 +85,15 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 - A pill stating the status of one thing: a disc, a drive, a track. Uppercase label, 1–3 words, may include a readout value ("WRITING 42%").
 - The variant is the signal for that status (see [Signals](foundations.md#signals)); `--muted` for neutral absence ("NO DISC").
 - Badges report; they are never clickable.
+- In GPUI: `Badge::new(label, BadgeTone::{Ok, Warn, Muted, Error, Play, Burn})`. In the Burn dialog: READY `Ok`, NO DISC `Muted`, NOT BLANK and BUSY `Warn`, NOT SUPPORTED `Error`.
 
 ## Alerts
 
-**Class:** `.alert` plus `--info`, `--ok`, `--warn`, `--error`; `.alert__text`, `.alert__dismiss`.
+**Class:** `.alert` plus `--info`, `--ok`, `--warn`, `--error`; `.alert__text`, `.alert__title`, `.alert__body`, `.alert__dismiss`.
 
 - An inline message about the current screen or panel, with a leading icon (info, check-circle, warn, error).
 - A dismissable alert ends with `.alert__dismiss`: an `i-close` icon (16px, `text-muted`, primary on hover) in a `target-min` square that reaches into the alert's padding, so the alert stays one line tall. Label it "Dismiss". Only alerts about something that already happened are dismissable (a skipped-files warning); alerts about a standing problem (error rows) stay until it's fixed.
+- **Title and body:** an alert can put a semibold `.alert__title` over an `.alert__body` in `text-body` (4px apart, both inside `.alert__text`), as a failed burn does: the title names what happened ("Burn cancelled · this CD-R can't be used"), the body says what to do ("Insert a new blank CD-R to burn again."). In GPUI: `Alert::error(title).body(body)`.
 - `role="status"` for info, ok and warn; `role="alert"` for errors.
 - Text says what happened and what to do next in one or two sentences. Place it at the top of the region it's about, or directly above the action it blocks.
 
@@ -172,6 +176,7 @@ Burnarr draws its own title bar, so it draws the minimise, maximise/restore and 
 - **Anatomy:** three borderless buttons, `target-min` wide and the full title-bar height, each holding a 16px icon (`i-minimize`, `i-maximize` or `i-restore` while maximised, `i-close`) in `text-muted`. The title bar's right padding is dropped so the close button meets the window edge.
 - **States:** hover fills `denim-600` and turns the icon `text-primary`. No glow: they are window chrome, not app actions. Close does not use `neon-error`, because closing the window is not destructive (a burn in progress asks for confirmation; see [patterns](patterns.md#burning)).
 - **Behaviour:** the platform owns them: snap layouts on hover of maximise (Windows), double-click on the rest of the title bar maximises, and dragging the title bar moves the window.
+- **Disabled close:** while a cancelled burn waits for the drive (the Burn dialog's Stopping state), close is off: its icon turns `denim-300`, it has no hover, and clicking it, Alt+F4 or the taskbar's Close do nothing. In GPUI: `WindowFrame::close_disabled(true)`, and the window's should-close hook refuses.
 
 **Classes:** `.window-controls`, `.window-controls__btn`.
 

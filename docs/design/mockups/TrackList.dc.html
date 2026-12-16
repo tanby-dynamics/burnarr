@@ -125,6 +125,36 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 </div>
 </div>
 
+<!-- Help › About Burnarr…: wordmark, version and the licence notices generated at build time, in a scrolling well. Close or Escape closes it. -->
+<div style="display:{{aboutDisplay}}; position:absolute; top:44px; left:0; right:0; bottom:0; background:rgba(4,9,20,.72); align-items:center; justify-content:center; padding:40px 20px; box-sizing:border-box">
+<div role="dialog" aria-modal="true" aria-labelledby="about-title" style="width:100%; max-width:720px; display:flex; flex-direction:column; background:#0C1A36; border:1px solid #2A4A88; border-radius:6px; box-shadow:0 24px 60px rgba(0,0,0,.6), 0 0 0 1px rgba(46,242,255,.15)">
+<div style="display:flex; align-items:center; gap:14px; padding:24px 28px 18px; border-bottom:1px solid #1B3468">
+<h2 id="about-title" style="margin:0; font-family:Audiowide,sans-serif; font-weight:400; font-size:30px; line-height:1.1; color:#2EF2FF">About Burnarr</h2>
+</div>
+<div style="display:flex; flex-direction:column; gap:22px; padding:22px 28px">
+<div style="display:flex; flex-direction:column; gap:4px">
+<div style="display:flex; align-items:center; gap:12px"><svg width="44" height="44" viewBox="0 0 76 76" fill="none" stroke="#2EF2FF" stroke-width="5" aria-hidden="true"><circle cx="38" cy="38" r="34"></circle><circle cx="38" cy="38" r="9"></circle></svg><span style="font-family:Audiowide,sans-serif; font-size:48px; line-height:1; color:#2EF2FF; text-shadow:0 0 8px rgba(46,242,255,.6)">BURNARR</span></div>
+<span style="font-size:13px; color:#7A8FBF">Version 0.1.0</span>
+</div>
+<div style="display:flex; flex-direction:column; gap:8px">
+<span style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#7A8FBF">Licence notices</span>
+<div tabindex="0" style="height:300px; overflow:auto; background:#081226; border:1px solid #1B3468; border-radius:4px; padding:12px 16px; font-size:13px; line-height:1.4">
+<div style="padding-bottom:24px"><div style="font-weight:600; font-size:16px; color:#E6EEFF">Burnarr</div><div style="color:#2EF2FF">MIT</div><div style="padding-top:8px; color:#7A8FBF; white-space:pre-wrap">MIT License
+
+Copyright (c) 2026 Tanby Dynamics
+
+Permission is hereby granted, free of charge, to any person obtaining a copy…</div></div>
+<div style="padding-bottom:24px"><div style="font-weight:600; font-size:16px; color:#E6EEFF">Audiowide font</div><div style="color:#2EF2FF">OFL-1.1</div><div style="padding-top:8px; color:#7A8FBF; white-space:pre-wrap">SIL OPEN FONT LICENSE Version 1.1…</div></div>
+<div style="padding-bottom:24px"><div style="font-weight:600; font-size:16px; color:#E6EEFF">symphonia 0.6.1, symphonia-core 0.6.1, symphonia-codec-pcm 0.6.1, …</div><div style="color:#2EF2FF">MPL-2.0</div><div style="color:#C9D6F2">Source code for symphonia-core 0.6.1: https://github.com/pdeljanov/Symphonia, and https://crates.io/crates/symphonia-core/0.6.1</div><div style="padding-top:8px; color:#7A8FBF; white-space:pre-wrap">Mozilla Public License Version 2.0…</div></div>
+<div style="padding-bottom:24px"><div style="font-weight:600; font-size:16px; color:#E6EEFF">anyhow 1.0.100, gpui 0.3.0, serde 1.0.228, …</div><div style="color:#2EF2FF">Apache-2.0 · MIT OR Apache-2.0</div><div style="padding-top:8px; color:#7A8FBF; white-space:pre-wrap">Apache License, Version 2.0…</div></div>
+</div>
+</div>
+</div>
+<div style="display:flex; align-items:center; justify-content:flex-end; padding:18px 28px 24px; border-top:1px solid #1B3468">
+<button type="button" autofocus onClick="{{closeAbout}}" style="height:44px; padding:0 22px; border-radius:4px; border:2px solid #2EF2FF; background:#081226; color:#2EF2FF; font-weight:600; font-size:15px; box-shadow:0 0 8px rgba(46,242,255,.45)">Close</button>
+</div>
+</div>
+</div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
@@ -133,7 +163,7 @@ class Component extends DCLogic {
     super(props);
     this.state = {
       // Selected track ids; the anchor is the last plain or Ctrl click.
-      sel: [3, 6], anchor: 6, playing: 3, gap: 'gapless', warn: true, over: false, dragging: false, dropGap: null, ask: false, menu: null, ctxX: 0, ctxY: 0,
+      sel: [3, 6], anchor: 6, playing: 3, gap: 'gapless', warn: true, over: false, dragging: false, dropGap: null, ask: false, about: false, menu: null, ctxX: 0, ctxY: 0,
       tracks: [
         { id: 1, title: 'Night Shift Overture', artist: 'Cassette Kids', file: '01-night-shift.flac', s: 232 },
         { id: 2, title: 'Chrome Horizon', artist: 'Vector Bloom', file: 'chrome_horizon.wav', s: 245 },
@@ -233,7 +263,7 @@ class Component extends DCLogic {
       File: [I('New project', 'CTRL+N', ask), I('Open project…', 'CTRL+SHIFT+O', ask), S, I('Save', 'CTRL+S'), I('Save as…', 'CTRL+SHIFT+S'), S, I('Add tracks…', 'CTRL+O'), I('Add folder…'), S, I('Exit', 'ALT+F4', ask)],
       Edit: [I('Select all', 'CTRL+A', () => this.setState({ sel: tracks.map(t => t.id) })), S].concat(track),
       Disc: [I('Burn…', 'CTRL+B', null, burnReason)],
-      Help: [I('About Burnarr…')],
+      Help: [I('About Burnarr…', '', () => this.setState({ about: true }))],
       Track: track
     };
     return (menus[name] || []).map(m => m.sep
@@ -293,6 +323,7 @@ class Component extends DCLogic {
         };
       }),
       askDisplay: this.state.ask ? 'flex' : 'none', closeAsk: () => this.setState({ ask: false }),
+      aboutDisplay: this.state.about ? 'flex' : 'none', closeAbout: () => this.setState({ about: false }),
       menuItems: this.state.menu && this.state.menu !== 'Track' ? this.menu(this.state.menu, burnReason) : [],
       ctxItems: this.state.menu === 'Track' ? this.menu('Track', burnReason) : [],
       menuTitle: this.state.menu || '', dropDisplay: this.state.menu && this.state.menu !== 'Track' ? 'flex' : 'none',

@@ -2,21 +2,29 @@
 //! Writing, Finishing), then Done or Failed, all in one modal over the main
 //! window. It owns the burn, and so the burn's cache: closing the dialog
 //! drops both.
+//!
+//! Cancel while converting stops the burn and goes back to setup. From
+//! Preparing on, Cancel asks first (the disc will be ruined), then the
+//! dialog waits in Stopping, with nothing to click, until the drive lets go
+//! and the burn fails as cancelled.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use burnarr_burn::{
-    BurnEvent, BurnHandle, BurnJob, BurnSnapshot, DiscState, Done, Drive, Failure, WritePart,
+    Badge, BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, Chosen, DiscCheck, DiscState,
+    DiscStatus, Done, Drive, DriveError, DriveInfo, Failure, Footer, SpeedOption, WritePart,
+    speed_options,
 };
+use burnarr_project::{SECTORS_PER_SECOND, time_text};
 use burnarr_ui::{
-    Alert, BurnButton, Button, Dialog, DialogTone, Icon, ModalOverlay, Progress, ProgressTone,
-    TrackedText, TypeStyle,
+    Alert, BadgeTone, BurnButton, Button, Check, Choice, Dialog, DialogTone, Icon, ModalOverlay,
+    Progress, ProgressTone, ReadoutSelect, TrackedText, TypeStyle,
     tokens::{color, font, glow, radius, space, typography},
 };
 use gpui::{
-    ClickEvent, Context, EventEmitter, FocusHandle, IntoElement, Render, SharedString, Task,
-    Window, div, prelude::*, px, relative, svg,
+    ClickEvent, Context, EventEmitter, FocusHandle, IntoElement, PromptButton, PromptLevel, Render,
+    SharedString, Task, Window, div, prelude::*, px, relative, svg,
 };
 
 use crate::main_window::BurnSetup;
@@ -24,14 +32,45 @@ use crate::main_window::BurnSetup;
 /// How often the dialog takes in the burn's events: about once a frame.
 pub const FRAME: Duration = Duration::from_millis(16);
 
+/// How often setup asks each drive what's in it.
+pub const POLL: Duration = Duration::from_secs(2);
+
+/// One drive in setup: what it is and, once polled, what's in it.
+struct SetupDrive {
+    drive: Arc<dyn Drive>,
+    info: DriveInfo,
+    status: Option<DiscStatus>,
+}
+
+/// The badge's signal for each status.
+fn badge_tone(badge: Badge) -> BadgeTone {
+    match badge {
+        Badge::Ready => BadgeTone::Ok,
+        Badge::NoDisc => BadgeTone::Muted,
+        Badge::NotBlank | Badge::Busy => BadgeTone::Warn,
+        Badge::NotSupported => BadgeTone::Error,
+    }
+}
+
 /// Where the dialog is.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Phase {
     Setup,
-    Converting { track: usize, of: usize },
+    Converting {
+        track: usize,
+        of: usize,
+    },
     Preparing,
-    Writing { part: WritePart, fraction: f64 },
+    Writing {
+        part: WritePart,
+        fraction: f64,
+    },
     Finishing,
+    /// Cancelled from Preparing on: waiting for the drive to stop. The
+    /// progress stays at `percent`.
+    Stopping {
+        percent: u32,
+    },
     Done(Done),
     Failed(Failure),
 }
@@ -54,7 +93,28 @@ impl Phase {
     fn can_close(&self) -> bool {
         matches!(self, Phase::Setup | Phase::Done(_) | Phase::Failed(_))
     }
+
+    /// Whether a burn is running and can still be cancelled.
+    fn is_burning(&self) -> bool {
+        matches!(
+            self,
+            Phase::Converting { .. } | Phase::Preparing | Phase::Writing { .. } | Phase::Finishing
+        )
+    }
+
+    /// What the dialog shows when the burn reports `event`. Once stopping,
+    /// only the result gets through.
+    fn after(&self, event: BurnEvent) -> Option<Phase> {
+        let next = Phase::from(event);
+        let result = matches!(next, Phase::Done(_) | Phase::Failed(_));
+        (result || !matches!(self, Phase::Stopping { .. })).then_some(next)
+    }
 }
+
+/// The danger confirm for cancelling once the drive has the disc.
+const CONFIRM_CANCEL: &str = "Cancel this burn?";
+const CONFIRM_CANCEL_DETAIL: &str = "Cancelling leaves this CD-R unusable.";
+const CANCEL_BURN: usize = 0;
 
 /// What the progress block shows while burning: the phase label, the whole
 /// percentage, and the bar's signal. `None` outside the burn.
@@ -72,15 +132,24 @@ fn progress_of(phase: &Phase) -> Option<(String, u32, ProgressTone)> {
             ProgressTone::Burn,
         )),
         Phase::Finishing => Some(("Finishing".into(), 100, ProgressTone::Burn)),
+        Phase::Stopping { percent } => Some(("Stopping".into(), *percent, ProgressTone::Burn)),
         Phase::Setup | Phase::Done(_) | Phase::Failed(_) => None,
     }
 }
 
-/// The Failed screen's title. The full copy for each case comes with #34.
-fn failure_title(failure: &Failure) -> &'static str {
+/// The Failed screen's alert: a title naming the kind, then a body saying
+/// what happened and what to do. Only a cancel has its body yet; #34 fills
+/// in the rest.
+fn failure_copy(failure: &Failure) -> (&'static str, Option<&'static str>) {
+    if failure.is_cancelled() && failure.disc() == DiscState::Ruined {
+        return (
+            "Burn cancelled · this CD-R can't be used",
+            Some("Insert a new blank CD-R to burn again."),
+        );
+    }
     match failure.disc() {
-        DiscState::Untouched => "Burn stopped · the disc wasn't touched",
-        DiscState::Ruined => "Burn failed · this CD-R can't be used",
+        DiscState::Untouched => ("Burn stopped · the disc wasn't touched", None),
+        DiscState::Ruined => ("Burn failed · this CD-R can't be used", None),
     }
 }
 
@@ -94,7 +163,21 @@ pub struct BurnDialog {
     name: String,
     snapshot: BurnSnapshot,
     setup: BurnSetup,
-    drives: Vec<Arc<dyn Drive>>,
+    drives: Vec<SetupDrive>,
+    /// The chosen drive's index.
+    chosen: usize,
+    /// Whether the user picked a drive; until then setup chooses the first
+    /// ready one.
+    picked: bool,
+    /// The chosen drive's ready disc, once read; and which drive the read
+    /// (finished or running) is for.
+    check: Option<Result<DiscCheck, DriveError>>,
+    checked: Option<usize>,
+    /// The chosen write speed, an index into [`Self::speeds`].
+    speed: usize,
+    speed_open: bool,
+    /// Eject when done: ticked each time the dialog opens, never saved.
+    eject: bool,
     phase: Phase,
     burn: Option<BurnHandle>,
     /// Holds focus inside the dialog when no button has it, so Escape and
@@ -102,6 +185,8 @@ pub struct BurnDialog {
     focus: FocusHandle,
     cancel_focus: FocusHandle,
     back_focus: FocusHandle,
+    _poll: Option<Task<()>>,
+    _check: Option<Task<()>>,
     _events: Option<Task<()>>,
 }
 
@@ -114,24 +199,187 @@ impl BurnDialog {
         setup: BurnSetup,
         cx: &mut Context<Self>,
     ) -> Self {
-        let drives = setup.drives.drives();
+        let drives: Vec<SetupDrive> = setup
+            .drives
+            .drives()
+            .into_iter()
+            .map(|drive| SetupDrive {
+                info: drive.info(),
+                drive,
+                status: None,
+            })
+            .collect();
+        let poll = (!drives.is_empty()).then(|| Self::poll(cx));
         Self {
             name,
             snapshot,
             setup,
             drives,
+            chosen: 0,
+            picked: false,
+            check: None,
+            checked: None,
+            speed: 0,
+            speed_open: false,
+            eject: BurnOptions::default().eject,
             phase: Phase::Setup,
             burn: None,
             focus: cx.focus_handle(),
             cancel_focus: cx.focus_handle(),
             back_focus: cx.focus_handle(),
+            _poll: poll,
+            _check: None,
             _events: None,
         }
+    }
+
+    /// Asks every drive what's in it now, then every [`POLL`], for as long
+    /// as setup shows. The drives answer off the UI thread.
+    fn poll(cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            loop {
+                let Ok(drives) = this.read_with(cx, |this, _| {
+                    this.drives
+                        .iter()
+                        .map(|d| d.drive.clone())
+                        .collect::<Vec<_>>()
+                }) else {
+                    break;
+                };
+                let statuses = cx
+                    .background_spawn(async move {
+                        drives.iter().map(|d| d.status()).collect::<Vec<_>>()
+                    })
+                    .await;
+                let polling = this.update(cx, |this, cx| this.take_statuses(statuses, cx));
+                if !matches!(polling, Ok(true)) {
+                    break;
+                }
+                cx.background_executor().timer(POLL).await;
+            }
+        })
+    }
+
+    /// Takes in a poll's statuses. Returns whether to keep polling.
+    fn take_statuses(&mut self, statuses: Vec<DiscStatus>, cx: &mut Context<Self>) -> bool {
+        if self.phase != Phase::Setup {
+            return false;
+        }
+        for (drive, status) in self.drives.iter_mut().zip(statuses) {
+            drive.status = Some(status);
+        }
+        if !self.picked
+            && let Some(ready) = self
+                .drives
+                .iter()
+                .position(|d| d.status.as_ref().is_some_and(DiscStatus::is_ready))
+            && ready != self.chosen
+        {
+            self.choose(ready, cx);
+        }
+        self.check_disc(cx);
+        cx.notify();
+        true
+    }
+
+    /// Chooses drive `ix`: its disc is read afresh, and the speed goes back
+    /// to MAX.
+    fn choose(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if ix != self.chosen {
+            self.chosen = ix;
+            self.check = None;
+            self.checked = None;
+            self._check = None;
+            self.speed = 0;
+            self.speed_open = false;
+        }
+        self.check_disc(cx);
+        cx.notify();
+    }
+
+    /// Reads the chosen drive's disc (what it holds, its speeds) once it's
+    /// ready; forgets it when it no longer is.
+    fn check_disc(&mut self, cx: &mut Context<Self>) {
+        let Some(chosen) = self.drives.get(self.chosen) else {
+            return;
+        };
+        let ready = chosen.status.as_ref().is_some_and(DiscStatus::is_ready);
+        if !ready {
+            self.check = None;
+            self.checked = None;
+            self._check = None;
+            self.speed = 0;
+            return;
+        }
+        if self.checked == Some(self.chosen) {
+            return;
+        }
+        let ix = self.chosen;
+        let drive = chosen.drive.clone();
+        self.checked = Some(ix);
+        self._check = Some(cx.spawn(async move |this, cx| {
+            let check = cx
+                .background_spawn(async move { DiscCheck::read(&*drive) })
+                .await;
+            this.update(cx, |this, cx| {
+                if this.checked == Some(ix) {
+                    this.check = Some(check);
+                    cx.notify();
+                }
+            })
+            .ok();
+        }));
+    }
+
+    /// The setup footer: how the project fits, or why Burn is off.
+    pub fn footer(&self) -> Footer {
+        let chosen = self.drives.get(self.chosen).map(|d| Chosen {
+            letter: &d.info.letter,
+            status: d.status.as_ref(),
+            check: self.check.as_ref(),
+        });
+        Footer::new(chosen, self.snapshot.layout().used_sectors())
+    }
+
+    /// MAX, then the chosen disc's speeds.
+    fn speeds(&self) -> Vec<SpeedOption> {
+        match &self.check {
+            Some(Ok(check)) => speed_options(&check.write_speeds),
+            _ => speed_options(&[]),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn badges(&self) -> Vec<Option<Badge>> {
+        self.drives
+            .iter()
+            .map(|d| d.status.as_ref().map(DiscStatus::badge))
+            .collect()
+    }
+
+    #[cfg(test)]
+    pub fn chosen(&self) -> Option<usize> {
+        (!self.drives.is_empty()).then_some(self.chosen)
+    }
+
+    #[cfg(test)]
+    pub fn speed_labels(&self) -> Vec<String> {
+        self.speeds().into_iter().map(|s| s.label).collect()
+    }
+
+    #[cfg(test)]
+    pub fn eject(&self) -> bool {
+        self.eject
     }
 
     /// Focus it when the dialog opens, so its keys work.
     pub fn focus_handle(&self) -> FocusHandle {
         self.focus.clone()
+    }
+
+    /// Whether a cancelled burn is waiting for the drive to let go.
+    pub fn is_stopping(&self) -> bool {
+        matches!(self.phase, Phase::Stopping { .. })
     }
 
     #[cfg(test)]
@@ -149,15 +397,88 @@ impl BurnDialog {
         self.burn.as_ref()?.cache_dir()
     }
 
-    /// The drive to burn to: the first one, until setup offers a choice.
+    /// The drive to burn to, when Burn is on.
     fn drive(&self) -> Option<Arc<dyn Drive>> {
-        self.drives.first().cloned()
+        if self.footer().reason().is_some() {
+            return None;
+        }
+        self.drives.get(self.chosen).map(|d| d.drive.clone())
     }
 
     fn close(&mut self, cx: &mut Context<Self>) {
         if self.phase.can_close() {
             cx.emit(BurnDialogEvent::Closed);
         }
+    }
+
+    /// Cancel while burning. Converting stops at once and goes back to
+    /// setup; once the drive has the disc, it asks first.
+    fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.phase.is_burning() {
+            return;
+        }
+        if matches!(self.phase, Phase::Converting { .. })
+            && self.burn.as_ref().is_some_and(BurnHandle::stop_converting)
+        {
+            self.back_to_setup(window, cx);
+            return;
+        }
+        let answer = window.prompt(
+            PromptLevel::Critical,
+            CONFIRM_CANCEL,
+            Some(CONFIRM_CANCEL_DETAIL),
+            &[
+                PromptButton::ok("Cancel burn"),
+                PromptButton::cancel("Keep burning"),
+            ],
+            cx,
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = answer.await;
+            this.update_in(cx, |this, window, cx| {
+                if answer == Ok(CANCEL_BURN) {
+                    this.stop(cx);
+                }
+                window.focus(&this.focus, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Cancels the running burn, which ruins the disc once the drive has it,
+    /// and waits in Stopping for the drive to let go. Closing the window
+    /// mid-burn (#38) comes through here too.
+    pub fn stop(&mut self, cx: &mut Context<Self>) {
+        if !self.phase.is_burning() {
+            return;
+        }
+        let Some(burn) = &self.burn else {
+            return;
+        };
+        burn.cancel();
+        let percent = progress_of(&self.phase).map_or(0, |(_, percent, _)| percent);
+        self.phase = Phase::Stopping { percent };
+        cx.notify();
+    }
+
+    /// After a cancel while converting: the burn's thread ends at its next
+    /// block, then its cache is deleted, off the UI thread.
+    fn back_to_setup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self._events = None;
+        if let Some(burn) = self.burn.take() {
+            std::thread::Builder::new()
+                .name("burnarr cancel".into())
+                .spawn(move || drop(burn))
+                .ok();
+        }
+        self.phase = Phase::Setup;
+        // Setup is back: so is its polling.
+        if !self.drives.is_empty() {
+            self._poll = Some(Self::poll(cx));
+        }
+        window.focus(&self.focus, cx);
+        cx.notify();
     }
 
     /// Burn: runs the whole pipeline on the burn's own thread. Its events
@@ -169,14 +490,35 @@ impl BurnDialog {
         if self.phase != Phase::Setup {
             return;
         }
+        let options = BurnOptions {
+            speed: self
+                .speeds()
+                .get(self.speed)
+                .map(|option| option.speed)
+                .unwrap_or_default(),
+            eject: self.eject,
+        };
+        // Setup is gone: so is its polling.
+        self._poll = None;
+        self._check = None;
+        self.speed_open = false;
         let (tx, mut rx) = futures::channel::mpsc::unbounded();
         let root = self.setup.cache_root.clone();
+        #[cfg(test)]
+        let observer = self.setup.observer.clone();
         self.burn = Some(BurnJob::start_in(
             &root,
             drive,
             self.snapshot.clone(),
+            options,
             move |event| {
+                #[cfg(test)]
+                let seen = event.clone();
                 tx.unbounded_send(event).ok();
+                #[cfg(test)]
+                if let Some(observer) = &observer {
+                    observer(&seen);
+                }
             },
         ));
         // Drained once a frame rather than awaited: progress arrives faster
@@ -193,7 +535,10 @@ impl BurnDialog {
                 };
                 if let Some(event) = latest {
                     let applied = this.update_in(cx, |this, window, cx| {
-                        this.phase = Phase::from(event);
+                        let Some(next) = this.phase.after(event) else {
+                            return;
+                        };
+                        this.phase = next;
                         if matches!(this.phase, Phase::Done(_) | Phase::Failed(_)) {
                             window.focus(&this.back_focus, cx);
                         }
@@ -239,11 +584,13 @@ impl BurnDialog {
             .child(TrackedText::new(self.snapshot.summary(), readout).color(color::NEON_OK))
     }
 
-    /// The drives, as choice cards; the first is the one burned to.
-    fn drive_picker(&self) -> impl IntoElement {
+    /// The drives, as choice cards with their badges.
+    fn drive_picker(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let legend = TrackedText::new("Choose a drive with a blank disc", typography::LABEL)
             .color(color::TEXT_MUTED);
         div()
+            .id("burn-drives")
+            .role(gpui::Role::RadioGroup)
             .flex()
             .flex_col()
             .gap(px(10.))
@@ -258,9 +605,77 @@ impl BurnDialog {
                 )
             })
             .children(self.drives.iter().enumerate().map(|(ix, drive)| {
-                let info = drive.info();
-                choice(ix, info.letter, info.name, ix == 0)
+                let chosen = ix == self.chosen;
+                let detail = drive.status.as_ref().map(|status| {
+                    match (&self.check, chosen && status.is_ready()) {
+                        (Some(Ok(check)), true) => format!(
+                            "{} · {}",
+                            status.detail(),
+                            time_text(check.holds() / SECTORS_PER_SECOND)
+                        ),
+                        _ => status.detail().to_owned(),
+                    }
+                });
+                Choice::new(
+                    format!("burn-drive-{ix}"),
+                    drive.info.letter.clone(),
+                    drive.info.name.clone(),
+                    chosen,
+                )
+                .when_some(detail, Choice::detail)
+                .when_some(drive.status.as_ref(), |card, status| {
+                    let badge = status.badge();
+                    card.badge(burnarr_ui::Badge::new(badge.label(), badge_tone(badge)))
+                })
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.picked = true;
+                    this.choose(ix, cx);
+                }))
             }))
+    }
+
+    /// Write speed and Eject when done.
+    fn options(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let labels = self
+            .speeds()
+            .into_iter()
+            .map(|option| SharedString::from(option.label))
+            .collect();
+        div()
+            .flex()
+            .items_end()
+            .gap(space::S4)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .flex_1()
+                    .child(
+                        TrackedText::new("Write speed", typography::LABEL).color(color::TEXT_MUTED),
+                    )
+                    .child(
+                        ReadoutSelect::new("burn-speed", "Write speed", labels, self.speed)
+                            .open(self.speed_open)
+                            .on_open(cx.listener(|this, open: &bool, _, cx| {
+                                this.speed_open = *open;
+                                cx.notify();
+                            }))
+                            .on_select(cx.listener(|this, ix: &usize, _, cx| {
+                                this.speed = *ix;
+                                this.speed_open = false;
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(div().flex_1().child(
+                Check::new("burn-eject", "Eject when done", self.eject).on_click(cx.listener(
+                    |this, _: &ClickEvent, _, cx| {
+                        this.eject = !this.eject;
+                        cx.notify();
+                    },
+                )),
+            ))
     }
 
     /// The burn's progress: phase label, percentage, bar, current track.
@@ -281,6 +696,12 @@ impl BurnDialog {
             _ => None,
         };
         let disc_involved = tone == ProgressTone::Burn;
+        let stopping = self.is_stopping();
+        let note = if stopping {
+            "Stopping… the drive may take a few minutes"
+        } else {
+            "Keep the computer awake and the drive closed. Cancelling now leaves an unusable CD-R."
+        };
         div()
             .debug_selector(|| "burn-progress".into())
             .flex()
@@ -323,13 +744,15 @@ impl BurnDialog {
             .when(disc_involved, |el| {
                 el.child(
                     div()
+                        .when(stopping, |el| el.debug_selector(|| "burn-stopping".into()))
                         .font_family(font::UI)
                         .text_size(px(14.))
-                        .text_color(color::TEXT_MUTED)
-                        .child(
-                            "Keep the computer awake and the drive closed. Cancelling now \
-                             leaves an unusable CD-R.",
-                        ),
+                        .text_color(if stopping {
+                            color::TEXT_PRIMARY
+                        } else {
+                            color::TEXT_MUTED
+                        })
+                        .child(note),
                 )
             })
     }
@@ -373,72 +796,6 @@ impl BurnDialog {
     }
 }
 
-/// `.choice`: one drive. Only the first can be chosen until setup gains
-/// badges and picking (#33).
-fn choice(ix: usize, letter: String, name: String, checked: bool) -> impl IntoElement {
-    let ring = if checked {
-        color::NEON_CYAN
-    } else {
-        color::DENIM_300
-    };
-    div()
-        .debug_selector(move || format!("burn-drive-{ix}"))
-        .flex()
-        .items_center()
-        .gap(px(14.))
-        .min_h(px(68.))
-        .px(space::S4)
-        .py(space::S3)
-        .border_2()
-        .rounded(radius::MD)
-        .map(|el| {
-            if checked {
-                el.border_color(color::NEON_CYAN).bg(color::DENIM_600)
-            } else {
-                el.border_color(color::DENIM_500).bg(color::DENIM_900)
-            }
-        })
-        .child(
-            div()
-                .flex_none()
-                .size(px(20.))
-                .rounded(radius::PILL)
-                .border_2()
-                .border_color(ring)
-                .flex()
-                .items_center()
-                .justify_center()
-                .when(checked, |el| {
-                    el.child(
-                        div()
-                            .size(px(10.))
-                            .rounded(radius::PILL)
-                            .bg(color::NEON_CYAN),
-                    )
-                }),
-        )
-        .child(
-            div().w(px(40.)).flex_none().child(
-                TrackedText::new(
-                    letter,
-                    TypeStyle {
-                        size: px(34.),
-                        line_height: 1.,
-                        ..typography::READOUT
-                    },
-                )
-                .color(ring),
-            ),
-        )
-        .child(
-            typography::ROW_TITLE
-                .apply(div())
-                .flex_1()
-                .min_w_0()
-                .child(SharedString::from(name)),
-        )
-}
-
 impl Render for BurnDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut dialog = Dialog::new("Burn disc")
@@ -448,16 +805,25 @@ impl Render for BurnDialog {
         let mut focus_order = Vec::new();
         match self.phase.clone() {
             Phase::Setup => {
-                let reason = self
-                    .drives
-                    .is_empty()
-                    .then_some("Connect a drive that can burn CDs");
+                let footer = self.footer();
+                let reason = footer.reason().map(str::to_owned);
+                let footer_color = if reason.is_some() {
+                    color::NEON_WARN
+                } else {
+                    color::TEXT_MUTED
+                };
                 dialog = dialog
                     .child(self.summary_well())
-                    .child(self.drive_picker())
-                    .when_some(reason, |dialog, reason| {
-                        dialog.status(div().text_color(color::NEON_WARN).child(reason))
+                    .child(self.drive_picker(cx))
+                    .when(!self.drives.is_empty(), |dialog| {
+                        dialog.child(self.options(cx))
                     })
+                    .status(
+                        div()
+                            .debug_selector(|| "burn-footer".into())
+                            .text_color(footer_color)
+                            .child(footer.text().to_owned()),
+                    )
                     .action(
                         div().debug_selector(|| "burn-cancel".into()).child(
                             Button::secondary("burn-cancel", "Cancel")
@@ -483,18 +849,33 @@ impl Render for BurnDialog {
                 focus_order.push(self.back_focus.clone());
             }
             Phase::Failed(failure) => {
+                let (title, body) = failure_copy(&failure);
+                let alert = Alert::error(title);
+                let alert = match body {
+                    Some(body) => alert.body(body),
+                    None => alert,
+                };
                 dialog = dialog
-                    .child(
-                        div()
-                            .debug_selector(|| "burn-failed".into())
-                            .child(Alert::error(failure_title(&failure))),
-                    )
+                    .child(div().debug_selector(|| "burn-failed".into()).child(alert))
                     .action(self.back_button(cx));
                 focus_order.push(self.back_focus.clone());
             }
             burning => {
                 if let Some((label, percent, tone)) = progress_of(&burning) {
                     dialog = dialog.child(self.progress_block(label, percent, tone));
+                }
+                // Stopping has nothing to click: the drive decides when.
+                if burning.is_burning() {
+                    dialog = dialog.action(
+                        div().debug_selector(|| "burn-cancel".into()).child(
+                            Button::secondary("burn-cancel", "Cancel")
+                                .focus(&self.cancel_focus)
+                                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                    this.cancel(window, cx)
+                                })),
+                        ),
+                    );
+                    focus_order.push(self.cancel_focus.clone());
                 }
             }
         }
@@ -551,5 +932,44 @@ mod tests {
             Some(("Finishing".into(), 100, ProgressTone::Burn))
         );
         assert_eq!(progress_of(&Phase::Setup), None);
+    }
+
+    #[test]
+    fn stopping_keeps_the_percentage_it_was_cancelled_at() {
+        assert_eq!(
+            progress_of(&Phase::Stopping { percent: 61 }),
+            Some(("Stopping".into(), 61, ProgressTone::Burn))
+        );
+    }
+
+    #[test]
+    fn once_stopping_only_the_result_gets_through() {
+        let stopping = Phase::Stopping { percent: 40 };
+        let writing = BurnEvent::Writing {
+            part: WritePart::LeadOut,
+            fraction: 0.9,
+        };
+        assert_eq!(stopping.after(writing.clone()), None);
+        assert_eq!(stopping.after(BurnEvent::Finishing), None);
+        assert_eq!(
+            stopping.after(BurnEvent::Failed(Failure::Cancelled)),
+            Some(Phase::Failed(Failure::Cancelled))
+        );
+        assert!(Phase::Preparing.after(writing).is_some());
+    }
+
+    #[test]
+    fn a_cancelled_write_fails_with_the_cancelled_title_and_body() {
+        let failure = Failure::Write(burnarr_burn::WriteFailure {
+            disc: DiscState::Ruined,
+            error: burnarr_burn::DriveError::Cancelled,
+        });
+        assert_eq!(
+            failure_copy(&failure),
+            (
+                "Burn cancelled · this CD-R can't be used",
+                Some("Insert a new blank CD-R to burn again.")
+            )
+        );
     }
 }

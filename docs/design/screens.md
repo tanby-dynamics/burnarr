@@ -59,10 +59,29 @@ Opened by the Burn button or Ctrl+B (only when Burn is on). Picks the drive and 
 |---|---|
 | Header | Flame icon and "Burn disc" (`.dialog__title--burn`); close button. |
 | Summary well | Project name and "N TRK · mm:ss · GAPLESS" (or "· 2-SECOND GAPS") as readouts; the time is the project's used capacity. |
-| Drive picker | Legend "Choose a drive with a blank disc", then one [choice card](components.md#choice-cards) per drive: letter, drive name, disc detail ("Blank CD-R · 80 min · 700 MB"), badge (READY, NEEDS ERASE, NO DISC, DISC FULL). The first ready drive is preselected. A rewritable disc with data reveals "Erase this CD-RW before burning (everything on it is lost)" (`.check--warn`). |
-| Options | Write speed (readout select: MAX, 24×, 16×, 8× · safest) and Track gaps (Gapless (disc-at-once), 2 second gaps) side by side; checkboxes Verify after burning, Write CD-Text, Eject when done. In the MVP, Track gaps is gone: the gap mode is set in the main window's footer. |
-| Footer | Left: the situation ("33:32 fits on this disc · 46:28 spare") or the reason Burn is off ("Insert a blank CD-R in drive G:", "Tick “Erase” to reuse this CD-RW") in yellow. Right: Cancel, then Burn (compact). |
+| Drive picker | Legend "Choose a drive with a blank disc", then one [choice card](components.md#choice-cards) per drive: letter, drive name, disc detail ("Blank CD-R · 79:59" once the chosen disc has been read, "Tray empty", "Disc has data"…), [badge](components.md#badges): READY (lime), NO DISC (muted), NOT BLANK (yellow), NOT SUPPORTED (red), BUSY (yellow). Each drive's status is polled about every 2 s while setup shows, and only then. The first ready drive is chosen until the user picks one; an unready drive can still be picked, to see why. NEEDS ERASE, DISC FULL and the Erase checkbox are not in the MVP. |
+| Options | Write speed (readout select: MAX, the default, then each speed the drive reports for the disc, fastest first, as "24×", the slowest marked "4× · safest"; choosing another drive goes back to MAX) beside the Eject when done checkbox (ticked each time the dialog opens, never saved; it ejects only after a successful burn). Not in the MVP: Track gaps (set in the main window's footer), Verify after burning, Write CD-Text. |
+| Footer | Left: the situation in muted text ("33:32 fits on this disc · 46:28 spare") or, in yellow, the reason Burn is off (see the table below). Right: Cancel, then Burn (compact). Burn is off while a reason shows. |
 
+Footer reasons for the chosen drive (G: here), the first that applies:
+
+| Badge | Case | Footer reason |
+|---|---|---|
+| (none) | No drives | Connect a drive that can burn CDs |
+| (none yet) | Status not read yet | Checking drive G:… |
+| NO DISC | Empty tray | Insert a blank CD-R in drive G: |
+| NOT BLANK | Any disc with data (a burned audio CD reads as CD-ROM) | The disc in drive G: isn't blank · insert a blank CD-R |
+| NOT SUPPORTED | Drive can't burn audio disc-at-once | Drive G: can't burn audio CDs · choose another drive |
+| NOT SUPPORTED | DVD, BD, … | Drive G: holds a disc burnarr can't burn to · insert a blank CD-R |
+| NOT SUPPORTED | Upside down | The disc in drive G: is upside down · turn it label side up |
+| NOT SUPPORTED | Write-protected | The disc in drive G: is write-protected · insert a blank CD-R |
+| BUSY | Another app holds it | Drive G: is in use by Windows Media Player · close it to burn here ("another app" when Windows doesn't say which) |
+| BUSY | Still finishing an earlier job | Drive G: is still finishing an earlier job · if it stays busy, eject the disc |
+| READY | Reading the disc | Checking the disc in drive G:… |
+| READY | The project doesn't fit | This disc holds 74:00 · the project needs 78:10 |
+| READY | Reading the disc failed | Couldn't read the disc in drive G: · eject it and insert it again |
+
+Choosing a ready drive reads what its disc really holds (its last possible lead-out start, plus track 1's 2-second pregap), which replaces the nominal 80:00: "holds" rounds down, "needs" and the used time round up, and spare rounds down.
 Phases:
 
 1. **Setup:** as above. With no drive at all, the picker reads "No drive that can burn CDs" and the footer says "Connect a drive that can burn CDs". Cancel and Escape close the dialog.
@@ -72,11 +91,28 @@ Phases:
    - **Writing** ("WRITING LEAD-IN", "WRITING TRACK 4 OF 8", "WRITING LEAD-OUT"): the percentage of the whole job, lead-in and lead-out included; while a track is written, the current track readout ("04 · DENIM HEART") sits under the bar. A 2-second gap counts as part of the track after it.
    - **Finishing** ("FINISHING", 100%): the drive is closing the disc.
 
-   From Preparing on, "Keep the computer awake and the drive closed. Cancelling now leaves an unusable CD-R." sits under the bar. Escape does nothing while burning; Cancel and its confirmation are described in [Burning](patterns.md#burning).
+   From Preparing on, "Keep the computer awake and the drive closed. Cancelling now leaves an unusable CD-R." sits under the bar. The footer holds only Cancel (secondary). Escape does nothing while burning; Cancel and its confirmation are described in [Burning](patterns.md#burning).
+   - **Stopping** (after Cancel burn is confirmed): the bar and percentage hold, the label reads "STOPPING" and the line under the bar reads "Stopping… the drive may take a few minutes". The footer is empty and the window's close button is off until the drive lets go; then Failed.
 3. **Done:** lime check-circle, "Disc ready", "8 tracks written on drive E:." The footer button becomes "Back to project", which closes the dialog. No verify in the MVP.
-4. **Failed:** red alert with the cause and a suggestion; footer offers "Try again" (primary) and "Back to project".
+4. **Failed:** red alert, its title naming what happened and its body what to do (a cancel: "Burn cancelled · this CD-R can't be used" over "Insert a new blank CD-R to burn again."); footer offers "Try again" (primary) and "Back to project".
 
 The converted audio stays cached while the dialog is open and is deleted when it closes.
+
+## About dialog
+
+Source: [`mockups/TrackList.dc.html`](mockups/TrackList.dc.html) (Help › About Burnarr…)
+
+Help › About Burnarr… opens a [dialog](components.md#dialog) over the main window, with the usual scrim, inertness and focus rules ([Dialogs](patterns.md#dialogs)).
+
+| Region | Contents |
+|---|---|
+| Header | Title "About Burnarr", cyan, no icon. |
+| Body | The logo and the "BURNARR" wordmark at `type-display-xl` in `neon-cyan` with its soft glow, then "Version 0.1.0" (the app's version) in `type-small` muted text. Below, the label "LICENCE NOTICES" over a scrolling `.well` that fills the height the window leaves (160 to 440px). |
+| Footer | **Close** (primary, focused when the dialog opens). |
+
+The well's notices, in order: Burnarr's own licence (MIT); the SIL Open Font License for each bundled font (Audiowide, Chakra Petch, VT323); Symphonia's MPL-2.0, with a "Source code for symphonia-core 0.6.1: https://github.com/pdeljanov/Symphonia, and https://crates.io/crates/symphonia-core/0.6.1" line per crate; then every other dependency. Each notice is the crates it covers ("anyhow 1.0.100, gpui 0.3.0, …", `type-row-title`), their licence expressions (`type-small`, cyan), any source line (`type-small`, `text-body`) and the licence text (`type-small`, muted). Crates that ship the same licence text share one notice. The list is generated when the app is built, from the dependency tree, so a new dependency appears without anyone editing it.
+
+Close or Escape closes the dialog and gives focus back to the main window.
 
 ## Screens not designed yet
 
@@ -85,5 +121,4 @@ When designing these, follow the [steps in the README](README.md#designing-a-new
 - Track details editor (title, artist for CD-Text; F2).
 - Settings (tabs: Burning, Audio, Drives).
 - Erase disc confirm and progress.
-- About window.
 - First-run / no drives found.

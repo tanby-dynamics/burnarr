@@ -12,6 +12,7 @@ use crate::RawProgress;
 use crate::drive::{
     Cancel, DiscState, DiscStatus, Drive, DriveError, DriveInfo, DriveList, WriteFailure,
 };
+use crate::setup::WriteSpeed;
 
 /// Sectors of lead-in before track 1's pregap, as a real 80-minute CD-R
 /// reported them (the IMAPI2 probe, #13).
@@ -20,6 +21,9 @@ const LEAD_IN: u64 = 11_484;
 const LEAD_OUT: u64 = 6_750;
 /// What a real 80-minute CD-R holds.
 const FREE_SECTORS: u64 = 359_846;
+/// The speeds the same drive offered for that disc, in sectors a second:
+/// 24×, 16×, 12×, 8× and 4×.
+const WRITE_SPEEDS: [u32; 5] = [1800, 1199, 900, 599, 300];
 
 /// What a [`FakeDrive`] was asked to write.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,6 +33,7 @@ pub struct Written {
     pub files: Vec<PathBuf>,
     /// Each file's content, read as the write began.
     pub tracks: Vec<Vec<u8>>,
+    pub speed: WriteSpeed,
 }
 
 #[derive(Debug)]
@@ -36,14 +41,17 @@ struct Script {
     statuses: VecDeque<DiscStatus>,
     status: DiscStatus,
     free_sectors: u64,
+    write_speeds: Vec<u32>,
     step: u64,
     delay: Duration,
     fail_before_writing: Option<DriveError>,
     fail_at: Option<(i64, DriveError)>,
     written: Option<Written>,
+    status_reads: usize,
+    ejects: usize,
 }
 
-/// A scriptable drive that records what it was asked to write. Clones share
+/// A scriptable drive that records what it was asked to do. Clones share
 /// the script and the record, so a test keeps one to look at afterwards.
 #[derive(Clone, Debug)]
 pub struct FakeDrive {
@@ -65,11 +73,14 @@ impl FakeDrive {
                 statuses: VecDeque::new(),
                 status: DiscStatus::Ready { rewritable: false },
                 free_sectors: FREE_SECTORS,
+                write_speeds: WRITE_SPEEDS.to_vec(),
                 step: 75,
                 delay: Duration::ZERO,
                 fail_before_writing: None,
                 fail_at: None,
                 written: None,
+                status_reads: 0,
+                ejects: 0,
             })),
         }
     }
@@ -86,6 +97,11 @@ impl FakeDrive {
 
     pub fn with_free_sectors(self, sectors: u64) -> Self {
         self.edit(|s| s.free_sectors = sectors)
+    }
+
+    /// The speeds it offers, in sectors a second.
+    pub fn with_write_speeds(self, speeds: impl IntoIterator<Item = u32>) -> Self {
+        self.edit(|s| s.write_speeds = speeds.into_iter().collect())
     }
 
     /// Reports progress every `sectors` sectors.
@@ -112,6 +128,16 @@ impl FakeDrive {
     pub fn written(&self) -> Option<Written> {
         self.script.lock().unwrap().written.clone()
     }
+
+    /// How many times `status()` has been asked.
+    pub fn status_reads(&self) -> usize {
+        self.script.lock().unwrap().status_reads
+    }
+
+    /// How many times the tray was opened.
+    pub fn ejects(&self) -> usize {
+        self.script.lock().unwrap().ejects
+    }
 }
 
 impl Drive for FakeDrive {
@@ -121,6 +147,7 @@ impl Drive for FakeDrive {
 
     fn status(&self) -> DiscStatus {
         let mut script = self.script.lock().unwrap();
+        script.status_reads += 1;
         if let Some(next) = script.statuses.pop_front() {
             script.status = next;
         }
@@ -131,10 +158,15 @@ impl Drive for FakeDrive {
         Ok(self.script.lock().unwrap().free_sectors)
     }
 
+    fn write_speeds(&self) -> Vec<u32> {
+        self.script.lock().unwrap().write_speeds.clone()
+    }
+
     fn write(
         &self,
         layout: &DiscLayout,
         track_files: &[PathBuf],
+        speed: WriteSpeed,
         on_progress: &mut dyn FnMut(RawProgress),
         cancel: &Cancel,
     ) -> Result<(), WriteFailure> {
@@ -154,6 +186,7 @@ impl Drive for FakeDrive {
                 layout: layout.clone(),
                 files: track_files.to_vec(),
                 tracks,
+                speed,
             });
             (script.step, script.delay, script.fail_at.clone())
         };
@@ -185,6 +218,11 @@ impl Drive for FakeDrive {
             std::thread::sleep(delay);
             lba = (lba + step as i64).min(last);
         }
+    }
+
+    fn eject(&self) -> Result<(), DriveError> {
+        self.script.lock().unwrap().ejects += 1;
+        Ok(())
     }
 }
 

@@ -1,11 +1,19 @@
 // No console window behind the app in release builds on Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod about;
 mod burn_dialog;
 mod main_window;
 mod project_io;
 mod skipped;
 mod track_io;
+
+// The build script's notice generator, compiled again here so `cargo test`
+// covers it.
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../build/notices.rs"]
+mod notices;
 
 use std::path::PathBuf;
 

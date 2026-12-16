@@ -7,7 +7,8 @@ use burnarr_audio::ConvertError;
 
 use crate::cache::{Cache, default_cache_root};
 use crate::convert::{Stop, convert_tracks};
-use crate::drive::{Cancel, DiscState, Drive, WriteFailure};
+use crate::drive::{Cancel, DiscState, Drive, DriveError, WriteFailure};
+use crate::setup::WriteSpeed;
 use crate::snapshot::BurnSnapshot;
 use crate::{RawProgress, WritePart};
 
@@ -77,6 +78,37 @@ impl Failure {
             _ => DiscState::Untouched,
         }
     }
+
+    /// Whether the burn ended because it was cancelled: while converting
+    /// (the disc untouched) or while writing (the disc ruined).
+    pub fn is_cancelled(&self) -> bool {
+        matches!(
+            self,
+            Failure::Cancelled
+                | Failure::Write(WriteFailure {
+                    error: DriveError::Cancelled,
+                    ..
+                })
+        )
+    }
+}
+
+/// The setup choices a burn runs with. Never saved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BurnOptions {
+    pub speed: WriteSpeed,
+    /// Opens the tray once the burn has succeeded (never after a failure).
+    pub eject: bool,
+}
+
+impl Default for BurnOptions {
+    /// What setup starts with: MAX, and Eject when done ticked.
+    fn default() -> Self {
+        Self {
+            speed: WriteSpeed::Max,
+            eject: true,
+        }
+    }
 }
 
 /// Runs burns.
@@ -89,9 +121,10 @@ impl BurnJob {
     pub fn start(
         drive: Arc<dyn Drive>,
         snapshot: BurnSnapshot,
+        options: BurnOptions,
         sink: impl FnMut(BurnEvent) + Send + 'static,
     ) -> BurnHandle {
-        Self::start_in(&default_cache_root(), drive, snapshot, sink)
+        Self::start_in(&default_cache_root(), drive, snapshot, options, sink)
     }
 
     /// [`BurnJob::start`], with the cache under `cache_root`.
@@ -99,16 +132,36 @@ impl BurnJob {
         cache_root: &Path,
         drive: Arc<dyn Drive>,
         snapshot: BurnSnapshot,
+        options: BurnOptions,
         mut sink: impl FnMut(BurnEvent) + Send + 'static,
     ) -> BurnHandle {
         let cancel = Cancel::default();
         let cache = Arc::new(Mutex::new(None));
+        let writing = Arc::new(Mutex::new(false));
         let thread = {
             let (cancel, cache, root) = (cancel.clone(), cache.clone(), cache_root.to_owned());
+            let writing = writing.clone();
             std::thread::Builder::new()
                 .name("burnarr burn".into())
                 .spawn(move || {
-                    let event = match run(&root, &*drive, &snapshot, &cancel, &cache, &mut sink) {
+                    let stages = Stages {
+                        cancel: &cancel,
+                        writing: &writing,
+                    };
+                    let result = run(
+                        &root,
+                        &*drive,
+                        &snapshot,
+                        options.speed,
+                        stages,
+                        &cache,
+                        &mut sink,
+                    );
+                    if result.is_ok() && options.eject {
+                        // The disc is burned whether or not the tray opens.
+                        drive.eject().ok();
+                    }
+                    let event = match result {
                         Ok(()) => BurnEvent::Done(Done {
                             tracks: snapshot.tracks().len(),
                             drive: drive.info().letter,
@@ -121,10 +174,19 @@ impl BurnJob {
         };
         BurnHandle {
             cancel,
+            writing,
             thread: Some(thread),
             cache,
         }
     }
+}
+
+/// The burn's cancel flag, and whether the drive has been handed the disc:
+/// once it has, a cancel ruins the disc.
+#[derive(Clone, Copy)]
+struct Stages<'a> {
+    cancel: &'a Cancel,
+    writing: &'a Mutex<bool>,
 }
 
 /// The whole pipeline: convert everything, then write.
@@ -132,7 +194,8 @@ fn run(
     root: &Path,
     drive: &dyn Drive,
     snapshot: &BurnSnapshot,
-    cancel: &Cancel,
+    speed: WriteSpeed,
+    Stages { cancel, writing }: Stages,
     slot: &Mutex<Option<Cache>>,
     sink: &mut dyn FnMut(BurnEvent),
 ) -> Result<(), Failure> {
@@ -148,6 +211,15 @@ fn run(
         Stop::Cancelled => Failure::Cancelled,
     })?;
 
+    // A stop that came after the last track converted still leaves the
+    // disc alone; after this, only a cancel can stop the burn.
+    {
+        let mut writing = writing.lock().unwrap();
+        if cancel.is_set() {
+            return Err(Failure::Cancelled);
+        }
+        *writing = true;
+    }
     sink(BurnEvent::Preparing);
     let layout = snapshot.layout();
     let mut finishing = false;
@@ -155,6 +227,7 @@ fn run(
         .write(
             layout,
             &files,
+            speed,
             &mut |progress: RawProgress| {
                 if finishing {
                     return;
@@ -177,6 +250,8 @@ fn run(
 /// dropping it waits for the burn's thread, so for the drive.
 pub struct BurnHandle {
     cancel: Cancel,
+    /// Set once the drive has the disc.
+    writing: Arc<Mutex<bool>>,
     thread: Option<JoinHandle<()>>,
     cache: Arc<Mutex<Option<Cache>>>,
 }
@@ -186,6 +261,18 @@ impl BurnHandle {
     /// progress event while writing, which ruins the disc.
     pub fn cancel(&self) {
         self.cancel.set();
+    }
+
+    /// Stops the burn if it is still converting, so the disc is never
+    /// touched, and says whether it was. Once the drive has the disc this
+    /// does nothing: stopping then is [`BurnHandle::cancel`], which ruins
+    /// the disc.
+    pub fn stop_converting(&self) -> bool {
+        let writing = self.writing.lock().unwrap();
+        if !*writing {
+            self.cancel.set();
+        }
+        !*writing
     }
 
     pub fn is_finished(&self) -> bool {

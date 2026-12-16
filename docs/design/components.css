@@ -64,6 +64,8 @@ body {
 }
 .window-controls__btn svg { width: 16px; height: 16px; }
 .window-controls__btn:hover { background: var(--denim-600); color: var(--text-primary); }
+/* Off while a cancelled burn waits for the drive: dimmed, no hover. */
+.window-controls__btn:disabled, .window-controls__btn:disabled:hover { background: none; color: var(--denim-300); }
 .wordmark {
   font: 400 18px/1 var(--font-display);
   color: var(--neon-cyan);
@@ -224,6 +226,9 @@ body {
 }
 .alert svg { flex: none; width: 20px; height: 20px; margin-top: 1px; }
 .alert__text { flex: 1; min-width: 0; color: var(--text-primary); }
+/* Title-plus-body form (a failed burn): the title names what happened, the body says what to do. */
+.alert__title { display: block; font-weight: 600; }
+.alert__body { display: block; margin-top: var(--space-1); color: var(--text-body); }
 /* Close button on a dismissable alert: a full target that reaches into the padding. */
 .alert__dismiss {
   flex: none; width: var(--target-min); height: var(--target-min);

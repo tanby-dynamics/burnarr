@@ -147,7 +147,7 @@ impl Capacity {
 
 /// `mm:ss`, with minutes running past 59 as on a CD player (an 80-minute
 /// disc reads 80:00), then `h:mm:ss` once minutes would need three digits.
-fn time_text(seconds: u64) -> String {
+pub fn time_text(seconds: u64) -> String {
     let minutes = seconds / 60;
     if minutes > 99 {
         format!("{}:{:02}:{:02}", seconds / 3600, minutes % 60, seconds % 60)

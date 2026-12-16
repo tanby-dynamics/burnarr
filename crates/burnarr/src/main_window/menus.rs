@@ -4,7 +4,9 @@
 
 use burnarr_project::{Direction, TrackId};
 use burnarr_ui::{ContextMenu, FocusMenuBar, Menu, MenuBar, MenuItem, OpenMenu};
-use gpui::{App, Context, KeyBinding, Pixels, Point, Window, actions, prelude::*};
+use gpui::{App, Context, Focusable, KeyBinding, Pixels, Point, Window, actions, prelude::*};
+
+use crate::about::{self, AboutDialog};
 
 use super::project_file::{NewProject, OpenProject, SaveProject, SaveProjectAs};
 use super::{AddFolder, AddTracks, MainWindow, MoveDown, MoveUp, Remove, SelectAll};
@@ -42,7 +44,25 @@ pub fn bind_keys(cx: &mut App) {
 impl MainWindow {
     /// Whether a modal is open: the menus and app shortcuts are inert.
     pub(super) fn modal_open(&self, window: &Window) -> bool {
-        window.has_active_prompt() || self.is_locked()
+        window.has_active_prompt() || self.is_locked() || self.about.is_some()
+    }
+
+    /// Help › About Burnarr…: opens the About dialog with Close focused.
+    /// Closing it gives focus back to the window.
+    fn open_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.modal_open(window) {
+            return;
+        }
+        let about = cx.new(AboutDialog::new);
+        cx.subscribe_in(&about, window, |this, _, _: &about::Closed, window, cx| {
+            this.about = None;
+            window.focus(&this.focus, cx);
+            cx.notify();
+        })
+        .detach();
+        window.focus(&about.focus_handle(cx), cx);
+        self.about = Some(about);
+        cx.notify();
     }
 
     /// The menu bar, inert while a modal is open.
@@ -153,8 +173,7 @@ impl MainWindow {
         .on_action(cx.listener(|this, _: &Exit, window, cx| this.close(window, cx)))
         // Burn… and Ctrl+B open the Burn dialog, unless Burn is off.
         .on_action(cx.listener(|this, _: &Burn, window, cx| this.open_burn_dialog(window, cx)))
-        // About opens the About dialog, which comes with its own ticket.
-        .on_action(|_: &About, _, _| {})
+        .on_action(cx.listener(|this, _: &About, window, cx| this.open_about(window, cx)))
     }
 }
 
@@ -455,6 +474,54 @@ mod tests {
         click(cx, "menu-item-Exit".into());
         assert!(cx.update(|window, _| window.has_active_prompt()));
         assert!(shown(cx, "prompt: Save changes to Untitled?".into()));
+    }
+
+    fn open_about(cx: &mut VisualTestContext) {
+        click(cx, "menu-Help".into());
+        click(cx, "menu-item-About Burnarr…".into());
+    }
+
+    #[gpui::test]
+    fn help_about_shows_the_wordmark_version_and_notices_until_close(cx: &mut TestAppContext) {
+        let (view, cx) = with_tracks(cx, 2);
+        open_about(cx);
+        assert!(shown(cx, "about-dialog".into()));
+        assert!(shown(cx, "about-wordmark".into()));
+        assert!(shown(
+            cx,
+            format!("about-version: Version {}", env!("CARGO_PKG_VERSION"))
+        ));
+        // The well starts with Burnarr's own licence.
+        assert!(shown(cx, "about-notice: Burnarr".into()));
+
+        click(cx, "about-close".into());
+        assert!(!shown(cx, "about-dialog".into()));
+        // Focus is back on the list.
+        cx.simulate_keystrokes("home");
+        assert_eq!(selected(&view, cx), [1]);
+    }
+
+    #[gpui::test]
+    fn escape_closes_about(cx: &mut TestAppContext) {
+        let (_view, cx) = with_tracks(cx, 0);
+        cx.simulate_keystrokes("alt-h enter");
+        assert!(shown(cx, "about-dialog".into()));
+        cx.simulate_keystrokes("escape");
+        assert!(!shown(cx, "about-dialog".into()));
+    }
+
+    #[gpui::test]
+    fn menus_and_shortcuts_are_inert_while_about_is_open(cx: &mut TestAppContext) {
+        let (view, cx) = with_tracks(cx, 2);
+        cx.simulate_keystrokes("home");
+        open_about(cx);
+        cx.simulate_keystrokes("alt-f");
+        assert!(!shown(cx, "menu-open-File".into()));
+        click(cx, "menu-Edit".into());
+        assert!(!shown(cx, "menu-open-Edit".into()));
+        cx.simulate_keystrokes("ctrl-a");
+        assert_eq!(selected(&view, cx), [1]);
+        assert!(shown(cx, "about-dialog".into()));
     }
 
     #[gpui::test]

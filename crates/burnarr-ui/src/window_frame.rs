@@ -14,6 +14,7 @@ use crate::{
 pub struct WindowFrame {
     document: Option<SharedString>,
     menu_bar: Option<AnyElement>,
+    close_disabled: bool,
     children: Vec<AnyElement>,
 }
 
@@ -33,6 +34,12 @@ impl WindowFrame {
         self.menu_bar = Some(menu_bar.into_any_element());
         self
     }
+
+    /// Turns the title bar's close button off ([`TitleBar::close_disabled`]).
+    pub fn close_disabled(mut self, disabled: bool) -> Self {
+        self.close_disabled = disabled;
+        self
+    }
 }
 
 impl ParentElement for WindowFrame {
@@ -43,7 +50,7 @@ impl ParentElement for WindowFrame {
 
 impl RenderOnce for WindowFrame {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let mut title_bar = TitleBar::new();
+        let mut title_bar = TitleBar::new().close_disabled(self.close_disabled);
         if let Some(name) = self.document {
             title_bar = title_bar.document(name);
         }

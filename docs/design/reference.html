@@ -183,6 +183,7 @@
   <div class="grid" style="margin-top:20px">
     <div class="alert alert--warn" role="status"><svg aria-hidden="true"><use href="#i-warn"/></svg><span class="alert__text">77:10 of 80:00 used. Two more short tracks will fill the disc.</span></div>
     <div class="alert alert--error" role="alert"><svg aria-hidden="true"><use href="#i-error"/></svg><span class="alert__text">Burn failed at 61%: buffer underrun. Try a lower write speed.</span></div>
+<div class="alert alert--error" role="alert"><svg aria-hidden="true"><use href="#i-error"/></svg><span class="alert__text"><span class="alert__title">Burn cancelled · this CD-R can't be used</span><span class="alert__body">Insert a new blank CD-R to burn again.</span></span></div>
     <div class="alert alert--ok" role="status"><svg aria-hidden="true"><use href="#i-check-circle"/></svg><span class="alert__text">Disc verified. All 8 tracks match.</span></div>
     <div class="alert alert--warn" role="status"><svg aria-hidden="true"><use href="#i-warn"/></svg><span class="alert__text">5 files skipped: not audio (cover.jpg, notes.txt, scan.pdf and 2 more).</span><button class="alert__dismiss" type="button" aria-label="Dismiss"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
   </div>
@@ -341,6 +342,10 @@
       <button class="window-controls__btn" type="button" aria-label="Minimize"><svg aria-hidden="true"><use href="#i-minimize"/></svg></button>
       <button class="window-controls__btn" type="button" aria-label="Maximize"><svg aria-hidden="true"><use href="#i-maximize"/></svg></button>
       <button class="window-controls__btn" type="button" aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <!-- Close is off while a cancelled burn waits for the drive. -->
+    <div class="window-controls">
+      <button class="window-controls__btn" type="button" aria-label="Close" disabled><svg aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
   </div>
 </section>
