@@ -2,6 +2,7 @@
 //! cache, then write it, reporting each phase.
 
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
 use burnarr_burn::{
@@ -352,4 +353,127 @@ fn the_summary_names_the_tracks_used_time_and_gap_mode() {
 #[test]
 fn a_project_that_cant_burn_has_no_snapshot() {
     assert!(BurnSnapshot::new(&Project::new()).is_err());
+}
+
+type Log = Arc<Mutex<Vec<BurnEvent>>>;
+
+/// A sink that holds the burn's thread at the first event `at` picks, until
+/// the returned sender sends (or is dropped). The first receiver hears when
+/// the thread is held.
+fn holding_sink(
+    at: fn(&BurnEvent) -> bool,
+) -> (
+    Log,
+    Receiver<()>,
+    Sender<()>,
+    impl FnMut(BurnEvent) + Send + 'static,
+) {
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let log = events.clone();
+    let (held_tx, held) = std::sync::mpsc::channel();
+    let (release, release_rx) = std::sync::mpsc::channel::<()>();
+    let mut holding = true;
+    let sink = move |event: BurnEvent| {
+        let hold = holding && at(&event);
+        log.lock().unwrap().push(event);
+        if hold {
+            holding = false;
+            held_tx.send(()).ok();
+            release_rx.recv().ok();
+        }
+    };
+    (events, held, release, sink)
+}
+
+#[test]
+fn stopping_while_converting_ends_before_the_drive_is_touched() {
+    let dir = TempDir::new("stop-converting");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let drive = FakeDrive::new("E:", "Fake Writer");
+    let snapshot = BurnSnapshot::new(&project).unwrap();
+    let (events, held, release, sink) =
+        holding_sink(|e| matches!(e, BurnEvent::Converting { track: 2, .. }));
+    let mut handle = BurnJob::start_in(
+        &dir.0.join("cache"),
+        Arc::new(drive.clone()),
+        snapshot,
+        sink,
+    );
+    held.recv().unwrap();
+
+    assert!(handle.stop_converting(), "still converting");
+    release.send(()).unwrap();
+    handle.wait();
+
+    let events = events.lock().unwrap().clone();
+    assert_eq!(events.last(), Some(&BurnEvent::Failed(Failure::Cancelled)));
+    assert!(!events.contains(&BurnEvent::Preparing));
+    assert!(drive.written().is_none());
+    let cache = handle.cache_dir().expect("a cache");
+    drop(handle);
+    assert!(!cache.exists(), "the cache goes with the handle");
+}
+
+#[test]
+fn stopping_while_converting_is_refused_once_the_drive_has_the_disc() {
+    let dir = TempDir::new("stop-refused");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let drive = FakeDrive::new("E:", "Fake Writer");
+    let snapshot = BurnSnapshot::new(&project).unwrap();
+    let (events, held, release, sink) = holding_sink(|e| *e == BurnEvent::Preparing);
+    let mut handle = BurnJob::start_in(
+        &dir.0.join("cache"),
+        Arc::new(drive.clone()),
+        snapshot,
+        sink,
+    );
+    held.recv().unwrap();
+
+    assert!(!handle.stop_converting(), "past converting");
+    release.send(()).unwrap();
+    handle.wait();
+
+    let events = events.lock().unwrap().clone();
+    assert!(matches!(events.last(), Some(BurnEvent::Done(_))));
+}
+
+#[test]
+fn cancelling_while_writing_stops_the_slow_drive_at_its_next_progress_event() {
+    let dir = TempDir::new("cancel-writing");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    // Slow enough that the burn is still writing when the cancel lands.
+    let drive = FakeDrive::new("E:", "Fake Writer")
+        .with_step(100)
+        .with_delay(std::time::Duration::from_millis(20));
+    let snapshot = BurnSnapshot::new(&project).unwrap();
+    let (events, held, release, sink) = holding_sink(|e| matches!(e, BurnEvent::Writing { .. }));
+    let mut handle = BurnJob::start_in(
+        &dir.0.join("cache"),
+        Arc::new(drive.clone()),
+        snapshot,
+        sink,
+    );
+    held.recv().unwrap();
+
+    handle.cancel();
+    release.send(()).unwrap();
+    handle.wait();
+
+    let events = events.lock().unwrap().clone();
+    let writes = events
+        .iter()
+        .filter(|e| matches!(e, BurnEvent::Writing { .. }))
+        .count();
+    assert_eq!(writes, 1, "no progress after the cancel: {events:?}");
+    let Some(BurnEvent::Failed(failure)) = events.last() else {
+        panic!("the burn failed: {events:?}");
+    };
+    assert_eq!(
+        *failure,
+        Failure::Write(burnarr_burn::WriteFailure {
+            disc: DiscState::Ruined,
+            error: DriveError::Cancelled,
+        })
+    );
+    assert!(failure.is_cancelled());
 }
