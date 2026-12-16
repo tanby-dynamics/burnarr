@@ -1,23 +1,17 @@
-//! Burn, Ctrl+B and the Burn dialog over the main window. While the dialog
+//! The Burn dialog over the main window, opened by the Burn button and the
+//! `Burn` action (Disc › Burn…, Ctrl+B; see `menus.rs`). While the dialog
 //! is open the project can't change: the dialog sits beside the window's
 //! content rather than inside it, so the main window's shortcuts don't
-//! reach it, and drops are ignored.
+//! reach it, the menus are inert, and drops are ignored.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use burnarr_burn::{BurnSnapshot, DriveList, default_cache_root};
-use gpui::{App, Context, KeyBinding, Window, actions, prelude::*};
+use gpui::{Context, Window, prelude::*};
 
 use super::MainWindow;
 use crate::burn_dialog::{BurnDialog, BurnDialogEvent};
-
-actions!(burnarr, [Burn]);
-
-/// Ctrl+B, the Burn button's shortcut.
-pub fn bind_keys(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("ctrl-b", Burn, Some("MainWindow"))]);
-}
 
 /// Where burns go and where they cache their audio: swapped in tests.
 #[derive(Clone)]
@@ -193,9 +187,11 @@ mod tests {
         cx.update(|cx| {
             super::super::bind_keys(cx);
             burnarr_ui::bind_modal_keys(cx);
+            burnarr_ui::bind_menu_keys(cx);
         });
         let (view, cx) =
             cx.add_window_view(|window, cx| MainWindow::new(io, window, cx).with_burn_setup(setup));
+        cx.simulate_resize(gpui::size(px(1280.), px(800.)));
         cx.update(|window, cx| {
             let focus = view.read(cx).focus.clone();
             window.focus(&focus, cx);
@@ -253,6 +249,43 @@ mod tests {
 
         cx.simulate_keystrokes("ctrl-b");
 
+        assert_eq!(phase(&view, cx), Some(Phase::Setup));
+    }
+
+    #[gpui::test]
+    fn disc_burn_opens_the_dialog(cx: &mut TestAppContext) {
+        let (view, cx, _burnable) = open(cx, "menu", 1);
+        cx.simulate_keystrokes("ctrl-o");
+
+        click(cx, "menu-Disc");
+        cx.run_until_parked();
+        click(cx, "menu-item-Burn…");
+        cx.run_until_parked();
+
+        assert_eq!(phase(&view, cx), Some(Phase::Setup));
+    }
+
+    #[gpui::test]
+    fn disc_burn_does_nothing_while_burn_is_off(cx: &mut TestAppContext) {
+        let (view, cx, _burnable) = open(cx, "menu-off", 0);
+
+        cx.simulate_keystrokes("alt-d enter");
+        cx.run_until_parked();
+
+        assert_eq!(phase(&view, cx), None);
+    }
+
+    #[gpui::test]
+    fn the_menus_are_inert_while_the_dialog_is_open(cx: &mut TestAppContext) {
+        let (view, cx, _burnable) = open(cx, "menu-inert", 1);
+        cx.simulate_keystrokes("ctrl-o");
+        click(cx, "burn");
+
+        click(cx, "menu-File");
+        cx.simulate_keystrokes("alt-f");
+        cx.run_until_parked();
+
+        assert!(cx.debug_bounds("menu-open-File").is_none());
         assert_eq!(phase(&view, cx), Some(Phase::Setup));
     }
 

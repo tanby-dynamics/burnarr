@@ -13,6 +13,7 @@ mod dialog;
 mod fonts;
 mod ground;
 mod icon_button;
+mod menu;
 mod meter;
 mod modal;
 mod prompt;
@@ -35,6 +36,11 @@ pub use button::Button;
 pub use dialog::{Dialog, DialogTone};
 pub use ground::{Ground, paint_twill};
 pub use icon_button::{IconButton, ToolbarGroup};
+pub use menu::{
+    CloseMenu, ContextMenu, FocusMenuBar, MENU_CONTEXT, Menu, MenuBar, MenuEntry, MenuItem,
+    MenuState, NextMenu, OpenMenu, PreviousMenu, RunItem, SelectNextItem, SelectPreviousItem,
+    bind_menu_keys,
+};
 pub use meter::{Meter, MeterState, Progress, ProgressTone};
 pub use modal::{
     Dismiss, FocusNextControl, FocusPreviousControl, MODAL_CONTEXT, ModalOverlay, bind_modal_keys,
@@ -57,13 +63,14 @@ mod icons {
 pub use icons::Icon;
 
 /// Registers the design system with the app: its bundled fonts, the keys a
-/// modal uses, and the drawn prompt for `window.prompt(..)`.
+/// modal and a menu use, and the drawn prompt for `window.prompt(..)`.
 ///
 /// Call once at startup, before opening a window, alongside
 /// `Application::with_assets(Assets)`.
 pub fn init(cx: &mut App) -> gpui::Result<()> {
     fonts::load(cx)?;
     bind_modal_keys(cx);
+    bind_menu_keys(cx);
     install_prompts(cx);
     Ok(())
 }

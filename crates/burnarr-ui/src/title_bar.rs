@@ -1,6 +1,7 @@
 use gpui::{
-    App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, Styled, Window, WindowControlArea, div, prelude::FluentBuilder, px, svg,
+    AnyElement, App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    RenderOnce, SharedString, Styled, Window, WindowControlArea, div, prelude::FluentBuilder, px,
+    svg,
 };
 
 use crate::{
@@ -19,7 +20,8 @@ const WORDMARK: TypeStyle = TypeStyle {
     letter_spacing_em: 0.,
 };
 
-/// Burnarr's own title bar: logo and wordmark, then the window controls.
+/// Burnarr's own title bar: logo and wordmark, then the menu bar and the
+/// window controls.
 ///
 /// The bar is a drag area, so the platform handles moving, double-click to
 /// maximise and (on Windows) snap layouts. See "Window controls" in
@@ -27,6 +29,7 @@ const WORDMARK: TypeStyle = TypeStyle {
 #[derive(IntoElement, Default)]
 pub struct TitleBar {
     document: Option<SharedString>,
+    menu_bar: Option<AnyElement>,
 }
 
 impl TitleBar {
@@ -37,6 +40,12 @@ impl TitleBar {
     /// The open document's name, shown after the wordmark.
     pub fn document(mut self, name: impl Into<SharedString>) -> Self {
         self.document = Some(name.into());
+        self
+    }
+
+    /// The menu bar ([`crate::MenuBar`]), drawn before the window controls.
+    pub fn menu_bar(mut self, menu_bar: impl IntoElement) -> Self {
+        self.menu_bar = Some(menu_bar.into_any_element());
         self
     }
 }
@@ -91,10 +100,18 @@ impl RenderOnce for TitleBar {
             .child(
                 div()
                     .flex()
+                    .items_center()
+                    .gap(px(10.))
                     .h_full()
-                    .child(control("minimize", Icon::Minimize, WindowControlArea::Min))
-                    .child(control("maximize", maximise, WindowControlArea::Max))
-                    .child(control("close", Icon::Close, WindowControlArea::Close)),
+                    .children(self.menu_bar)
+                    .child(
+                        div()
+                            .flex()
+                            .h_full()
+                            .child(control("minimize", Icon::Minimize, WindowControlArea::Min))
+                            .child(control("maximize", maximise, WindowControlArea::Max))
+                            .child(control("close", Icon::Close, WindowControlArea::Close)),
+                    ),
             )
     }
 }

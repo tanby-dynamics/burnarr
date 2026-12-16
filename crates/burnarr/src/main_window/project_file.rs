@@ -179,7 +179,6 @@ impl MainWindow {
 
     /// Closes the window the way the close button does, asking about
     /// unsaved changes first. For File › Exit.
-    #[allow(dead_code)]
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.should_close(window, cx) {
             window.remove_window();
