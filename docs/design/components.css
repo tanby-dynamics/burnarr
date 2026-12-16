@@ -263,6 +263,12 @@ body {
   background: repeating-linear-gradient(90deg, var(--neon-burn) 0 10px, transparent 10px 13px);
   box-shadow: 0 0 10px var(--glow-burn);
 }
+/* Converting tracks: cyan, because the disc isn't touched yet. */
+.progress--convert { border-color: var(--denim-500); }
+.progress--convert .progress__fill {
+  background: repeating-linear-gradient(90deg, var(--neon-cyan) 0 10px, transparent 10px 13px);
+  box-shadow: 0 0 10px var(--glow-cyan);
+}
 
 /* ---------- Track list ---------- */
 

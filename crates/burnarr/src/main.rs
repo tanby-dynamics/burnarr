@@ -1,6 +1,7 @@
 // No console window behind the app in release builds on Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod burn_dialog;
 mod main_window;
 mod project_io;
 mod skipped;

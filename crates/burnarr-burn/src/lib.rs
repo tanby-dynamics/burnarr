@@ -1,0 +1,44 @@
+//! Burning a project to a disc: the drive seam, a scriptable fake drive, and
+//! the burn job that converts every track into a cache, then writes it.
+//!
+//! GPUI-free. The job runs on its own thread and reports through a sink
+//! closure; see `docs/adr/0002-burn-disc-at-once-through-imapi2.md` for why it
+//! burns the way it does.
+
+use std::sync::Arc;
+
+mod cache;
+mod convert;
+mod drive;
+mod fake;
+mod job;
+mod progress;
+mod snapshot;
+
+pub use cache::{Cache, LOCK_FILE, default_cache_root};
+pub use drive::{
+    BusyReason, Cancel, DiscState, DiscStatus, Drive, DriveError, DriveInfo, DriveList, NoDrives,
+    Unsupported, WriteFailure,
+};
+pub use fake::{FakeDrive, FakeDrives, Written};
+pub use job::{BurnEvent, BurnHandle, BurnJob, Done, Failure};
+pub use progress::{RawProgress, WritePart};
+pub use snapshot::{BurnSnapshot, SnapshotTrack};
+
+/// The drives the app burns to. Debug builds run with
+/// `BURNARR_FAKE_DRIVE=1` get one fake drive, E:, that takes about half a
+/// minute to "write" a disc. Real drives come through IMAPI2 (#36); until
+/// then there are none.
+pub fn drives() -> Arc<dyn DriveList> {
+    let fake =
+        cfg!(debug_assertions) && std::env::var_os("BURNARR_FAKE_DRIVE").is_some_and(|v| v == "1");
+    if fake {
+        Arc::new(FakeDrives(vec![
+            FakeDrive::new("E:", "Fake Writer")
+                .with_step(600)
+                .with_delay(std::time::Duration::from_millis(40)),
+        ]))
+    } else {
+        Arc::new(NoDrives)
+    }
+}

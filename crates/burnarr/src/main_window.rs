@@ -3,9 +3,11 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
+mod burn;
 mod menus;
 mod project_file;
 
+pub use burn::BurnSetup;
 pub use project_file::ProjectIo;
 
 use burnarr_audio::Gathered;
@@ -113,6 +115,9 @@ pub struct MainWindow {
     incoming: Option<Vec<PathBuf>>,
     /// The last add's warning about files that weren't audio.
     skipped: Option<SharedString>,
+    burn_setup: BurnSetup,
+    /// The Burn dialog, while it's open. It owns the burn and its cache.
+    burn_dialog: Option<gpui::Entity<crate::burn_dialog::BurnDialog>>,
     /// The title bar's menus.
     menu_bar: Entity<MenuState>,
     /// The right-click menu on a track row.
@@ -148,6 +153,8 @@ impl MainWindow {
             generation: 0,
             incoming: None,
             skipped: None,
+            burn_setup: BurnSetup::system(),
+            burn_dialog: None,
             menu_bar: cx.new(MenuState::new),
             track_menu: cx.new(MenuState::new),
             _activation: activation,
@@ -407,7 +414,9 @@ impl MainWindow {
     /// The mouse button came up: if files were being dragged in, they were
     /// dropped, anywhere on the window, and are added like Add tracks.
     fn drop_files(&mut self, cx: &mut Context<Self>) {
-        if let Some(paths) = self.incoming.take() {
+        if let Some(paths) = self.incoming.take()
+            && !self.is_locked()
+        {
             self.add_paths(paths, cx);
             cx.notify();
         }
@@ -415,7 +424,7 @@ impl MainWindow {
 
     /// Whether files from Explorer are being dragged over the window.
     fn files_over(&self, cx: &App) -> bool {
-        self.incoming.is_some() && cx.has_active_drag()
+        self.incoming.is_some() && cx.has_active_drag() && !self.is_locked()
     }
 
     /// One add: searches folders among `paths` off the UI thread, then adds
@@ -436,6 +445,11 @@ impl MainWindow {
     /// into view and starts reading each one.
     /// Each add replaces the last add's warning about skipped files.
     fn add_gathered(&mut self, gathered: Gathered, cx: &mut Context<Self>) {
+        // An add that was still searching folders when Burn was pressed
+        // doesn't land while the dialog is open.
+        if self.is_locked() {
+            return;
+        }
         self.skipped = skipped_message(&gathered.skipped).map(SharedString::from);
         cx.notify();
         let first_new = self.project.tracks().len();
@@ -476,6 +490,9 @@ impl MainWindow {
     /// Reads the files of missing and unreadable tracks again. Their rows
     /// keep showing the problem until the new read finishes.
     fn read_problem_files_again(&mut self, cx: &mut Context<Self>) {
+        if self.is_locked() {
+            return;
+        }
         let again: Vec<(TrackId, PathBuf)> = self
             .project
             .tracks()
@@ -554,7 +571,8 @@ impl Render for MainWindow {
         let frame = WindowFrame::new()
             .document(self.title())
             .menu_bar(self.menu_bar(window));
-        self.list_actions(root, cx)
+        let content = self
+            .list_actions(root, cx)
             .relative()
             .size_full()
             .child(drop_catcher(cx))
@@ -604,7 +622,14 @@ impl Render for MainWindow {
                         )
                         .child(self.footer(cx)),
                 ),
-            )
+            );
+        // The Burn dialog sits beside the content, not inside it, so the
+        // content's shortcuts can't reach it while it has focus.
+        div()
+            .relative()
+            .size_full()
+            .child(content)
+            .children(self.burn_dialog.clone())
     }
 }
 
@@ -665,13 +690,13 @@ impl MainWindow {
             .border_color(color::DENIM_500)
             .child(gap_mode)
             .child(capacity_meter(self.project.tracks().len(), self.capacity()))
-            .child(burn(self.burn_reason()))
+            .child(burn(self.burn_reason(), cx))
     }
 }
 
 /// The Burn button, and the reason it's off in small yellow text before it
-/// (design rule 8). It opens nothing yet: the Burn dialog comes later.
-fn burn(reason: Option<BurnBlocked>) -> impl IntoElement {
+/// (design rule 8). It opens the Burn dialog.
+fn burn(reason: Option<BurnBlocked>, cx: &mut Context<MainWindow>) -> impl IntoElement {
     let reason: Option<SharedString> = reason.map(|r| r.to_string().into());
     div()
         .flex()
@@ -689,7 +714,9 @@ fn burn(reason: Option<BurnBlocked>) -> impl IntoElement {
                     .child(reason),
             )
         })
-        .child(BurnButton::new("burn").disabled_because(reason))
+        .child(BurnButton::new("burn").disabled_because(reason).on_click(
+            cx.listener(|this, _: &ClickEvent, window, cx| this.open_burn_dialog(window, cx)),
+        ))
 }
 
 /// The capacity meter with its label and "used / 80:00" readout. Over 80:00

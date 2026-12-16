@@ -47,3 +47,7 @@ _Avoid_: Media state, drive state
 **Burn**:
 To write a **Project** to a **Blank disc** in a **Drive**, which turns it into an audio CD.
 _Avoid_: Write, record (in UI copy)
+
+**Cache**:
+The temporary folder of one **Burn's** converted audio, one file per **Track**, made before the **Disc** is touched and deleted when the Burn dialog closes.
+_Avoid_: Temp files, image (the image is what the **Drive** builds from the cache)

@@ -41,7 +41,7 @@ pub use menu::{
     MenuState, NextMenu, OpenMenu, PreviousMenu, RunItem, SelectNextItem, SelectPreviousItem,
     bind_menu_keys,
 };
-pub use meter::{Meter, MeterState};
+pub use meter::{Meter, MeterState, Progress, ProgressTone};
 pub use modal::{
     Dismiss, FocusNextControl, FocusPreviousControl, MODAL_CONTEXT, ModalOverlay, bind_modal_keys,
 };

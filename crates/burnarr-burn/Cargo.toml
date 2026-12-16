@@ -1,0 +1,13 @@
+[package]
+name = "burnarr-burn"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+burnarr-audio.workspace = true
+burnarr-project.workspace = true
+
+[lints]
+workspace = true
