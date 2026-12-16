@@ -538,4 +538,52 @@ mod tests {
         cx.simulate_keystrokes("ctrl-a");
         assert_eq!(selected(&view, cx), [1]);
     }
+
+    /// Drags "dropped.wav" in from Explorer over the middle of the window:
+    /// returns whether the dropzone lit, then drops it.
+    fn drag_and_drop_a_file(cx: &mut VisualTestContext) -> bool {
+        let position = gpui::point(gpui::px(640.), gpui::px(400.));
+        cx.simulate_event(gpui::FileDropEvent::Entered {
+            position,
+            paths: gpui::ExternalPaths([PathBuf::from("D:/dropped.wav")].into_iter().collect()),
+        });
+        let lit = shown(cx, "dropzone-lit".into());
+        cx.simulate_event(gpui::FileDropEvent::Submit { position });
+        cx.run_until_parked();
+        lit
+    }
+
+    #[gpui::test]
+    fn files_dropped_while_about_is_open_are_ignored(cx: &mut TestAppContext) {
+        let (view, cx) = with_tracks(cx, 1);
+        open_about(cx);
+
+        assert!(!drag_and_drop_a_file(cx), "the dropzone stays dark");
+
+        assert_eq!(files(&view, cx), ["1.wav"]);
+        assert!(shown(cx, "about-dialog".into()));
+    }
+
+    #[gpui::test]
+    fn files_dropped_while_a_prompt_is_open_are_ignored(cx: &mut TestAppContext) {
+        let (view, cx) = with_tracks(cx, 1);
+        cx.simulate_keystrokes("ctrl-n");
+        cx.run_until_parked();
+
+        assert!(!drag_and_drop_a_file(cx), "the dropzone stays dark");
+
+        assert_eq!(files(&view, cx), ["1.wav"]);
+        assert!(cx.update(|window, _| window.has_active_prompt()));
+    }
+
+    #[gpui::test]
+    fn files_drop_once_the_modal_has_closed(cx: &mut TestAppContext) {
+        let (view, cx) = with_tracks(cx, 1);
+        open_about(cx);
+        cx.simulate_keystrokes("escape");
+
+        assert!(drag_and_drop_a_file(cx));
+
+        assert_eq!(files(&view, cx), ["1.wav", "dropped.wav"]);
+    }
 }

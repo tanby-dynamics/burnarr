@@ -425,19 +425,22 @@ impl MainWindow {
     }
 
     /// The mouse button came up: if files were being dragged in, they were
-    /// dropped, anywhere on the window, and are added like Add tracks.
-    fn drop_files(&mut self, cx: &mut Context<Self>) {
+    /// dropped, anywhere on the window, and are added like Add tracks. Under
+    /// a modal (a prompt, About, the Burn dialog) the project doesn't
+    /// change, so the drop is ignored.
+    fn drop_files(&mut self, window: &Window, cx: &mut Context<Self>) {
         if let Some(paths) = self.incoming.take()
-            && !self.is_locked()
+            && !self.modal_open(window)
         {
             self.add_paths(paths, cx);
             cx.notify();
         }
     }
 
-    /// Whether files from Explorer are being dragged over the window.
-    fn files_over(&self, cx: &App) -> bool {
-        self.incoming.is_some() && cx.has_active_drag() && !self.is_locked()
+    /// Whether files from Explorer are being dragged over the window, where
+    /// they can be dropped: not under a modal.
+    fn files_over(&self, window: &Window, cx: &App) -> bool {
+        self.incoming.is_some() && cx.has_active_drag() && !self.modal_open(window)
     }
 
     /// One add: searches folders among `paths` off the UI thread, then adds
@@ -546,7 +549,7 @@ impl Render for MainWindow {
         if !cx.has_active_drag() {
             self.drop_gap = None;
         }
-        let lit = self.files_over(cx);
+        let lit = self.files_over(window, cx);
         let empty = self.project.tracks().is_empty();
         let body = panel()
             .relative()
@@ -663,9 +666,9 @@ fn drop_catcher(cx: &mut Context<MainWindow>) -> impl IntoElement {
         |_, _, _| {},
         move |_, _, window, _| {
             let view = view.clone();
-            window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+            window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
                 if phase == DispatchPhase::Bubble {
-                    view.update(cx, |this, cx| this.drop_files(cx)).ok();
+                    view.update(cx, |this, cx| this.drop_files(window, cx)).ok();
                 }
             });
         },
