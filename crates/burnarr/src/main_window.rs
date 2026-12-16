@@ -122,6 +122,8 @@ pub struct MainWindow {
     menu_bar: Entity<MenuState>,
     /// The right-click menu on a track row.
     track_menu: Entity<MenuState>,
+    /// The About dialog, while it's open.
+    about: Option<Entity<crate::about::AboutDialog>>,
     _activation: Subscription,
 }
 
@@ -157,6 +159,7 @@ impl MainWindow {
             burn_dialog: None,
             menu_bar: cx.new(MenuState::new),
             track_menu: cx.new(MenuState::new),
+            about: None,
             _activation: activation,
         }
     }
@@ -623,12 +626,13 @@ impl Render for MainWindow {
                         .child(self.footer(cx)),
                 ),
             );
-        // The Burn dialog sits beside the content, not inside it, so the
-        // content's shortcuts can't reach it while it has focus.
+        // Dialogs sit beside the content, not inside it, so the content's
+        // shortcuts can't reach them while they have focus.
         div()
             .relative()
             .size_full()
             .child(content)
+            .children(self.about.clone())
             .children(self.burn_dialog.clone())
     }
 }

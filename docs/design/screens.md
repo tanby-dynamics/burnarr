@@ -78,6 +78,22 @@ Phases:
 
 The converted audio stays cached while the dialog is open and is deleted when it closes.
 
+## About dialog
+
+Source: [`mockups/TrackList.dc.html`](mockups/TrackList.dc.html) (Help › About Burnarr…)
+
+Help › About Burnarr… opens a [dialog](components.md#dialog) over the main window, with the usual scrim, inertness and focus rules ([Dialogs](patterns.md#dialogs)).
+
+| Region | Contents |
+|---|---|
+| Header | Title "About Burnarr", cyan, no icon. |
+| Body | The logo and the "BURNARR" wordmark at `type-display-xl` in `neon-cyan` with its soft glow, then "Version 0.1.0" (the app's version) in `type-small` muted text. Below, the label "LICENCE NOTICES" over a scrolling `.well` that fills the height the window leaves (160 to 440px). |
+| Footer | **Close** (primary, focused when the dialog opens). |
+
+The well's notices, in order: Burnarr's own licence (MIT); the SIL Open Font License for each bundled font (Audiowide, Chakra Petch, VT323); Symphonia's MPL-2.0, with a "Source code for symphonia-core 0.6.1: https://github.com/pdeljanov/Symphonia, and https://crates.io/crates/symphonia-core/0.6.1" line per crate; then every other dependency. Each notice is the crates it covers ("anyhow 1.0.100, gpui 0.3.0, …", `type-row-title`), their licence expressions (`type-small`, cyan), any source line (`type-small`, `text-body`) and the licence text (`type-small`, muted). Crates that ship the same licence text share one notice. The list is generated when the app is built, from the dependency tree, so a new dependency appears without anyone editing it.
+
+Close or Escape closes the dialog and gives focus back to the main window.
+
 ## Screens not designed yet
 
 When designing these, follow the [steps in the README](README.md#designing-a-new-ui) and add them here:
@@ -85,5 +101,4 @@ When designing these, follow the [steps in the README](README.md#designing-a-new
 - Track details editor (title, artist for CD-Text; F2).
 - Settings (tabs: Burning, Audio, Drives).
 - Erase disc confirm and progress.
-- About window.
 - First-run / no drives found.
