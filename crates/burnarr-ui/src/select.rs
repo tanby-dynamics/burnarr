@@ -1,12 +1,12 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, BoxShadow, InteractiveElement, IntoElement, MouseButton, ParentElement, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, anchored, deferred, div, point,
+    App, InteractiveElement, IntoElement, MouseButton, ParentElement, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement, Styled, Window, anchored, deferred, div,
     prelude::FluentBuilder, px, relative, svg,
 };
 
-use crate::tokens::{color, radius, size, space, typography};
+use crate::tokens::{color, radius, shadow, size, space, typography};
 use crate::{Icon, TrackedText};
 
 type OpenHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
@@ -155,13 +155,7 @@ impl RenderOnce for ReadoutSelect {
                 .border_1()
                 .border_color(color::DENIM_400)
                 .rounded(radius::MD)
-                .shadow(vec![BoxShadow {
-                    color: color::SHADOW_MENU.into(),
-                    offset: point(px(0.), px(12.)),
-                    blur_radius: px(30.),
-                    spread_radius: px(0.),
-                    inset: false,
-                }])
+                .shadow(shadow::MENU.boxes())
                 .children(options)
                 .when_some(close, |el, close| {
                     el.on_mouse_down_out(move |_, window, cx| close(&false, window, cx))

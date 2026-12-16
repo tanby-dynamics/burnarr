@@ -18,13 +18,13 @@ use burnarr_project::{
 use burnarr_ui::{
     Alert, BurnButton, Button, Icon, IconButton, MenuState, Meter, MeterState, Segmented,
     ToolbarGroup, TrackedText, WindowFrame,
-    tokens::{color, focus, font, radius, size, space, typography},
+    tokens::{color, focus, font, radius, shadow, size, space, typography},
 };
 use gpui::{
-    App, Bounds, BoxShadow, ClickEvent, Context, DispatchPhase, DragMoveEvent, Entity,
-    ExternalPaths, FileDropEvent, FocusHandle, Focusable, FontWeight, IntoElement, KeyBinding,
-    MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, Render, Role, ScrollHandle,
-    SharedString, Subscription, Task, Window, actions, canvas, div, prelude::*, px, relative, svg,
+    App, Bounds, ClickEvent, Context, DispatchPhase, DragMoveEvent, Entity, ExternalPaths,
+    FileDropEvent, FocusHandle, Focusable, FontWeight, IntoElement, KeyBinding, MouseButton,
+    MouseDownEvent, MouseUpEvent, Pixels, Point, Render, Role, ScrollHandle, SharedString,
+    Subscription, Task, Window, actions, canvas, div, prelude::*, px, relative, svg,
 };
 
 use crate::skipped::skipped_message;
@@ -1281,13 +1281,7 @@ impl Render for LiftedRow {
             .justify_center()
             .rounded(px(3.))
             .bg(color::DENIM_500)
-            .shadow(vec![BoxShadow {
-                color: color::SHADOW_LIFT.into(),
-                offset: gpui::point(px(0.), space::S2),
-                blur_radius: px(20.),
-                spread_radius: px(0.),
-                inset: false,
-            }])
+            .shadow(shadow::LIFT.boxes())
             .child(columns(
                 TrackedText::new(self.number.clone(), track_number_style()).color(color::NEON_CYAN),
                 true,
