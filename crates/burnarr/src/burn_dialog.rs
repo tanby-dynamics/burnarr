@@ -211,6 +211,9 @@ pub struct BurnDialog {
     eject: bool,
     phase: Phase,
     burn: Option<BurnHandle>,
+    /// The thread letting go of a burn cancelled while converting: it waits
+    /// for the burn's thread, then deletes the cache.
+    cancelled: Option<std::thread::JoinHandle<()>>,
     /// Holds focus inside the dialog when no button has it, so Escape and
     /// Tab reach the modal.
     focus: FocusHandle,
@@ -256,6 +259,7 @@ impl BurnDialog {
             eject: BurnOptions::default().eject,
             phase: Phase::Setup,
             burn: None,
+            cancelled: None,
             focus: cx.focus_handle(),
             cancel_focus: cx.focus_handle(),
             back_focus: cx.focus_handle(),
@@ -555,7 +559,7 @@ impl BurnDialog {
     fn back_to_setup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self._events = None;
         if let Some(burn) = self.burn.take() {
-            std::thread::Builder::new()
+            self.cancelled = std::thread::Builder::new()
                 .name("burnarr cancel".into())
                 .spawn(move || drop(burn))
                 .ok();
@@ -567,6 +571,15 @@ impl BurnDialog {
         }
         window.focus(&self.focus, cx);
         cx.notify();
+    }
+
+    /// Waits until a burn cancelled while converting has ended and its
+    /// cache is deleted.
+    #[cfg(test)]
+    pub fn wait_for_cancelled_burn(&mut self) {
+        if let Some(cancelled) = self.cancelled.take() {
+            cancelled.join().ok();
+        }
     }
 
     /// Burn: runs the whole pipeline on the burn's own thread. Its events

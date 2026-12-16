@@ -445,14 +445,7 @@ mod tests {
 
     /// The folders left in the cache root, waiting a while for them to go.
     fn caches_left(root: &Path) -> usize {
-        let count = || std::fs::read_dir(root).map_or(0, |dir| dir.count());
-        for _ in 0..200 {
-            if count() == 0 {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        count()
+        std::fs::read_dir(root).map_or(0, |dir| dir.count())
     }
 
     fn dialog<R>(
@@ -861,6 +854,11 @@ mod tests {
         );
         assert_eq!(phase(&view, cx), Some(Phase::Setup));
         release.send(()).ok();
+        view.update(cx, |this, cx| {
+            this.burn_dialog()
+                .unwrap()
+                .update(cx, |dialog, _| dialog.wait_for_cancelled_burn())
+        });
         assert_eq!(
             caches_left(&burnable.dir.0.join("cache")),
             0,
