@@ -54,25 +54,40 @@ actions!(
 /// unbound on purpose: they do nothing in the MVP.
 pub fn bind_keys(cx: &mut App) {
     let list = Some("MainWindow");
-    cx.bind_keys([
-        KeyBinding::new("ctrl-o", AddTracks, None),
+    let bindings = [
+        secondary("secondary-o", AddTracks, None, cx),
         KeyBinding::new("alt-up", MoveUp, list),
         KeyBinding::new("alt-down", MoveDown, list),
         KeyBinding::new("delete", Remove, list),
         KeyBinding::new("backspace", Remove, list),
-        KeyBinding::new("ctrl-a", SelectAll, list),
+        secondary("secondary-a", SelectAll, list, cx),
         KeyBinding::new("up", SelectPrevious, list),
         KeyBinding::new("down", SelectNext, list),
         KeyBinding::new("home", SelectFirst, list),
         KeyBinding::new("end", SelectLast, list),
         KeyBinding::new("shift-up", ExtendUp, list),
         KeyBinding::new("shift-down", ExtendDown, list),
-        KeyBinding::new("ctrl-up", FocusPrevious, list),
-        KeyBinding::new("ctrl-down", FocusNext, list),
-        KeyBinding::new("ctrl-space", ToggleFocused, list),
-    ]);
+        secondary("secondary-up", FocusPrevious, list, cx),
+        secondary("secondary-down", FocusNext, list, cx),
+        secondary("secondary-space", ToggleFocused, list, cx),
+    ];
+    cx.bind_keys(bindings);
     project_file::bind_keys(cx);
     menus::bind_keys(cx);
+}
+
+/// A binding whose `secondary-` modifier is Ctrl on Windows and Linux and
+/// Cmd on macOS, as patterns.md "Keyboard" says.
+pub(crate) fn secondary<A: gpui::Action>(
+    keys: &str,
+    action: A,
+    context: Option<&str>,
+    cx: &App,
+) -> KeyBinding {
+    let context = context.map(|context| {
+        std::rc::Rc::new(gpui::KeyBindingContextPredicate::parse(context).expect("a valid context"))
+    });
+    KeyBinding::load(keys, Box::new(action), context, false, None, cx).expect("a valid shortcut")
 }
 
 /// Opens the file dialog for Add tracks; resolves to the chosen files, or

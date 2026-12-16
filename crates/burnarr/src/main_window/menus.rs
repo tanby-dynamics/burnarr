@@ -9,7 +9,7 @@ use gpui::{App, Context, Focusable, KeyBinding, Pixels, Point, Window, actions, 
 use crate::about::{self, AboutDialog};
 
 use super::project_file::{NewProject, OpenProject, SaveProject, SaveProjectAs};
-use super::{AddFolder, AddTracks, MainWindow, MoveDown, MoveUp, Remove, SelectAll};
+use super::{AddFolder, AddTracks, MainWindow, MoveDown, MoveUp, Remove, SelectAll, secondary};
 
 actions!(
     burnarr,
@@ -31,13 +31,14 @@ const SELECT_TO_REMOVE: &str = "Select tracks to remove";
 /// it, leaves them inert.
 pub fn bind_keys(cx: &mut App) {
     let main = Some("MainWindow");
+    let burn = secondary("secondary-b", Burn, main, cx);
     cx.bind_keys([
         KeyBinding::new("alt-f", OpenMenu(0), main),
         KeyBinding::new("alt-e", OpenMenu(1), main),
         KeyBinding::new("alt-d", OpenMenu(2), main),
         KeyBinding::new("alt-h", OpenMenu(3), main),
         KeyBinding::new("f10", FocusMenuBar, main),
-        KeyBinding::new("ctrl-b", Burn, main),
+        burn,
     ]);
 }
 

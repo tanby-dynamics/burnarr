@@ -5,11 +5,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use burnarr_project::{EXTENSION, OpenError, Project, Selection, project_name, with_extension};
-use gpui::{
-    App, Context, KeyBinding, PromptButton, PromptLevel, Task, Window, actions, prelude::*,
-};
+use gpui::{App, Context, PromptButton, PromptLevel, Task, Window, actions, prelude::*};
 
-use super::MainWindow;
+use super::{MainWindow, secondary};
 
 actions!(
     burnarr,
@@ -22,12 +20,13 @@ const DONT_SAVE: usize = 1;
 
 /// The project shortcuts. They work wherever focus is in the window.
 pub fn bind_keys(cx: &mut App) {
-    cx.bind_keys([
-        KeyBinding::new("ctrl-n", NewProject, None),
-        KeyBinding::new("ctrl-shift-o", OpenProject, None),
-        KeyBinding::new("ctrl-s", SaveProject, None),
-        KeyBinding::new("ctrl-shift-s", SaveProjectAs, None),
-    ]);
+    let bindings = [
+        secondary("secondary-n", NewProject, None, cx),
+        secondary("secondary-shift-o", OpenProject, None, cx),
+        secondary("secondary-s", SaveProject, None, cx),
+        secondary("secondary-shift-s", SaveProjectAs, None, cx),
+    ];
+    cx.bind_keys(bindings);
 }
 
 /// Opens the Open dialog, filtered to `.burn`; `None` if cancelled.
