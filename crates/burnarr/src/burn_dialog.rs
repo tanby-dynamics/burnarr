@@ -17,8 +17,8 @@ use std::time::Duration;
 
 use burnarr_burn::{
     Badge, BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, Chosen, DiscCheck,
-    DiscStatus, Done, Drive, DriveError, DriveInfo, Failed, Footer, SpeedOption, WritePart,
-    speed_options,
+    DiscStatus, Done, Drive, DriveError, DriveInfo, Estimate, Failed, Footer, SpeedOption,
+    WritePart, speed_options,
 };
 use burnarr_project::{ReadError, SECTORS_PER_SECOND, TrackId, time_text};
 use burnarr_ui::{
@@ -68,6 +68,7 @@ pub enum Phase {
     Writing {
         part: WritePart,
         fraction: f64,
+        estimate: Option<Estimate>,
     },
     Finishing,
     /// Cancelled from Preparing on: waiting for the drive to stop. The
@@ -84,7 +85,15 @@ impl From<BurnEvent> for Phase {
         match event {
             BurnEvent::Converting { track, of } => Phase::Converting { track, of },
             BurnEvent::Preparing => Phase::Preparing,
-            BurnEvent::Writing { part, fraction } => Phase::Writing { part, fraction },
+            BurnEvent::Writing {
+                part,
+                fraction,
+                estimate,
+            } => Phase::Writing {
+                part,
+                fraction,
+                estimate,
+            },
             BurnEvent::Finishing => Phase::Finishing,
             BurnEvent::Done(done) => Phase::Done(done),
             BurnEvent::Failed(failure) => Phase::Failed(failure),
@@ -130,7 +139,7 @@ fn progress_of(phase: &Phase) -> Option<(String, u32, ProgressTone)> {
             ProgressTone::Convert,
         )),
         Phase::Preparing => Some(("Preparing".into(), 0, ProgressTone::Burn)),
-        Phase::Writing { part, fraction } => Some((
+        Phase::Writing { part, fraction, .. } => Some((
             part.to_string(),
             (fraction * 100.).floor() as u32,
             ProgressTone::Burn,
@@ -138,6 +147,19 @@ fn progress_of(phase: &Phase) -> Option<(String, u32, ProgressTone)> {
         Phase::Finishing => Some(("Finishing".into(), 100, ProgressTone::Burn)),
         Phase::Stopping { percent } => Some(("Stopping".into(), *percent, ProgressTone::Burn)),
         Phase::Setup | Phase::Done(_) | Phase::Failed(_) => None,
+    }
+}
+
+/// The footer's line while writing: the speed the drive is really writing
+/// at and the time left at it ("Writing at 48× · about 2 min left"), once
+/// it has been measured.
+fn writing_hint(phase: &Phase) -> Option<String> {
+    match phase {
+        Phase::Writing {
+            estimate: Some(estimate),
+            ..
+        } => Some(estimate.to_string()),
+        _ => None,
     }
 }
 
@@ -928,6 +950,14 @@ impl Render for BurnDialog {
                 if let Some((label, percent, tone)) = progress_of(&burning) {
                     dialog = dialog.child(self.progress_block(label, percent, tone));
                 }
+                if let Some(hint) = writing_hint(&burning) {
+                    dialog = dialog.status(
+                        div()
+                            .debug_selector(|| "burn-estimate".into())
+                            .text_color(color::TEXT_MUTED)
+                            .child(hint),
+                    );
+                }
                 // Stopping has nothing to click: the drive decides when.
                 if burning.is_burning() {
                     dialog = dialog.action(
@@ -978,11 +1008,29 @@ mod tests {
         let phase = Phase::Writing {
             part: WritePart::Track { number: 4, of: 8 },
             fraction: 0.6199,
+            estimate: None,
         };
         assert_eq!(
             progress_of(&phase),
             Some(("Writing track 4 of 8".into(), 61, ProgressTone::Burn))
         );
+    }
+
+    #[test]
+    fn writing_shows_the_measured_speed_and_time_left_once_known() {
+        let writing = |estimate| Phase::Writing {
+            part: WritePart::LeadIn,
+            fraction: 0.1,
+            estimate,
+        };
+        assert_eq!(writing_hint(&writing(None)), None);
+        let estimate = Estimate::new(3_600., Duration::from_secs(125));
+        assert_eq!(
+            writing_hint(&writing(Some(estimate))).as_deref(),
+            Some("Writing at 48× · about 2 min left")
+        );
+        assert_eq!(writing_hint(&Phase::Finishing), None);
+        assert_eq!(writing_hint(&Phase::Stopping { percent: 3 }), None);
     }
 
     #[test]
@@ -1012,6 +1060,7 @@ mod tests {
         let writing = BurnEvent::Writing {
             part: WritePart::LeadOut,
             fraction: 0.9,
+            estimate: None,
         };
         assert_eq!(stopping.after(writing.clone()), None);
         assert_eq!(stopping.after(BurnEvent::Finishing), None);

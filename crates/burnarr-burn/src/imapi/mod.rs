@@ -1,19 +1,23 @@
 //! Real drives through IMAPI2 (Windows only): the drive list, each drive's
-//! status, capacity, write speeds and eject. Writing is #37.
+//! status, capacity, write speeds and eject, and writing (`write.rs`).
 //!
-//! Every IMAPI2 call runs on [`ComThread::shared`]; a drive keeps only its
-//! IMAPI2 id and builds the COM objects it needs on that thread each time,
-//! so nothing COM crosses threads. The probe on `probe/imapi2-real-drive`
-//! (#13) established the calls and the values they return.
+//! Every IMAPI2 call but a write runs on [`ComThread::shared`]; a write
+//! gets a COM thread of its own. A drive keeps only its IMAPI2 id and builds
+//! the COM objects it needs on the thread each time, so nothing COM crosses
+//! threads. The probe on `probe/imapi2-real-drive` (#13) established the
+//! calls and the values they return.
 
 mod com;
 mod status;
+mod toc;
+mod write;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::mpsc::channel;
 
 use burnarr_project::DiscLayout;
-use windows::Win32::Foundation::VARIANT_BOOL;
+use windows::Win32::Foundation::{E_FAIL, VARIANT_BOOL};
 use windows::Win32::Storage::Imapi::{
     IDiscFormat2RawCD, IDiscMaster2, IDiscRecorder2, MsftDiscFormat2RawCD, MsftDiscMaster2,
     MsftDiscRecorder2,
@@ -29,8 +33,9 @@ use windows::Win32::System::Variant::{
 use windows::core::BSTR;
 
 pub use com::ComThread;
-use status::{E_NOTIMPL, disc_status, display_name, drive_error, drive_letter};
 pub use status::{Hresult, Readings};
+use status::{disc_status, display_name, drive_error, drive_letter};
+pub use toc::{Toc, TocEntry, read_toc};
 
 use crate::RawProgress;
 use crate::drive::{
@@ -134,19 +139,38 @@ impl Drive for ImapiDrive {
         .unwrap_or_default()
     }
 
+    /// Writes on a COM thread of its own, so a write that takes minutes
+    /// never holds up status polls on [`ComThread::shared`]. Progress comes
+    /// back to this thread as the write goes.
     fn write(
         &self,
-        _layout: &DiscLayout,
-        _track_files: &[PathBuf],
-        _speed: WriteSpeed,
-        _on_progress: &mut dyn FnMut(RawProgress),
-        _cancel: &Cancel,
+        layout: &DiscLayout,
+        track_files: &[PathBuf],
+        speed: WriteSpeed,
+        on_progress: &mut dyn FnMut(RawProgress),
+        cancel: &Cancel,
     ) -> Result<(), WriteFailure> {
-        // Writing through IMAPI2 is #37. Nothing has touched the disc.
-        Err(WriteFailure {
+        let thread = ComThread::spawn("burnarr write").map_err(|_| WriteFailure {
             disc: DiscState::Untouched,
-            error: DriveError::Unknown(E_NOTIMPL),
-        })
+            error: DriveError::Unknown(E_FAIL.0 as u32),
+        })?;
+        let (tx, rx) = channel();
+        let (result_tx, result_rx) = channel();
+        let (id, layout, files) = (self.info.id.clone(), layout.clone(), track_files.to_vec());
+        let cancel = cancel.clone();
+        thread.send(move || {
+            let result = write::write_disc(&id, &layout, &files, speed, tx, cancel);
+            let _ = result_tx.send(result);
+        });
+        // The channel closes when the write is over and its sink is gone.
+        for progress in rx {
+            on_progress(progress);
+        }
+        // No answer means the write panicked partway: assume the worst.
+        result_rx.recv().unwrap_or(Err(WriteFailure {
+            disc: DiscState::Ruined,
+            error: DriveError::Unknown(E_FAIL.0 as u32),
+        }))
     }
 
     fn eject(&self) -> Result<(), DriveError> {
@@ -163,10 +187,14 @@ fn hresult(e: &windows::core::Error) -> Hresult {
 /// A failed call as a [`DriveError`], naming the app that holds the drive
 /// when that's why.
 fn failed(e: &windows::core::Error, recorder: Option<&IDiscRecorder2>) -> DriveError {
-    let owner = recorder
-        .and_then(|r| unsafe { r.ExclusiveAccessOwner() }.ok())
-        .map(|o| o.to_string());
-    drive_error(hresult(e), owner)
+    drive_error(hresult(e), recorder.and_then(owner))
+}
+
+/// The app holding the drive, as IMAPI2 names it.
+fn owner(recorder: &IDiscRecorder2) -> Option<String> {
+    unsafe { recorder.ExclusiveAccessOwner() }
+        .ok()
+        .map(|o| o.to_string())
 }
 
 fn recorder(id: &str) -> windows::core::Result<IDiscRecorder2> {
@@ -342,23 +370,19 @@ mod tests {
     }
 
     #[test]
-    fn writing_is_not_supported_yet_and_leaves_the_disc_untouched() {
+    fn writing_to_a_drive_that_isnt_there_leaves_the_disc_untouched() {
         let layout = burnarr_project::layout(&burnarr_project::Project::new());
+        let mut events = 0;
         let failure = missing_drive()
             .write(
                 &layout,
                 &[],
                 WriteSpeed::Max,
-                &mut |_| {},
+                &mut |_| events += 1,
                 &Cancel::default(),
             )
             .unwrap_err();
-        assert_eq!(
-            failure,
-            WriteFailure {
-                disc: DiscState::Untouched,
-                error: DriveError::Unknown(E_NOTIMPL),
-            }
-        );
+        assert_eq!(failure.disc, DiscState::Untouched);
+        assert_eq!(events, 0);
     }
 }

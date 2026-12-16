@@ -1,8 +1,9 @@
 //! Turning the drive's raw progress (LBAs) into what the Burn dialog shows.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
-use burnarr_burn::{RawProgress, WritePart};
+use burnarr_burn::{Estimate, RateMeter, RawProgress, WritePart};
 use burnarr_project::{DiscLayout, GapMode, Length, Project, ReadState, TrackInfo, layout};
 
 /// Two tracks of 2 and 1 sectors, placed by `mode`.
@@ -95,4 +96,76 @@ fn the_job_ends_at_its_last_sector() {
     // event reported 11249.
     assert!(!real(11_248).is_at_end());
     assert!(real(11_249).is_at_end());
+}
+
+/// The probe's events (logs/progress-run2.csv): every 0.5 s the drive wrote
+/// 312 sectors, a little over 8x.
+fn probe_events() -> Vec<(Duration, RawProgress)> {
+    (0..10)
+        .map(|i| {
+            (
+                Duration::from_millis(4_088 + 500 * i),
+                real(-11_037 + 312 * i as i64),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn no_estimate_until_the_rate_has_been_measured() {
+    let mut meter = RateMeter::default();
+    assert_eq!(
+        meter.observe(Duration::from_millis(3_576), real(-11_634)),
+        None
+    );
+    // Half a second is too short to trust.
+    assert_eq!(
+        meter.observe(Duration::from_millis(4_087), real(-11_037)),
+        None
+    );
+}
+
+#[test]
+fn the_speed_is_measured_from_the_lbas_written_not_the_drives_word() {
+    let mut meter = RateMeter::default();
+    let estimate = probe_events()
+        .into_iter()
+        .filter_map(|(t, p)| meter.observe(t, p))
+        .last()
+        .unwrap();
+    // 624 sectors a second over 75 a second for 1x.
+    assert_eq!(estimate.speed(), 8);
+    // From LBA -8229 to the job's end at 11250 is 19,479 sectors: 31 s.
+    assert_eq!(estimate.remaining().as_secs(), 31);
+}
+
+#[test]
+fn the_rate_follows_the_last_few_seconds() {
+    let mut meter = RateMeter::default();
+    for (t, p) in probe_events() {
+        meter.observe(t, p);
+    }
+    // The drive speeds up to 1,248 sectors a second (16x) for 6 s.
+    let mut last = None;
+    for i in 1..=12 {
+        let t = Duration::from_millis(8_588 + 500 * i);
+        last = meter.observe(t, real(-8_229 + 624 * i as i64));
+    }
+    assert_eq!(last.unwrap().speed(), 16);
+}
+
+#[test]
+fn the_estimate_reads_as_the_footer_hint() {
+    let at =
+        |sectors_per_second, secs| Estimate::new(sectors_per_second, Duration::from_secs(secs));
+    assert_eq!(
+        at(3_600., 125).to_string(),
+        "Writing at 48× · about 2 min left"
+    );
+    assert_eq!(
+        at(624., 31).to_string(),
+        "Writing at 8× · less than a minute left"
+    );
+    assert_eq!(at(300., 90).to_string(), "Writing at 4× · about 2 min left");
+    assert_eq!(at(300., 60).to_string(), "Writing at 4× · about 1 min left");
 }

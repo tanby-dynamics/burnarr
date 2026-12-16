@@ -1,7 +1,7 @@
 //! Turning what IMAPI2 says about a drive into burnarr's terms. Pure: it
 //! takes plain values and HRESULTs, so every rule is tested without a drive.
 
-use crate::drive::{BusyReason, DiscStatus, DriveError, Unsupported};
+use crate::drive::{BusyReason, DiscState, DiscStatus, DriveError, Unsupported, WriteFailure};
 
 /// An HRESULT, as the `u32` Windows prints it in (`0xC0AA0607`).
 pub type Hresult = u32;
@@ -20,6 +20,22 @@ pub const E_IMAPI_RECORDER_MEDIA_WRITE_PROTECTED: Hresult = 0xC0AA_0209;
 /// Another app holds the drive for exclusive access.
 pub const E_IMAPI_RECORDER_LOCKED: Hresult = 0xC0AA_0210;
 pub const E_IMAPI_LOSS_OF_STREAMING: Hresult = 0xC0AA_0300;
+/// The older IMAPI spelling of a buffer underrun.
+pub const IMAPI_E_LOSS_OF_STREAMING: Hresult = 0x8004_0227;
+/// What `WriteMedia` may fail with after `CancelWrite`.
+pub const E_IMAPI_REQUEST_CANCELLED: Hresult = 0xC0AA_0002;
+/// The drive can't write raw disc-at-once.
+pub const E_IMAPI_DF2RAW_RECORDER_NOT_SUPPORTED: Hresult = 0xC0AA_0610;
+
+/// The drive failed partway through writing: a bad disc, a speed the disc
+/// can't take, or a drive that stopped answering properly.
+const WRITE_ERRORS: [Hresult; 5] = [
+    0x8004_022C, // IMAPI_E_CANNOT_WRITE_TO_MEDIA
+    0xC0AA_0301, // E_IMAPI_UNEXPECTED_RESPONSE_FROM_DEVICE
+    0xC0AA_02FF, // E_IMAPI_RECORDER_INVALID_RESPONSE_FROM_DEVICE
+    0xC0AA_020D, // E_IMAPI_RECORDER_COMMAND_TIMEOUT
+    0xC0AA_020F, // E_IMAPI_RECORDER_MEDIA_SPEED_MISMATCH
+];
 pub const E_IMAPI_DF2RAW_WRITE_IN_PROGRESS: Hresult = 0xC0AA_0600;
 pub const E_IMAPI_DF2RAW_MEDIA_IS_NOT_BLANK: Hresult = 0xC0AA_0606;
 /// "Only blank CD-R/RW media is supported": what `IsRecorderSupported`
@@ -31,8 +47,6 @@ pub const E_DEV_NOT_EXIST: Hresult = 0x8007_0037;
 pub const E_NO_SUCH_DEVICE: Hresult = 0x8007_01B1;
 /// `HRESULT_FROM_WIN32(ERROR_DEVICE_NOT_CONNECTED)`.
 pub const E_DEVICE_NOT_CONNECTED: Hresult = 0x8007_048F;
-/// `E_NOTIMPL`.
-pub const E_NOTIMPL: Hresult = 0x8000_4001;
 
 // IMAPI_MEDIA_PHYSICAL_TYPE values.
 pub const MEDIA_UNKNOWN: i32 = 0;
@@ -156,9 +170,43 @@ pub fn drive_error(hr: Hresult, owner: Option<String>) -> DriveError {
         E_IMAPI_RECORDER_MEDIA_WRITE_PROTECTED => DriveError::WriteProtected,
         E_IMAPI_RECORDER_LOCKED => DriveError::InUseBy(named(owner)),
         h if FINISHING.contains(&h) => DriveError::Busy,
-        E_IMAPI_LOSS_OF_STREAMING => DriveError::Underrun,
+        E_IMAPI_LOSS_OF_STREAMING | IMAPI_E_LOSS_OF_STREAMING => DriveError::Underrun,
+        E_IMAPI_REQUEST_CANCELLED => DriveError::Cancelled,
+        E_IMAPI_DF2RAW_RECORDER_NOT_SUPPORTED => DriveError::CantBurnAudio,
+        h if WRITE_ERRORS.contains(&h) => DriveError::WriteError,
         E_DEV_NOT_EXIST | E_NO_SUCH_DEVICE | E_DEVICE_NOT_CONNECTED => DriveError::Disconnected,
         other => DriveError::Unknown(other),
+    }
+}
+
+/// How far a write got when it failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Writing {
+    /// `WriteMedia` hadn't been called: nothing reached the disc.
+    NotStarted,
+    /// `WriteMedia` was running.
+    Started,
+    /// `WriteMedia` was running and burnarr called `CancelWrite`.
+    Cancelled,
+}
+
+/// A failed write, from the HRESULT it failed with. Whether the disc is
+/// ruined depends only on whether `WriteMedia` had started (spec §4,
+/// Failed); a cancelled write is cancelled whatever code the drive gives.
+pub fn write_failure(hr: Hresult, owner: Option<String>, writing: Writing) -> WriteFailure {
+    match writing {
+        Writing::NotStarted => WriteFailure {
+            disc: DiscState::Untouched,
+            error: drive_error(hr, owner),
+        },
+        Writing::Started => WriteFailure {
+            disc: DiscState::Ruined,
+            error: drive_error(hr, owner),
+        },
+        Writing::Cancelled => WriteFailure {
+            disc: DiscState::Ruined,
+            error: DriveError::Cancelled,
+        },
     }
 }
 
@@ -411,6 +459,79 @@ mod tests {
         ];
         for (hr, error) in cases {
             assert_eq!(drive_error(hr, None), error, "{hr:#010x}");
+        }
+    }
+
+    #[test]
+    fn write_errors_map_to_drive_errors() {
+        let cases = [
+            // Both spellings of a buffer underrun.
+            (0x8004_0227, DriveError::Underrun),
+            (0xC0AA_0300, DriveError::Underrun),
+            (0xC0AA_0002, DriveError::Cancelled),
+            (0xC0AA_0610, DriveError::CantBurnAudio),
+            (0x8004_022C, DriveError::WriteError),
+            (0xC0AA_0301, DriveError::WriteError),
+            (0xC0AA_02FF, DriveError::WriteError),
+            (0xC0AA_020D, DriveError::WriteError),
+            (0xC0AA_020F, DriveError::WriteError),
+            (0x8007_0037, DriveError::Disconnected),
+            (0x8007_01B1, DriveError::Disconnected),
+        ];
+        for (hr, error) in cases {
+            assert_eq!(drive_error(hr, None), error, "{hr:#010x}");
+        }
+    }
+
+    #[test]
+    fn a_failure_before_write_media_leaves_the_disc_untouched() {
+        assert_eq!(
+            write_failure(0xC0AA_0606, None, Writing::NotStarted),
+            WriteFailure {
+                disc: DiscState::Untouched,
+                error: DriveError::NotBlank,
+            }
+        );
+        assert_eq!(
+            write_failure(0xC0AA_0210, Some("Nero".into()), Writing::NotStarted),
+            WriteFailure {
+                disc: DiscState::Untouched,
+                error: DriveError::InUseBy(Some("Nero".into())),
+            }
+        );
+    }
+
+    #[test]
+    fn a_failure_once_write_media_started_ruins_the_disc() {
+        assert_eq!(
+            write_failure(0xC0AA_0300, None, Writing::Started),
+            WriteFailure {
+                disc: DiscState::Ruined,
+                error: DriveError::Underrun,
+            }
+        );
+        assert_eq!(
+            write_failure(0x8000_4005, None, Writing::Started),
+            WriteFailure {
+                disc: DiscState::Ruined,
+                error: DriveError::Unknown(0x8000_4005),
+            }
+        );
+    }
+
+    #[test]
+    fn a_write_burnarr_cancelled_fails_as_cancelled_whatever_the_drive_says() {
+        // CancelWrite makes WriteMedia fail; which code it returns doesn't
+        // matter.
+        for hr in [0xC0AA_0002, 0x8000_4005, 0xC0AA_0300] {
+            assert_eq!(
+                write_failure(hr, None, Writing::Cancelled),
+                WriteFailure {
+                    disc: DiscState::Ruined,
+                    error: DriveError::Cancelled,
+                },
+                "{hr:#010x}"
+            );
         }
     }
 
