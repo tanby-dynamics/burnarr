@@ -639,6 +639,56 @@ mod tests {
         );
     }
 
+    /// A key down and up: a focused control clicks on the key's release.
+    fn press(cx: &mut VisualTestContext, key: &'static str) {
+        cx.simulate_keystrokes(key);
+        cx.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse(key).unwrap(),
+        });
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn setup_works_from_the_keyboard(cx: &mut TestAppContext) {
+        let drives = vec![FakeDrive::new("E:", "One"), FakeDrive::new("F:", "Two")];
+        let (view, cx, _burnable) = open_with(cx, "keyboard", 1, drives.clone(), None);
+        cx.simulate_keystrokes("ctrl-o");
+        cx.simulate_keystrokes("ctrl-b");
+        cx.run_until_parked();
+        assert_eq!(dialog(&view, cx, |d| d.chosen()), Some(0));
+
+        // Tab reaches the chosen drive; the arrows choose another.
+        cx.simulate_keystrokes("tab down");
+        assert_eq!(dialog(&view, cx, |d| d.chosen()), Some(1));
+        cx.simulate_keystrokes("up");
+        assert_eq!(dialog(&view, cx, |d| d.chosen()), Some(0));
+        cx.run_until_parked();
+
+        // Then the write speed, where the arrows pick a speed.
+        cx.simulate_keystrokes("tab down down up");
+        assert_eq!(dialog(&view, cx, |d| d.speed()), 1);
+        // Enter opens its list and closes it again.
+        press(cx, "enter");
+        assert!(cx.debug_bounds("burn-speed-option-0").is_some(), "open");
+        press(cx, "enter");
+        assert!(cx.debug_bounds("burn-speed-option-0").is_none(), "closed");
+
+        // Then Eject when done, which Space unticks.
+        cx.simulate_keystrokes("tab");
+        press(cx, "space");
+        assert!(!dialog(&view, cx, |d| d.eject()));
+
+        // Then Cancel, then Burn, which Enter presses.
+        cx.simulate_keystrokes("tab tab");
+        press(cx, "enter");
+        wait_for_result(&view, cx);
+        assert_eq!(
+            drives[0].written().map(|w| w.speed),
+            Some(WriteSpeed::SectorsPerSecond(1800))
+        );
+        assert_eq!(drives[0].ejects(), 0);
+    }
+
     #[gpui::test]
     fn write_speed_is_max_unless_changed(cx: &mut TestAppContext) {
         let (view, cx, burnable) = open(cx, "speed-max", 1);

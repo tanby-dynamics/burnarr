@@ -1,10 +1,11 @@
 use gpui::{
-    App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder,
-    px, svg,
+    App, ClickEvent, ElementId, FocusHandle, InteractiveElement, IntoElement, ParentElement,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div,
+    prelude::FluentBuilder, px, svg,
 };
 
 use crate::Icon;
+use crate::button::{focus_ring, shows_ring};
 use crate::tokens::{color, radius, size, typography};
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -16,6 +17,7 @@ pub struct Check {
     id: SharedString,
     label: SharedString,
     checked: bool,
+    focus: Option<FocusHandle>,
     on_click: Option<ClickHandler>,
 }
 
@@ -26,8 +28,17 @@ impl Check {
             id: id.into(),
             label: label.into(),
             checked,
+            focus: None,
             on_click: None,
         }
+    }
+
+    /// Makes the row take keyboard focus through `handle`: Space and Enter
+    /// click it, and the yellow focus ring shows when the keyboard put
+    /// focus there.
+    pub fn focus(mut self, handle: &FocusHandle) -> Self {
+        self.focus = Some(handle.clone());
+        self
     }
 
     /// Called on each click; the caller flips its own state.
@@ -41,8 +52,9 @@ impl Check {
 }
 
 impl RenderOnce for Check {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let checked = self.checked;
+        let ring_shows = shows_ring(self.focus.as_ref(), window);
         let selector = self.id.clone();
         typography::BODY
             .apply(div())
@@ -54,6 +66,8 @@ impl RenderOnce for Check {
             } else {
                 Toggled::False
             })
+            .when_some(self.focus, |el, handle| el.track_focus(&handle))
+            .relative()
             .flex()
             .flex_none()
             .items_center()
@@ -81,6 +95,7 @@ impl RenderOnce for Check {
                     }),
             )
             .child(self.label)
+            .when(ring_shows, |el| el.child(focus_ring(radius::SM)))
             .when_some(self.on_click, |el, handler| el.on_click(handler))
     }
 }

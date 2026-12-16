@@ -1,9 +1,10 @@
 use gpui::{
-    App, BoxShadow, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div,
-    point, prelude::FluentBuilder, px,
+    App, BoxShadow, ClickEvent, ElementId, FocusHandle, InteractiveElement, IntoElement,
+    ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled,
+    Window, div, point, prelude::FluentBuilder, px,
 };
 
+use crate::button::{focus_ring, shows_ring};
 use crate::tokens::{color, radius, space, typography};
 use crate::{Badge, TrackedText, TypeStyle};
 
@@ -21,6 +22,7 @@ pub struct Choice {
     detail: Option<SharedString>,
     badge: Option<Badge>,
     checked: bool,
+    focus: Option<FocusHandle>,
     on_click: Option<ClickHandler>,
 }
 
@@ -39,6 +41,7 @@ impl Choice {
             detail: None,
             badge: None,
             checked,
+            focus: None,
             on_click: None,
         }
     }
@@ -54,6 +57,15 @@ impl Choice {
         self
     }
 
+    /// Makes the card take keyboard focus through `handle`: Enter and Space
+    /// choose it, and the yellow focus ring shows when the keyboard put
+    /// focus there. Arrow keys between cards are the caller's (a radio
+    /// group moves its choice with them).
+    pub fn focus(mut self, handle: &FocusHandle) -> Self {
+        self.focus = Some(handle.clone());
+        self
+    }
+
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -64,8 +76,9 @@ impl Choice {
 }
 
 impl RenderOnce for Choice {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let checked = self.checked;
+        let ring_shows = shows_ring(self.focus.as_ref(), window);
         let ring = if checked {
             color::NEON_CYAN
         } else {
@@ -81,6 +94,8 @@ impl RenderOnce for Choice {
             } else {
                 Toggled::False
             })
+            .when_some(self.focus, |el, handle| el.track_focus(&handle))
+            .relative()
             .flex()
             .items_center()
             .gap(px(14.))
@@ -162,6 +177,7 @@ impl RenderOnce for Choice {
                     }),
             )
             .children(self.badge)
+            .when(ring_shows, |el| el.child(focus_ring(radius::MD)))
             .when_some(self.on_click, |el, handler| el.on_click(handler))
     }
 }

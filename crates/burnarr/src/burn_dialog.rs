@@ -220,6 +220,12 @@ pub struct BurnDialog {
     cancel_focus: FocusHandle,
     back_focus: FocusHandle,
     try_again_focus: FocusHandle,
+    /// Setup's controls: one per drive card, then the write speed, Eject
+    /// when done and Burn.
+    drive_focus: Vec<FocusHandle>,
+    speed_focus: FocusHandle,
+    eject_focus: FocusHandle,
+    burn_focus: FocusHandle,
     _poll: Option<Task<()>>,
     _check: Option<Task<()>>,
     _events: Option<Task<()>>,
@@ -245,6 +251,7 @@ impl BurnDialog {
             })
             .collect();
         let poll = (!drives.is_empty()).then(|| Self::poll(cx));
+        let drive_focus = drives.iter().map(|_| cx.focus_handle()).collect();
         Self {
             name,
             snapshot,
@@ -264,6 +271,10 @@ impl BurnDialog {
             cancel_focus: cx.focus_handle(),
             back_focus: cx.focus_handle(),
             try_again_focus: cx.focus_handle(),
+            drive_focus,
+            speed_focus: cx.focus_handle(),
+            eject_focus: cx.focus_handle(),
+            burn_focus: cx.focus_handle(),
             _poll: poll,
             _check: None,
             _events: None,
@@ -402,6 +413,12 @@ impl BurnDialog {
     #[cfg(test)]
     pub fn speed_labels(&self) -> Vec<String> {
         self.speeds().into_iter().map(|s| s.label).collect()
+    }
+
+    /// The chosen write speed, an index into [`Self::speed_labels`].
+    #[cfg(test)]
+    pub fn speed(&self) -> usize {
+        self.speed
     }
 
     #[cfg(test)]
@@ -700,9 +717,28 @@ impl BurnDialog {
     fn drive_picker(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let legend = TrackedText::new("Choose a drive with a blank disc", typography::LABEL)
             .color(color::TEXT_MUTED);
+        let count = self.drives.len();
         div()
             .id("burn-drives")
             .role(gpui::Role::RadioGroup)
+            // A radio group: Tab reaches the chosen card, the arrows move
+            // the choice.
+            .on_key_down(
+                cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
+                    if event.keystroke.modifiers.modified() || count == 0 {
+                        return;
+                    }
+                    let next = match event.keystroke.key.as_str() {
+                        "up" | "left" => this.chosen.saturating_sub(1),
+                        "down" | "right" => (this.chosen + 1).min(count - 1),
+                        _ => return,
+                    };
+                    cx.stop_propagation();
+                    this.picked = true;
+                    this.choose(next, cx);
+                    window.focus(&this.drive_focus[next], cx);
+                }),
+            )
             .flex()
             .flex_col()
             .gap(px(10.))
@@ -734,6 +770,7 @@ impl BurnDialog {
                     drive.info.name.clone(),
                     chosen,
                 )
+                .focus(&self.drive_focus[ix])
                 .when_some(detail, Choice::detail)
                 .when_some(drive.status.as_ref(), |card, status| {
                     let badge = status.badge();
@@ -768,6 +805,7 @@ impl BurnDialog {
                     )
                     .child(
                         ReadoutSelect::new("burn-speed", "Write speed", labels, self.speed)
+                            .focus(&self.speed_focus)
                             .open(self.speed_open)
                             .on_open(cx.listener(|this, open: &bool, _, cx| {
                                 this.speed_open = *open;
@@ -780,14 +818,16 @@ impl BurnDialog {
                             })),
                     ),
             )
-            .child(div().flex_1().child(
-                Check::new("burn-eject", "Eject when done", self.eject).on_click(cx.listener(
-                    |this, _: &ClickEvent, _, cx| {
-                        this.eject = !this.eject;
-                        cx.notify();
-                    },
-                )),
-            ))
+            .child(
+                div().flex_1().child(
+                    Check::new("burn-eject", "Eject when done", self.eject)
+                        .focus(&self.eject_focus)
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.eject = !this.eject;
+                            cx.notify();
+                        })),
+                ),
+            )
     }
 
     /// The burn's progress: phase label, percentage, bar, current track.
@@ -963,12 +1003,23 @@ impl Render for BurnDialog {
                     )
                     .action(
                         BurnButton::new("burn-start")
-                            .disabled_because(reason)
+                            .focus(&self.burn_focus)
+                            .disabled_because(reason.clone())
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 this.start(window, cx)
                             })),
                     );
+                // Reading order: the chosen drive, the options, Cancel,
+                // then Burn while it's on.
+                focus_order.extend(self.drive_focus.get(self.chosen).cloned());
+                if !self.drives.is_empty() {
+                    focus_order.push(self.speed_focus.clone());
+                    focus_order.push(self.eject_focus.clone());
+                }
                 focus_order.push(self.cancel_focus.clone());
+                if reason.is_none() {
+                    focus_order.push(self.burn_focus.clone());
+                }
             }
             Phase::Done(done) => {
                 dialog = dialog
