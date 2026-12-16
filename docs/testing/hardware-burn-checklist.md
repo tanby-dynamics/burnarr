@@ -7,7 +7,7 @@ Why it's built this way: [#17](https://github.com/tanby-dynamics/burnarr/issues/
 ## When it runs
 
 - **Full run**, every step, before each release (a tagged version).
-- **Smoke run**, the steps tagged **Smoke**, on any PR that touches `burnarr-burn`'s `imapi` module, `burnarr-audio`'s conversion, or the Burn dialog's phases: the gapless tone burn, a cancel during Converting, and NOT BLANK on the disc that burn made. It uses 1 CD-R. The PR template has a checkbox for it.
+- **Smoke run**, the steps tagged **Smoke**, on any PR that touches `burnarr-burn`'s `imapi` module, `burnarr-audio`'s conversion, or the Burn dialog's phases: the gapless tone burn, a cancel during Converting, and NOT BLANK on the disc that burn made (HW-10, HW-19, HW-13; a smoke run does HW-19 first, so its one CD-R is still blank), after the setup they need (HW-01, HW-02, HW-04). It uses 1 CD-R. The PR template has a checkbox for it.
 
 Run the steps in order: later steps use the discs earlier ones made.
 
@@ -205,17 +205,17 @@ Backs: FakeDrive `failing_at` in `a_drive_failure_mid_write_ruins_the_disc`, `a_
 
 ## Leaving burnarr and OS integration
 
-### HW-18 Close during Converting · **Smoke**
+### HW-18 Close during Converting
 
-No disc is written, so any blank disc will do (a smoke run uses the drive with no CD-R burned yet, or the tone CD-R ejected and a blank one in). Open `full length.burn`, change the gap mode to 2-second gaps (so there are unsaved changes), Burn, and close the window (×, or Alt+F4) during "Converting track 1 of 8".
+No disc is written, so any blank disc will do. Open `full length.burn`, change the gap mode to 2-second gaps (so there are unsaved changes), Burn, and close the window (×, or Alt+F4) during "Converting track 1 of 8".
 
 Expected: no "Stop burning and close?" confirm. The dialog goes back to setup and the "Save changes to full length?" prompt appears; Don't save closes burnarr. `%TEMP%\burnarr` holds no cache folder afterwards, and the disc still reads READY.
 
 Backs: FakeDrive `closing_while_converting_cancels_without_asking_then_asks_to_save`, `stopping_while_converting_ends_before_the_drive_is_touched`, `cancel_while_converting_goes_back_to_setup_without_asking`.
 
-### HW-19 Cancel during Converting leaves the machine free to sleep
+### HW-19 Cancel during Converting leaves the machine free to sleep · **Smoke**
 
-Burn `full length.burn`, press Cancel during Converting, then Cancel again to close the dialog. Run `powercfg /requests`.
+No disc is written, so any blank disc will do (a smoke run does this step before HW-10, on the blank CD-R that HW-10 then burns: Converting never touches the disc). Burn `full length.burn`, press Cancel during Converting, then Cancel again to close the dialog. Run `powercfg /requests`.
 
 Expected: Cancel goes straight back to setup (no confirm); `powercfg /requests` lists nothing for burnarr; the taskbar button is clear.
 

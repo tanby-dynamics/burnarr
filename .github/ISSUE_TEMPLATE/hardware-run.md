@@ -50,8 +50,8 @@ Steps, setup and expected results: [docs/testing/hardware-burn-checklist.md](htt
 
 ## Leaving burnarr and OS integration
 
-- [ ] HW-18 Close during Converting (**Smoke**)
-- [ ] HW-19 Cancel during Converting leaves the machine free to sleep
+- [ ] HW-18 Close during Converting
+- [ ] HW-19 Cancel during Converting leaves the machine free to sleep (**Smoke**)
 - [ ] HW-20 Close while writing (CD-RW)
 - [ ] HW-21 Shut down anyway while writing (CD-RW)
 - [ ] HW-22 Kill burnarr mid-write (CD-RW)
