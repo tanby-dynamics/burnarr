@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use burnarr_project::{EXTENSION, Project, Selection, project_name, with_extension};
+use burnarr_project::{EXTENSION, OpenError, Project, Selection, project_name, with_extension};
 use gpui::{
     App, Context, KeyBinding, PromptButton, PromptLevel, Task, Window, actions, prelude::*,
 };
@@ -193,18 +193,18 @@ impl MainWindow {
     pub fn open_file(&mut self, file: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let file = std::path::absolute(&file).unwrap_or(file);
         let opened = std::fs::read_to_string(&file)
-            .map_err(|error| error.to_string())
-            .and_then(|text| Project::from_burn(&text, &file).map_err(|error| error.to_string()));
+            .map_err(|error| OpenFailure::Read(error.kind()))
+            .and_then(|text| Project::from_burn(&text, &file).map_err(OpenFailure::Project));
         match opened {
             Ok(project) => self.replace_project(project, Some(file), cx),
-            Err(message) => {
-                let detail = file.display().to_string();
-                // Nothing to wait for: the prompt has only OK.
+            Err(failure) => {
+                let body = format!("{}\n{}", open_failure(&failure), file.display());
+                // Nothing to wait for: the prompt has one answer.
                 drop(window.prompt(
                     PromptLevel::Critical,
                     &format!("Couldn't open {}", file_label(&file)),
-                    Some(&format!("{message}\n{detail}")),
-                    &["OK"],
+                    Some(&body),
+                    &[BACK_TO_PROJECT],
                     cx,
                 ));
             }
@@ -269,16 +269,67 @@ impl MainWindow {
                 true
             }
             Err(error) => {
+                let body = format!("{}\n{}", save_failure(error.kind()), file.display());
                 drop(window.prompt(
                     PromptLevel::Critical,
                     &format!("Couldn't save {}", file_label(&file)),
-                    Some(&format!("{error}\n{}", file.display())),
-                    &["OK"],
+                    Some(&body),
+                    &[BACK_TO_PROJECT],
                     cx,
                 ));
                 false
             }
         }
+    }
+}
+
+/// The one answer to a failed open or save.
+const BACK_TO_PROJECT: &str = "Back to project";
+
+/// Why a project file couldn't be opened.
+#[derive(Debug)]
+enum OpenFailure {
+    /// The file couldn't be read at all.
+    Read(std::io::ErrorKind),
+    /// It was read, but isn't a project this Burnarr can open.
+    Project(OpenError),
+}
+
+/// A failed open's body: what happened, then what to do.
+fn open_failure(failure: &OpenFailure) -> String {
+    use std::io::ErrorKind;
+    match failure {
+        OpenFailure::Read(ErrorKind::NotFound) => {
+            "The file isn't there any more. Check where it was saved, then open it again.".into()
+        }
+        OpenFailure::Read(ErrorKind::PermissionDenied) => {
+            "Burnarr isn't allowed to read this file. Check its permissions, then open it again."
+                .into()
+        }
+        OpenFailure::Read(_) => {
+            "The file couldn't be read. Open it again, or open a copy of it.".into()
+        }
+        OpenFailure::Project(error @ OpenError::Newer) => {
+            format!("{error}. Update Burnarr to open it.")
+        }
+        OpenFailure::Project(error @ OpenError::NotAProject) => {
+            format!("{error}. Open a .burn file saved by Burnarr.")
+        }
+    }
+}
+
+/// A failed save's body: what happened, then what to do.
+fn save_failure(kind: std::io::ErrorKind) -> &'static str {
+    use std::io::ErrorKind;
+    match kind {
+        ErrorKind::NotFound => "That folder isn't there any more. Save the project somewhere else.",
+        ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
+            "Burnarr isn't allowed to save there. Save the project somewhere else."
+        }
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => {
+            "The drive is full. Free some space, or save the project somewhere else."
+        }
+        _ => "The file couldn't be written. Save again, or save the project somewhere else.",
     }
 }
 
@@ -563,6 +614,75 @@ mod tests {
         assert!(asks(cx, "Couldn't open future.burn"));
         view.read_with(cx, |this, _| assert_eq!(this.project().tracks().len(), 1));
         assert_eq!(title(&view, cx), "Untitled •");
+        answer(cx, "Back to project");
+        assert!(!prompt_is_open(cx));
+    }
+
+    #[gpui::test]
+    fn a_failed_save_says_so_and_goes_back_to_the_project(cx: &mut TestAppContext) {
+        let dir = TempDir::new("save-fails");
+        let dialogs = Dialogs::default();
+        dialogs
+            .save
+            .borrow_mut()
+            .push(Some(dir.0.join("gone").join("mix.burn")));
+        let (view, cx) = unsaved(cx, &dialogs);
+
+        cx.simulate_keystrokes("ctrl-s");
+        cx.run_until_parked();
+
+        assert!(asks(cx, "Couldn't save mix.burn"));
+        answer(cx, "Back to project");
+        assert!(!prompt_is_open(cx));
+        assert_eq!(title(&view, cx), "Untitled •");
+    }
+
+    #[test]
+    fn open_failures_say_what_happened_and_what_to_do() {
+        use std::io::ErrorKind;
+        assert_eq!(
+            open_failure(&OpenFailure::Read(ErrorKind::NotFound)),
+            "The file isn't there any more. Check where it was saved, then open it again."
+        );
+        assert_eq!(
+            open_failure(&OpenFailure::Read(ErrorKind::PermissionDenied)),
+            "Burnarr isn't allowed to read this file. Check its permissions, then open it again."
+        );
+        assert_eq!(
+            open_failure(&OpenFailure::Read(ErrorKind::Other)),
+            "The file couldn't be read. Open it again, or open a copy of it."
+        );
+        assert_eq!(
+            open_failure(&OpenFailure::Project(burnarr_project::OpenError::Newer)),
+            "This project was saved by a newer Burnarr. Update Burnarr to open it."
+        );
+        assert_eq!(
+            open_failure(&OpenFailure::Project(
+                burnarr_project::OpenError::NotAProject
+            )),
+            "This file isn't a Burnarr project. Open a .burn file saved by Burnarr."
+        );
+    }
+
+    #[test]
+    fn save_failures_say_what_happened_and_what_to_do() {
+        use std::io::ErrorKind;
+        assert_eq!(
+            save_failure(ErrorKind::NotFound),
+            "That folder isn't there any more. Save the project somewhere else."
+        );
+        assert_eq!(
+            save_failure(ErrorKind::PermissionDenied),
+            "Burnarr isn't allowed to save there. Save the project somewhere else."
+        );
+        assert_eq!(
+            save_failure(ErrorKind::StorageFull),
+            "The drive is full. Free some space, or save the project somewhere else."
+        );
+        assert_eq!(
+            save_failure(ErrorKind::Other),
+            "The file couldn't be written. Save again, or save the project somewhere else."
+        );
     }
 
     #[gpui::test]
