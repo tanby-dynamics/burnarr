@@ -19,6 +19,8 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 </helmet>
 <div class="denim" style="position:relative; width:100%; min-height:900px; box-sizing:border-box; color:#E6EEFF; font-family:'Chakra Petch',sans-serif; display:flex; align-items:center; justify-content:center; padding:40px 20px">
 <div aria-hidden="true" style="position:absolute; inset:0; background:rgba(4,9,20,.72)"></div>
+<!-- The window's own close button (title bar), to preview closing mid-burn. Off while stopping. -->
+<button type="button" onClick="{{closeWindow}}" disabled="{{closeOff}}" aria-label="Close window" title="Close window" style="position:absolute; top:0; right:0; width:46px; height:44px; display:flex; align-items:center; justify-content:center; border:0; background:transparent; color:{{closeColor}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
 
 <div role="dialog" aria-modal="true" aria-labelledby="burn-title" style="position:relative; width:100%; max-width:720px; background:#0C1A36; border:1px solid #2A4A88; border-radius:6px; box-shadow:0 24px 60px rgba(0,0,0,.6), 0 0 0 1px rgba(46,242,255,.15); display:flex; flex-direction:column">
 
@@ -113,12 +115,12 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <div role="alertdialog" aria-modal="true" aria-labelledby="cancel-title" style="width:100%; max-width:480px; background:#0C1A36; border:1px solid #2A4A88; border-radius:6px; box-shadow:0 24px 60px rgba(0,0,0,.6)">
 <div style="display:flex; align-items:center; gap:14px; padding:24px 28px 18px; border-bottom:1px solid #1B3468">
 <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FF4A5C" stroke-width="1.75" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v6M12 16.5v.5"></path></svg>
-<h2 id="cancel-title" style="margin:0; font-family:Audiowide,sans-serif; font-weight:400; font-size:30px; color:#FF4A5C">Cancel this burn?</h2>
+<h2 id="cancel-title" style="margin:0; font-family:Audiowide,sans-serif; font-weight:400; font-size:30px; color:#FF4A5C">{{confirmTitle}}</h2>
 </div>
-<p style="margin:0; padding:22px 28px; font-size:15px; color:#C9D6F2">Cancelling leaves this CD-R unusable.</p>
+<p style="margin:0; padding:22px 28px; font-size:15px; color:#C9D6F2">{{confirmText}}</p>
 <div style="display:flex; justify-content:flex-end; gap:12px; padding:18px 28px 24px; border-top:1px solid #1B3468">
 <button type="button" onClick="{{keepBurning}}" autofocus style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #1B3468; background:#081226; color:#E6EEFF; font-weight:600; font-size:15px">Keep burning</button>
-<button type="button" onClick="{{cancelBurn}}" style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #FF4A5C; background:#081226; color:#FF4A5C; font-weight:600; font-size:15px">Cancel burn</button>
+<button type="button" onClick="{{cancelBurn}}" style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #FF4A5C; background:#081226; color:#FF4A5C; font-weight:600; font-size:15px">{{confirmOk}}</button>
 </div>
 </div>
 </div>
@@ -127,19 +129,30 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
 class Component extends DCLogic {
-  constructor(props) { super(props); this.state = { drive: 0, phase: 'setup', c: 0, p: 0, confirm: false }; }
+  constructor(props) { super(props); this.state = { drive: 0, phase: 'setup', c: 0, p: 0, confirm: false, closing: false }; }
   componentWillUnmount() { clearInterval(this.timer); clearTimeout(this.timer); }
   // Cancel: converting goes straight back to setup; from Preparing on it asks,
   // then Stopping (nothing to click, close off) until the drive lets go, then Failed.
   cancel() {
     if (this.state.phase === 'converting') { clearInterval(this.timer); this.setState({ phase: 'setup', c: 0 }); }
-    else this.setState({ confirm: true });
+    else this.setState({ confirm: true, closing: false });
+  }
+  // Closing the window: setup, Done and Failed close at once; converting cancels
+  // without asking, then closes; from Preparing on it asks "Stop burning and close?",
+  // and Stop and close waits in Stopping for the drive before the window goes.
+  closeWindow() {
+    const { phase } = this.state;
+    if (phase === 'stopping') return;
+    if (phase === 'converting') clearInterval(this.timer);
+    if (['setup', 'converting', 'done', 'failed'].includes(phase)) { location.href = 'TrackList.dc.html'; return; }
+    this.setState({ confirm: true, closing: true });
   }
   cancelBurn() {
     if (!['preparing', 'burning', 'finishing'].includes(this.state.phase)) { this.setState({ confirm: false }); return; }
     clearInterval(this.timer);
+    const closing = this.state.closing;
     this.setState({ confirm: false, phase: 'stopping' });
-    this.timer = setTimeout(() => this.setState({ phase: 'failed' }), 2400);
+    this.timer = setTimeout(() => { if (closing) location.href = 'TrackList.dc.html'; else this.setState({ phase: 'failed' }); }, 2400);
   }
   // Converting (cyan, 8 tracks), Preparing, Writing (lead-in, tracks, lead-out), Finishing, Done.
   start() {
@@ -190,6 +203,10 @@ class Component extends DCLogic {
     return {
       setup: phase === 'setup', burning: running || stopping, done: phase === 'done', failed: phase === 'failed',
       leaves: ['setup', 'done', 'failed'].includes(phase), cancellable: running,
+      closeWindow: () => this.closeWindow(), closeOff: stopping, closeColor: stopping ? '#2A4A88' : '#9DB0D8',
+      confirmTitle: this.state.closing ? 'Stop burning and close?' : 'Cancel this burn?',
+      confirmText: this.state.closing ? 'This CD-R will be unusable.' : 'Cancelling leaves this CD-R unusable.',
+      confirmOk: this.state.closing ? 'Stop and close' : 'Cancel burn',
       cancel: () => this.cancel(), cancelBurn: () => this.cancelBurn(), keepBurning: () => this.setState({ confirm: false }),
       tryAgain: () => this.setState({ phase: 'setup', c: 0, p: 0 }), confirm: this.state.confirm,
       note: stopping ? 'Stopping… the drive may take a few minutes' : 'Keep the computer awake and the drive closed. Cancelling now leaves an unusable CD-R.',
