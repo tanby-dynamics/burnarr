@@ -17,7 +17,9 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
 mod convert;
+mod dither;
 mod gather;
+mod resample;
 
 pub use convert::{CdAudio, ConvertError};
 pub use gather::{Gathered, gather};

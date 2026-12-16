@@ -60,6 +60,34 @@ Invoke-Ffmpeg -f lavfi -i ($tone -f 44100, 1) -f lavfi `
     -filter_complex '[0]volume=0.05[a];[a][1]concat=n=2:v=0:a=1,aformat=channel_layouts=stereo' `
     '-c:a' libmp3lame '-q:a' 2 -write_xing 0 -map_metadata -1 mp3-no-xing-header-vbr.mp3
 
+# The same the other way round: loud noise, then a quiet tone, so Symphonia's
+# estimate is too short and a gapless decode would cut the end (Symphonia#638).
+# 116 MPEG frames.
+Invoke-Ffmpeg -f lavfi -i 'anoisesrc=color=white:sample_rate=44100:duration=1' -f lavfi `
+    -i ($tone -f 44100, 2) `
+    -filter_complex '[1]volume=0.05[b];[0][b]concat=n=2:v=0:a=1,aformat=channel_layouts=stereo' `
+    '-c:a' libmp3lame '-q:a' 2 -write_xing 0 -map_metadata -1 mp3-no-xing-header-loud-start.mp3
+
+# Conversion fixtures (tests/convert.rs): one per rate, bit depth and channel
+# count CdAudio handles differently. The tone is 440 Hz at amplitude 1/8.
+
+# WAV, 16-bit mono at 44.1 kHz: passes bit-exact, L = R. 0.25 s: 11,025 frames.
+Invoke-Ffmpeg -f lavfi -i ($tone -f 44100, 0.25) -ac 1 '-c:a' pcm_s16le `
+    -map_metadata -1 -fflags +bitexact wav-mono-16bit.wav
+
+# WAV, 24-bit stereo at 44.1 kHz: dithered to 16-bit, not resampled. 11,025 frames.
+Invoke-Ffmpeg -f lavfi -i ($tone -f 44100, 0.25) -ac 2 '-c:a' pcm_s24le `
+    -map_metadata -1 -fflags +bitexact wav-24bit.wav
+
+# FLAC, 24-bit stereo at 96 kHz: resampled and dithered. 0.25 s: 24,000 frames.
+Invoke-Ffmpeg -f lavfi -i ($tone -f 96000, 0.25) -ac 2 '-c:a' flac -sample_fmt s32 `
+    -map_metadata -1 flac-96k-24bit.flac
+
+# FLAC, 16-bit stereo at 32 kHz, 12,345 frames: 17,012.95 CD frames, so the
+# converted length rounds up to 17,013.
+Invoke-Ffmpeg -f lavfi -i ($tone -f 32000, 1) -af 'atrim=end_sample=12345' -ac 2 `
+    '-c:a' flac -map_metadata -1 flac-32k-odd-length.flac
+
 # Not audio, named like audio.
 Set-Content -NoNewline -Path not-audio.wav -Value 'This is a text file, not a WAV.'
 
