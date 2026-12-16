@@ -65,6 +65,8 @@ Design every one of these for any new screen. Each has a home:
 
 Burning is the one operation that can ruin a disc, so it is the loudest state in the app.
 
+- Before Burn, setup shows every drive with a badge and keeps it current by asking the drives about every 2 seconds, so inserting or swapping a disc updates the dialog without a refresh button. The footer says, in yellow, the one thing stopping the burn for the chosen drive, phrased as what to do ("Insert a blank CD-R in drive G:"); Burn stays off while it shows. When nothing stops it, the footer instead says how the project fits the real disc ("33:32 fits on this disc · 46:28 spare"). The exact table is in [Burn dialog](screens.md#burn-dialog).
+- Setup choices (write speed, Eject when done) are per burn: they start at MAX and ticked every time and are never saved with the project.
 - Every track is converted before the disc is touched. That phase is cyan, like any other work in the app; orange starts only once the drive has the disc (Preparing, Writing, Finishing).
 - While writing: orange progress bar, phase label, large percentage readout, current track readout, and a line saying not to interrupt. The phase label and percentage come from what the drive has written so far, so they are honest about the lead-in and lead-out, which take real time.
 - The project is frozen from pressing Burn until the dialog closes; the burn works from a snapshot of it.

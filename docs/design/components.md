@@ -64,6 +64,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 - **Checkbox / radio:** native inputs in `.check`, 20px, cyan accent, the whole label is the hit target (44px tall). `.check--warn` (yellow) for an option with consequences, such as erasing a disc.
 - **Segmented:** 2–4 mutually exclusive modes that change what's shown or how something is made (Gapless / 2-second gaps). Buttons with `aria-pressed` in a labelled group; the pressed one is cyan with an inner ring, the others muted, brightening to `text-primary` on hover. Clicking a mode takes effect at once.
 - Errors appear under the field after the user leaves it or submits, never while they're still typing the first time.
+- In GPUI: `Check::new(id, label, checked).on_click(..)` and `ReadoutSelect::new(id, aria_label, options, selected).open(bool).on_open(..).on_select(..)`; the caller holds the state. The select's open list is drawn over everything below it (like a menu) and closes on a press outside it. Neither takes keyboard focus yet.
 
 ## Choice cards
 
@@ -75,6 +76,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 - Selected: cyan border, `denim-600` fill, soft cyan glow, filled radio dot, cyan key.
 - An unusable option stays selectable so the user can see why it's unusable (its badge, plus the footer reason); the action that needs it is disabled instead.
 - Extra options that apply only to the chosen card (Erase first) appear directly below the list.
+- In GPUI: `Choice::new(id, key, name, checked).detail(..).badge(Badge).on_click(..)`. Arrow keys don't move the choice yet.
 
 ## Badges
 
@@ -83,6 +85,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 - A pill stating the status of one thing: a disc, a drive, a track. Uppercase label, 1–3 words, may include a readout value ("WRITING 42%").
 - The variant is the signal for that status (see [Signals](foundations.md#signals)); `--muted` for neutral absence ("NO DISC").
 - Badges report; they are never clickable.
+- In GPUI: `Badge::new(label, BadgeTone::{Ok, Warn, Muted, Error, Play, Burn})`. In the Burn dialog: READY `Ok`, NO DISC `Muted`, NOT BLANK and BUSY `Warn`, NOT SUPPORTED `Error`.
 
 ## Alerts
 

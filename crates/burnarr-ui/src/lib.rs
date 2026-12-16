@@ -7,8 +7,11 @@
 
 mod alert;
 mod assets;
+mod badge;
 mod burn_button;
 mod button;
+mod check;
+mod choice;
 mod dialog;
 mod fonts;
 mod ground;
@@ -18,6 +21,7 @@ mod meter;
 mod modal;
 mod prompt;
 mod segmented;
+mod select;
 mod text;
 mod title_bar;
 mod window_frame;
@@ -31,8 +35,11 @@ use gpui::{App, FontWeight, Pixels, Rgba, Styled, relative};
 
 pub use alert::{Alert, AlertKind};
 pub use assets::Assets;
+pub use badge::{Badge, BadgeTone};
 pub use burn_button::BurnButton;
 pub use button::Button;
+pub use check::Check;
+pub use choice::Choice;
 pub use dialog::{Dialog, DialogTone};
 pub use ground::{Ground, paint_twill};
 pub use icon_button::{IconButton, ToolbarGroup};
@@ -47,6 +54,7 @@ pub use modal::{
 };
 pub use prompt::{AnswerStyle, Arrangement, PromptView, install_prompts};
 pub use segmented::Segmented;
+pub use select::ReadoutSelect;
 pub use text::{Glow, TrackedText};
 pub use title_bar::TitleBar;
 pub use window_frame::WindowFrame;

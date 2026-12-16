@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use burnarr_burn::{
-    BurnEvent, BurnHandle, BurnJob, BurnSnapshot, DiscState, DriveError, Failure, FakeDrive,
+    BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, DiscState, DriveError, Failure,
+    FakeDrive, WriteSpeed,
 };
 use burnarr_project::{GapMode, Length, Project, ReadState, TrackInfo};
 
@@ -128,9 +129,19 @@ fn phases(events: &[BurnEvent]) -> Vec<String> {
 
 /// Burns `project` to `drive` and waits for the job to end.
 fn burn(cache: &Path, drive: &FakeDrive, project: &Project) -> (BurnHandle, Vec<BurnEvent>) {
+    burn_with(cache, drive, project, BurnOptions::default())
+}
+
+/// [`burn`], at a chosen speed and eject setting.
+fn burn_with(
+    cache: &Path,
+    drive: &FakeDrive,
+    project: &Project,
+    options: BurnOptions,
+) -> (BurnHandle, Vec<BurnEvent>) {
     let snapshot = BurnSnapshot::new(project).expect("a burnable project");
     let (events, sink) = sink();
-    let mut handle = BurnJob::start_in(cache, Arc::new(drive.clone()), snapshot, sink);
+    let mut handle = BurnJob::start_in(cache, Arc::new(drive.clone()), snapshot, options, sink);
     handle.wait();
     let events = events.lock().unwrap().clone();
     (handle, events)
@@ -352,4 +363,64 @@ fn the_summary_names_the_tracks_used_time_and_gap_mode() {
 #[test]
 fn a_project_that_cant_burn_has_no_snapshot() {
     assert!(BurnSnapshot::new(&Project::new()).is_err());
+}
+
+#[test]
+fn the_drive_writes_at_the_chosen_speed() {
+    let dir = TempDir::new("speed");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let drive = FakeDrive::new("E:", "Fake Writer");
+    let options = BurnOptions {
+        speed: WriteSpeed::SectorsPerSecond(600),
+        eject: false,
+    };
+
+    burn_with(&dir.0.join("cache"), &drive, &project, options);
+
+    assert_eq!(
+        drive.written().unwrap().speed,
+        WriteSpeed::SectorsPerSecond(600)
+    );
+}
+
+#[test]
+fn by_default_the_drive_writes_at_max_and_ejects_after_success() {
+    let dir = TempDir::new("eject");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let drive = FakeDrive::new("E:", "Fake Writer");
+
+    let (_handle, events) = burn(&dir.0.join("cache"), &drive, &project);
+
+    assert!(matches!(events.last(), Some(BurnEvent::Done(_))));
+    assert_eq!(drive.written().unwrap().speed, WriteSpeed::Max);
+    assert_eq!(drive.ejects(), 1);
+}
+
+#[test]
+fn eject_unticked_leaves_the_disc_in() {
+    let dir = TempDir::new("no-eject");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let drive = FakeDrive::new("E:", "Fake Writer");
+    let options = BurnOptions {
+        eject: false,
+        ..BurnOptions::default()
+    };
+
+    burn_with(&dir.0.join("cache"), &drive, &project, options);
+
+    assert_eq!(drive.ejects(), 0);
+}
+
+#[test]
+fn a_failed_burn_never_ejects() {
+    let dir = TempDir::new("fail-no-eject");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let drive = FakeDrive::new("E:", "Fake Writer")
+        .with_step(100)
+        .failing_at(400, DriveError::WriteError);
+
+    let (_handle, events) = burn(&dir.0.join("cache"), &drive, &project);
+
+    assert!(matches!(events.last(), Some(BurnEvent::Failed(_))));
+    assert_eq!(drive.ejects(), 0);
 }

@@ -8,6 +8,7 @@ use burnarr_audio::ConvertError;
 use crate::cache::{Cache, default_cache_root};
 use crate::convert::{Stop, convert_tracks};
 use crate::drive::{Cancel, DiscState, Drive, WriteFailure};
+use crate::setup::WriteSpeed;
 use crate::snapshot::BurnSnapshot;
 use crate::{RawProgress, WritePart};
 
@@ -79,6 +80,24 @@ impl Failure {
     }
 }
 
+/// The setup choices a burn runs with. Never saved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BurnOptions {
+    pub speed: WriteSpeed,
+    /// Opens the tray once the burn has succeeded (never after a failure).
+    pub eject: bool,
+}
+
+impl Default for BurnOptions {
+    /// What setup starts with: MAX, and Eject when done ticked.
+    fn default() -> Self {
+        Self {
+            speed: WriteSpeed::Max,
+            eject: true,
+        }
+    }
+}
+
 /// Runs burns.
 pub struct BurnJob;
 
@@ -89,9 +108,10 @@ impl BurnJob {
     pub fn start(
         drive: Arc<dyn Drive>,
         snapshot: BurnSnapshot,
+        options: BurnOptions,
         sink: impl FnMut(BurnEvent) + Send + 'static,
     ) -> BurnHandle {
-        Self::start_in(&default_cache_root(), drive, snapshot, sink)
+        Self::start_in(&default_cache_root(), drive, snapshot, options, sink)
     }
 
     /// [`BurnJob::start`], with the cache under `cache_root`.
@@ -99,6 +119,7 @@ impl BurnJob {
         cache_root: &Path,
         drive: Arc<dyn Drive>,
         snapshot: BurnSnapshot,
+        options: BurnOptions,
         mut sink: impl FnMut(BurnEvent) + Send + 'static,
     ) -> BurnHandle {
         let cancel = Cancel::default();
@@ -108,7 +129,20 @@ impl BurnJob {
             std::thread::Builder::new()
                 .name("burnarr burn".into())
                 .spawn(move || {
-                    let event = match run(&root, &*drive, &snapshot, &cancel, &cache, &mut sink) {
+                    let result = run(
+                        &root,
+                        &*drive,
+                        &snapshot,
+                        options.speed,
+                        &cancel,
+                        &cache,
+                        &mut sink,
+                    );
+                    if result.is_ok() && options.eject {
+                        // The disc is burned whether or not the tray opens.
+                        drive.eject().ok();
+                    }
+                    let event = match result {
                         Ok(()) => BurnEvent::Done(Done {
                             tracks: snapshot.tracks().len(),
                             drive: drive.info().letter,
@@ -132,6 +166,7 @@ fn run(
     root: &Path,
     drive: &dyn Drive,
     snapshot: &BurnSnapshot,
+    speed: WriteSpeed,
     cancel: &Cancel,
     slot: &Mutex<Option<Cache>>,
     sink: &mut dyn FnMut(BurnEvent),
@@ -155,6 +190,7 @@ fn run(
         .write(
             layout,
             &files,
+            speed,
             &mut |progress: RawProgress| {
                 if finishing {
                     return;

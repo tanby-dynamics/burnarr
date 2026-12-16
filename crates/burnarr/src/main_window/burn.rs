@@ -83,7 +83,7 @@ mod tests {
     use std::rc::Rc;
     use std::time::Duration;
 
-    use burnarr_burn::{FakeDrive, FakeDrives};
+    use burnarr_burn::{Badge, BusyReason, DiscStatus, FakeDrive, FakeDrives, Footer, WriteSpeed};
     use burnarr_project::{GapMode, Length, ReadState, TrackInfo};
     use gpui::{
         ExternalPaths, FileDropEvent, Modifiers, MouseButton, Task, TestAppContext,
@@ -154,6 +154,22 @@ mod tests {
         &'a mut VisualTestContext,
         Burnable,
     ) {
+        let drive = FakeDrive::new("E:", "Fake Writer").with_step(2_000);
+        open_with(cx, name, tracks, vec![drive])
+    }
+
+    /// [`open`], burning to `drives` (the first is `Burnable::drive`, or an
+    /// unused fake when there are none).
+    fn open_with<'a>(
+        cx: &'a mut TestAppContext,
+        name: &str,
+        tracks: usize,
+        drives: Vec<FakeDrive>,
+    ) -> (
+        gpui::Entity<MainWindow>,
+        &'a mut VisualTestContext,
+        Burnable,
+    ) {
         let dir = TempDir::new(name);
         let paths: Vec<PathBuf> = (1..=tracks)
             .map(|n| {
@@ -179,9 +195,12 @@ mod tests {
                 }))
             }),
         };
-        let drive = FakeDrive::new("E:", "Fake Writer").with_step(2_000);
+        let drive = drives
+            .first()
+            .cloned()
+            .unwrap_or_else(|| FakeDrive::new("Z:", "Unused"));
         let setup = BurnSetup {
-            drives: Arc::new(FakeDrives(vec![drive.clone()])),
+            drives: Arc::new(FakeDrives(drives)),
             cache_root: dir.0.join("cache"),
         };
         cx.update(|cx| {
@@ -224,6 +243,227 @@ mod tests {
             }
         }
         panic!("the burn didn't finish: {:?}", phase(view, cx));
+    }
+
+    fn dialog<R>(
+        view: &gpui::Entity<MainWindow>,
+        cx: &mut VisualTestContext,
+        read: impl FnOnce(&BurnDialog) -> R,
+    ) -> R {
+        view.read_with(cx, |this, cx| read(this.burn_dialog().unwrap().read(cx)))
+    }
+
+    fn footer(view: &gpui::Entity<MainWindow>, cx: &mut VisualTestContext) -> Footer {
+        dialog(view, cx, |d| d.footer())
+    }
+
+    fn badges(view: &gpui::Entity<MainWindow>, cx: &mut VisualTestContext) -> Vec<Option<Badge>> {
+        dialog(view, cx, |d| d.badges())
+    }
+
+    /// Lets the next status poll run.
+    fn next_poll(cx: &mut VisualTestContext) {
+        cx.executor().advance_clock(crate::burn_dialog::POLL);
+        cx.run_until_parked();
+    }
+
+    fn reason(text: &str) -> Footer {
+        Footer::Reason(text.into())
+    }
+
+    #[gpui::test]
+    fn each_drive_shows_its_badge_and_the_chosen_ones_reason(cx: &mut TestAppContext) {
+        let drives = vec![
+            FakeDrive::new("E:", "USB Slim Writer").with_statuses([DiscStatus::NoDisc]),
+            FakeDrive::new("F:", "Internal").with_statuses([DiscStatus::Busy(
+                BusyReason::InUseBy(Some("Windows Media Player".into())),
+            )]),
+            FakeDrive::new("G:", "External").with_statuses([DiscStatus::NotBlank]),
+        ];
+        let (view, cx, _burnable) = open_with(cx, "badges", 1, drives);
+        cx.simulate_keystrokes("ctrl-o");
+        click(cx, "burn");
+        cx.run_until_parked();
+
+        assert_eq!(
+            badges(&view, cx),
+            [
+                Some(Badge::NoDisc),
+                Some(Badge::Busy),
+                Some(Badge::NotBlank)
+            ]
+        );
+        assert_eq!(footer(&view, cx), reason("Insert a blank CD-R in drive E:"));
+        assert!(cx.debug_bounds("burn-footer").is_some());
+
+        click(cx, "burn-drive-1");
+        assert_eq!(
+            footer(&view, cx),
+            reason("Drive F: is in use by Windows Media Player · close it to burn here")
+        );
+        // Burn is off while a reason shows.
+        click(cx, "burn-start");
+        assert_eq!(phase(&view, cx), Some(Phase::Setup));
+    }
+
+    #[gpui::test]
+    fn with_no_drives_setup_asks_for_one(cx: &mut TestAppContext) {
+        let (view, cx, _burnable) = open_with(cx, "no-drives", 1, vec![]);
+        cx.simulate_keystrokes("ctrl-o");
+        click(cx, "burn");
+        cx.run_until_parked();
+
+        assert!(cx.debug_bounds("burn-no-drive").is_some());
+        assert_eq!(
+            footer(&view, cx),
+            reason("Connect a drive that can burn CDs")
+        );
+    }
+
+    #[gpui::test]
+    fn the_first_ready_drive_is_chosen_and_its_disc_is_checked(cx: &mut TestAppContext) {
+        let drives = vec![
+            FakeDrive::new("E:", "Empty").with_statuses([DiscStatus::NoDisc]),
+            FakeDrive::new("F:", "Ready"),
+        ];
+        let (view, cx, _burnable) = open_with(cx, "ready", 2, drives);
+        cx.simulate_keystrokes("ctrl-o");
+        click(cx, "burn");
+        cx.run_until_parked();
+
+        // 2 × 5 s gapless is 750 sectors + the pregap: 00:12. The fake's
+        // 80-minute CD-R holds 359,846 + 150 sectors: 79:47 spare.
+        assert_eq!(dialog(&view, cx, |d| d.chosen()), Some(1));
+        assert_eq!(
+            footer(&view, cx),
+            Footer::Fits("00:12 fits on this disc · 79:47 spare".into())
+        );
+    }
+
+    #[gpui::test]
+    fn a_disc_too_small_for_the_project_turns_burn_off(cx: &mut TestAppContext) {
+        let drives = vec![FakeDrive::new("E:", "Small").with_free_sectors(600)];
+        let (view, cx, burnable) = open_with(cx, "misfit", 2, drives);
+        cx.simulate_keystrokes("ctrl-o");
+        click(cx, "burn");
+        cx.run_until_parked();
+
+        assert_eq!(
+            footer(&view, cx),
+            reason("This disc holds 00:10 · the project needs 00:12")
+        );
+        click(cx, "burn-start");
+        assert_eq!(phase(&view, cx), Some(Phase::Setup));
+        assert!(burnable.drive.written().is_none());
+    }
+
+    #[gpui::test]
+    fn drive_status_is_polled_about_every_two_seconds_while_setup_is_open(cx: &mut TestAppContext) {
+        let drives = vec![
+            FakeDrive::new("E:", "Writer")
+                .with_step(2_000)
+                .with_statuses([DiscStatus::NoDisc, DiscStatus::Ready { rewritable: false }]),
+        ];
+        let (view, cx, burnable) = open_with(cx, "poll", 1, drives);
+        cx.simulate_keystrokes("ctrl-o");
+        assert_eq!(burnable.drive.status_reads(), 0, "not polled before setup");
+        click(cx, "burn");
+        cx.run_until_parked();
+        assert_eq!(burnable.drive.status_reads(), 1);
+        assert_eq!(badges(&view, cx), [Some(Badge::NoDisc)]);
+
+        // A disc goes in.
+        next_poll(cx);
+        assert_eq!(burnable.drive.status_reads(), 2);
+        assert_eq!(badges(&view, cx), [Some(Badge::Ready)]);
+        assert!(footer(&view, cx).reason().is_none());
+
+        // Burning: setup is gone, and so is the polling.
+        click(cx, "burn-start");
+        wait_for_result(&view, cx);
+        let reads = burnable.drive.status_reads();
+        next_poll(cx);
+        next_poll(cx);
+        assert_eq!(burnable.drive.status_reads(), reads);
+    }
+
+    #[gpui::test]
+    fn polling_stops_when_setup_closes(cx: &mut TestAppContext) {
+        let (_view, cx, burnable) = open(cx, "poll-close", 1);
+        cx.simulate_keystrokes("ctrl-o");
+        click(cx, "burn");
+        cx.run_until_parked();
+        click(cx, "burn-cancel");
+        let reads = burnable.drive.status_reads();
+
+        next_poll(cx);
+        next_poll(cx);
+
+        assert_eq!(burnable.drive.status_reads(), reads);
+    }
+
+    #[gpui::test]
+    fn write_speed_offers_max_then_each_speed_with_the_slowest_safest(cx: &mut TestAppContext) {
+        let (view, cx, burnable) = open(cx, "speed", 1);
+        cx.simulate_keystrokes("ctrl-o");
+        click(cx, "burn");
+        cx.run_until_parked();
+
+        assert_eq!(
+            dialog(&view, cx, |d| d.speed_labels()),
+            ["MAX", "24×", "16×", "12×", "8×", "4× · safest"].map(String::from)
+        );
+        click(cx, "burn-speed");
+        click(cx, "burn-speed-option-5");
+        assert!(cx.debug_bounds("burn-speed-option-0").is_none(), "closed");
+        click(cx, "burn-start");
+        wait_for_result(&view, cx);
+
+        assert_eq!(
+            burnable.drive.written().unwrap().speed,
+            WriteSpeed::SectorsPerSecond(300)
+        );
+    }
+
+    #[gpui::test]
+    fn write_speed_is_max_unless_changed(cx: &mut TestAppContext) {
+        let (view, cx, burnable) = open(cx, "speed-max", 1);
+        cx.simulate_keystrokes("ctrl-o");
+        click(cx, "burn");
+        click(cx, "burn-start");
+        wait_for_result(&view, cx);
+
+        assert_eq!(burnable.drive.written().unwrap().speed, WriteSpeed::Max);
+    }
+
+    #[gpui::test]
+    fn eject_when_done_is_ticked_and_ejects_after_success(cx: &mut TestAppContext) {
+        let (view, cx, burnable) = open(cx, "eject", 1);
+        cx.simulate_keystrokes("ctrl-o");
+        click(cx, "burn");
+        assert!(dialog(&view, cx, |d| d.eject()));
+
+        click(cx, "burn-start");
+        wait_for_result(&view, cx);
+
+        assert_eq!(burnable.drive.ejects(), 1);
+    }
+
+    #[gpui::test]
+    fn eject_when_done_can_be_unticked_and_isnt_remembered(cx: &mut TestAppContext) {
+        let (view, cx, burnable) = open(cx, "no-eject", 1);
+        cx.simulate_keystrokes("ctrl-o");
+        click(cx, "burn");
+        click(cx, "burn-eject");
+        assert!(!dialog(&view, cx, |d| d.eject()));
+        click(cx, "burn-start");
+        wait_for_result(&view, cx);
+        assert_eq!(burnable.drive.ejects(), 0);
+
+        click(cx, "burn-back");
+        click(cx, "burn");
+
+        assert!(dialog(&view, cx, |d| d.eject()), "ticked again");
     }
 
     #[gpui::test]
