@@ -193,7 +193,7 @@ Erased CD-RW in. Burn, and unplug the drive's USB cable while "Converting track 
 
 Expected: converting finishes, then the Failed screen: "Burn stopped · the disc wasn't touched", "Drive H: was disconnected. Reconnect it and try again." with Try again. Reconnect: the CD-RW still reads READY "Blank CD-RW".
 
-Backs: FakeDrive `a_drive_that_refuses_before_writing_leaves_the_disc_untouched` and `a_disc_swapped_since_setup_fails_untouched_in_preparing` (a status that isn't Ready in Preparing); `writing_to_a_drive_that_isnt_there_leaves_the_disc_untouched`, `imapi_errors_map_to_drive_errors` (`Disconnected`).
+Backs: FakeDrive `unplug` in `a_drive_unplugged_while_converting_fails_untouched_as_disconnected` and `a_drive_unplugged_while_preparing_fails_untouched_as_disconnected`; `a_drive_that_vanished_reads_as_disconnected`, `writing_to_a_drive_that_isnt_there_leaves_the_disc_untouched`, `imapi_errors_map_to_drive_errors` (`Disconnected`). If the body says "Drive H: holds a disc burnarr can't burn to" instead, the drive vanished with an HRESULT burnarr doesn't know: record the `disc-info -- status H` output while it's unplugged.
 
 ### HW-17 Unplug while writing: the disc is ruined
 

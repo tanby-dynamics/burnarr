@@ -34,7 +34,7 @@ use windows::core::BSTR;
 
 pub use com::ComThread;
 pub use status::{Hresult, Readings};
-use status::{disc_status, display_name, drive_error, drive_letter};
+use status::{disc_status, display_name, drive_error, drive_letter, is_disconnected};
 pub use toc::{Toc, TocEntry, read_toc};
 
 use crate::RawProgress;
@@ -101,6 +101,10 @@ impl ImapiDrive {
 impl Drive for ImapiDrive {
     fn info(&self) -> DriveInfo {
         self.info.clone()
+    }
+
+    fn is_connected(&self) -> bool {
+        !is_disconnected(&self.readings())
     }
 
     fn status(&self) -> DiscStatus {

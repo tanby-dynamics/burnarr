@@ -490,6 +490,51 @@ fn stopping_while_converting_ends_before_the_drive_is_touched() {
     assert!(!cache.exists(), "the cache goes with the handle");
 }
 
+/// Burns to a drive that's unplugged when the burn reaches the event `at`
+/// picks, and returns how the burn ended.
+fn unplugged_at(name: &str, at: fn(&BurnEvent) -> bool) -> (FakeDrive, Failed) {
+    let dir = TempDir::new(name);
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let drive = FakeDrive::new("E:", "Fake Writer");
+    let (events, held, release, sink) = holding_sink(at);
+    let mut handle = BurnJob::start_in(
+        dir.0.join("cache"),
+        Arc::new(drive.clone()),
+        BurnSnapshot::new(&project).unwrap(),
+        BurnOptions::default(),
+        sink,
+    );
+    held.recv().unwrap();
+    drive.unplug();
+    release.send(()).unwrap();
+    handle.wait();
+    let events = events.lock().unwrap().clone();
+    (drive, failed(&events))
+}
+
+#[test]
+fn a_drive_unplugged_while_converting_fails_untouched_as_disconnected() {
+    let (drive, failed) = unplugged_at("unplug-converting", |e| {
+        matches!(e, BurnEvent::Converting { track: 2, .. })
+    });
+
+    assert_eq!(failed.failure, untouched(DriveError::Disconnected));
+    assert_eq!(failed.title(), "Burn stopped · the disc wasn't touched");
+    assert_eq!(
+        failed.body(),
+        "Drive E: was disconnected. Reconnect it and try again."
+    );
+    assert!(drive.written().is_none());
+}
+
+#[test]
+fn a_drive_unplugged_while_preparing_fails_untouched_as_disconnected() {
+    let (drive, failed) = unplugged_at("unplug-preparing", |e| *e == BurnEvent::Preparing);
+
+    assert_eq!(failed.failure, untouched(DriveError::Disconnected));
+    assert!(drive.written().is_none());
+}
+
 #[test]
 fn stopping_while_converting_is_refused_once_the_drive_has_the_disc() {
     let dir = TempDir::new("stop-refused");

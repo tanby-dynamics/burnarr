@@ -120,6 +120,10 @@ impl Cancel {
 pub trait Drive: Send + Sync {
     fn info(&self) -> DriveInfo;
 
+    /// Whether the drive is still there: false once it has been unplugged
+    /// (or otherwise vanished) since it was listed.
+    fn is_connected(&self) -> bool;
+
     /// What's in the drive now. Cheap enough to poll every couple of
     /// seconds.
     fn status(&self) -> DiscStatus;

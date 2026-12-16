@@ -50,6 +50,8 @@ struct Script {
     written: Option<Written>,
     status_reads: usize,
     ejects: usize,
+    /// False once [`FakeDrive::unplug`] has been called.
+    connected: bool,
 }
 
 /// A scriptable drive that records what it was asked to do. Clones share
@@ -83,6 +85,7 @@ impl FakeDrive {
                 written: None,
                 status_reads: 0,
                 ejects: 0,
+                connected: true,
             })),
         }
     }
@@ -132,6 +135,12 @@ impl FakeDrive {
         self.edit(|s| s.fail_finishing = Some(error))
     }
 
+    /// Pulls the drive's cable, from now on: every call to it fails as
+    /// disconnected, and a write fails before touching the disc.
+    pub fn unplug(&self) {
+        self.script.lock().unwrap().connected = false;
+    }
+
     /// What the last write was handed, if there was one.
     pub fn written(&self) -> Option<Written> {
         self.script.lock().unwrap().written.clone()
@@ -153,6 +162,10 @@ impl Drive for FakeDrive {
         self.info.clone()
     }
 
+    fn is_connected(&self) -> bool {
+        self.script.lock().unwrap().connected
+    }
+
     fn status(&self) -> DiscStatus {
         let mut script = self.script.lock().unwrap();
         script.status_reads += 1;
@@ -163,7 +176,11 @@ impl Drive for FakeDrive {
     }
 
     fn free_sectors(&self) -> Result<u64, DriveError> {
-        Ok(self.script.lock().unwrap().free_sectors)
+        let script = self.script.lock().unwrap();
+        if !script.connected {
+            return Err(DriveError::Disconnected);
+        }
+        Ok(script.free_sectors)
     }
 
     fn write_speeds(&self) -> Vec<u32> {
@@ -180,6 +197,12 @@ impl Drive for FakeDrive {
     ) -> Result<(), WriteFailure> {
         let (step, delay, fail_at, fail_finishing) = {
             let mut script = self.script.lock().unwrap();
+            if !script.connected {
+                return Err(WriteFailure {
+                    disc: DiscState::Untouched,
+                    error: DriveError::Disconnected,
+                });
+            }
             if let Some(error) = script.fail_before_writing.clone() {
                 return Err(WriteFailure {
                     disc: DiscState::Untouched,
@@ -234,7 +257,11 @@ impl Drive for FakeDrive {
     }
 
     fn eject(&self) -> Result<(), DriveError> {
-        self.script.lock().unwrap().ejects += 1;
+        let mut script = self.script.lock().unwrap();
+        if !script.connected {
+            return Err(DriveError::Disconnected);
+        }
+        script.ejects += 1;
         Ok(())
     }
 }
