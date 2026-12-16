@@ -60,14 +60,25 @@ impl BurnSetup {
 /// The desktop integration for `window`: hooked to its native window when
 /// there is one (a Win32 `HWND`), detached otherwise (and in tests).
 pub(super) fn desktop(window: &Window) -> Desktop {
+    Desktop::for_window(hwnd(window))
+}
+
+/// The window's Win32 `HWND`, if it has one.
+#[cfg(windows)]
+fn hwnd(window: &Window) -> Option<isize> {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    let hwnd = HasWindowHandle::window_handle(window)
+    HasWindowHandle::window_handle(window)
         .ok()
         .and_then(|handle| match handle.as_raw() {
             RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
             _ => None,
-        });
-    Desktop::for_window(hwnd)
+        })
+}
+
+/// Off Windows there's no `HWND`, so the desktop integration is detached.
+#[cfg(not(windows))]
+fn hwnd(_: &Window) -> Option<isize> {
+    None
 }
 
 impl MainWindow {
