@@ -33,7 +33,7 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <sc-if value="{{setup}}" hint-placeholder-val="{{ true }}">
 <div style="display:flex; flex-direction:column; gap:22px; padding:22px 28px">
 <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; padding:14px 18px; background:#081226; border:1px solid #1B3468; border-radius:4px; font-family:VT323,monospace; font-size:24px">
-<span>SUMMER DRIVE MIX</span><span style="color:#C6FF4A">8 TRK · 33:32 · AUDIO CD</span>
+<span>SUMMER DRIVE MIX</span><span style="color:#C6FF4A">8 TRK · 33:32 · GAPLESS</span>
 </div>
 
 <fieldset style="margin:0; padding:0; border:0; display:flex; flex-direction:column; gap:10px">
@@ -51,28 +51,23 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 </sc-if>
 </fieldset>
 
-<div style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px">
+<div style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; align-items:end">
 <label style="display:flex; flex-direction:column; gap:6px; font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">Write speed
 <select style="height:44px; padding:0 12px; border-radius:4px; border:1px solid #1B3468; background:#081226; color:#C6FF4A; font-family:VT323,monospace; font-size:22px"><option>MAX (48×)</option><option>24×</option><option>16×</option><option>8× · safest</option></select>
 </label>
-<label style="display:flex; flex-direction:column; gap:6px; font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">Track gaps
-<select style="height:44px; padding:0 12px; border-radius:4px; border:1px solid #1B3468; background:#081226; color:#E6EEFF; font:inherit; font-size:15px; letter-spacing:0; text-transform:none"><option>Gapless (disc-at-once)</option><option>2 second gaps</option></select>
-</label>
-</div>
-<div style="display:flex; flex-wrap:wrap; gap:8px 28px; font-size:15px">
-<label style="display:flex; align-items:center; gap:10px; min-height:44px"><input type="checkbox" checked style="width:20px; height:20px; accent-color:#2EF2FF">Verify after burning</label>
-<label style="display:flex; align-items:center; gap:10px; min-height:44px"><input type="checkbox" checked style="width:20px; height:20px; accent-color:#2EF2FF">Write CD-Text</label>
-<label style="display:flex; align-items:center; gap:10px; min-height:44px"><input type="checkbox" style="width:20px; height:20px; accent-color:#2EF2FF">Eject when done</label>
+<label style="display:flex; align-items:center; gap:10px; min-height:44px; font-size:15px"><input type="checkbox" checked style="width:20px; height:20px; accent-color:#2EF2FF">Eject when done</label>
 </div>
 </div>
 </sc-if>
 
 <sc-if value="{{burning}}" hint-placeholder-val="{{ false }}">
 <div style="display:flex; flex-direction:column; gap:18px; padding:32px 28px">
-<div style="display:flex; justify-content:space-between; align-items:baseline"><span style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">{{phase}}</span><span style="font-family:VT323,monospace; font-size:48px; line-height:1; color:#FF7A1A; text-shadow:0 0 10px rgba(255,122,26,.7)">{{pct}}</span></div>
-<div style="height:26px; background:#081226; border:1px solid #5A3A24; border-radius:2px; padding:4px; box-sizing:border-box"><div style="height:100%; width:{{pct}}; background:repeating-linear-gradient(90deg,#FF7A1A 0 10px,transparent 10px 13px); box-shadow:0 0 10px rgba(255,122,26,.8)"></div></div>
+<div style="display:flex; justify-content:space-between; align-items:baseline"><span style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">{{phase}}</span><span style="font-family:VT323,monospace; font-size:48px; line-height:1; color:{{signal}}; text-shadow:0 0 10px {{glow}}">{{pct}}</span></div>
+<div style="height:26px; background:#081226; border:1px solid {{barBorder}}; border-radius:2px; padding:4px; box-sizing:border-box"><div style="height:100%; width:{{pct}}; background:repeating-linear-gradient(90deg,{{signal}} 0 10px,transparent 10px 13px); box-shadow:0 0 10px {{glow}}"></div></div>
 <div style="font-family:VT323,monospace; font-size:24px; color:#9DB0D8">{{trackLine}}</div>
+<sc-if value="{{discInvolved}}" hint-placeholder-val="{{ true }}">
 <p style="margin:0; font-size:14px; color:#9DB0D8">Keep the computer awake and the drive closed. Cancelling now leaves an unusable CD-R.</p>
+</sc-if>
 </div>
 </sc-if>
 
@@ -80,7 +75,7 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <div style="display:flex; flex-direction:column; align-items:center; gap:12px; padding:40px 28px; text-align:center">
 <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#C6FF4A" stroke-width="1.75" aria-hidden="true" style="filter:drop-shadow(0 0 8px rgba(198,255,74,.7))"><circle cx="12" cy="12" r="9"></circle><path d="M8 12l3 3 5-6"></path></svg>
 <div style="font-family:Audiowide,sans-serif; font-size:26px; color:#C6FF4A">Disc ready</div>
-<p style="margin:0; font-size:15px; color:#C9D6F2">8 tracks written and verified on drive E:. Label it with a marker.</p>
+<p style="margin:0; font-size:15px; color:#C9D6F2">8 tracks written on drive E:.</p>
 </div>
 </sc-if>
 
@@ -99,19 +94,27 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
 class Component extends DCLogic {
-  constructor(props) { super(props); this.state = { drive: 0, erase: false, phase: 'setup', p: 0 }; }
+  constructor(props) { super(props); this.state = { drive: 0, erase: false, phase: 'setup', c: 0, p: 0 }; }
   componentWillUnmount() { clearInterval(this.timer); }
+  // Converting (cyan, 8 tracks), Preparing, Writing (lead-in, tracks, lead-out), Finishing, Done.
   start() {
-    this.setState({ phase: 'burning', p: 0 });
+    this.setState({ phase: 'converting', c: 0, p: 0 });
     clearInterval(this.timer);
     this.timer = setInterval(() => {
-      const p = this.state.p + 2;
-      if (p >= 100) { clearInterval(this.timer); this.setState({ p: 100, phase: 'done' }); }
-      else this.setState({ p });
-    }, 120);
+      const { phase, c, p } = this.state;
+      if (phase === 'converting') {
+        if (c + 1 >= 8) this.setState({ phase: 'preparing', c: 8 }); else this.setState({ c: c + 1 });
+      } else if (phase === 'preparing') {
+        this.setState({ phase: 'burning', p: 0 });
+      } else if (phase === 'burning') {
+        if (p + 2 >= 100) this.setState({ phase: 'finishing', p: 100 }); else this.setState({ p: p + 2 });
+      } else if (phase === 'finishing') {
+        clearInterval(this.timer); this.setState({ phase: 'done' });
+      }
+    }, 160);
   }
   renderVals() {
-    const { drive, erase, phase, p } = this.state;
+    const { drive, erase, phase, c, p } = this.state;
     const drives = [
       { letter: 'E:', name: 'USB Slim Writer', detail: 'Blank CD-R · 80 min · 700 MB', status: 'READY', badge: '#C6FF4A', ok: true },
       { letter: 'F:', name: 'Internal DVD±RW', detail: 'CD-RW · 74 min · has data', status: 'NEEDS ERASE', badge: '#FFE14D', ok: false, rw: true },
@@ -122,9 +125,23 @@ class Component extends DCLogic {
     const burnOn = 'border:3px solid #FF7A1A;background:linear-gradient(#2A1408,#160A04);color:#FFB27A;box-shadow:0 0 22px rgba(255,122,26,.75),inset 0 0 14px rgba(255,122,26,.45);text-shadow:0 0 10px rgba(255,122,26,.9)';
     const burnOff = 'border:3px dashed #5A3A24;background:#0C1A36;color:#9A7A62;cursor:not-allowed';
     const tracks = ['Night Shift Overture', 'Chrome Horizon', 'Neon Highway', 'Denim Heart', 'Arcade After Hours', 'Satellite Slow Dance', 'Mall Rat Anthem', 'Last Bus Home'];
-    const ti = Math.min(7, Math.floor(p / 12.5));
+    // Lead-in is the first 20% of the job and lead-out the last 15%, as on a real short disc.
+    const ti = Math.min(7, Math.floor((p - 20) / (65 / 8)));
+    const converting = phase === 'converting';
+    const writing = converting ? 'Converting track ' + (c + 1) + ' of 8'
+      : phase === 'preparing' ? 'Preparing'
+      : phase === 'finishing' ? 'Finishing'
+      : p < 20 ? 'Writing lead-in'
+      : p >= 85 ? 'Writing lead-out'
+      : 'Writing track ' + (ti + 1) + ' of 8';
+    const pct = converting ? Math.floor(c * 100 / 8) : phase === 'preparing' ? 0 : p;
+    const inTrack = phase === 'burning' && p >= 20 && p < 85;
     return {
-      setup: phase === 'setup', burning: phase === 'burning', done: phase === 'done',
+      setup: phase === 'setup', burning: ['converting', 'preparing', 'burning', 'finishing'].includes(phase), done: phase === 'done',
+      discInvolved: !converting,
+      signal: converting ? '#2EF2FF' : '#FF7A1A',
+      glow: converting ? 'rgba(46,242,255,.7)' : 'rgba(255,122,26,.8)',
+      barBorder: converting ? '#1B3468' : '#5A3A24',
       drives: drives.map((x, i) => ({
         ...x, checked: i === drive ? 'true' : 'false',
         ring: i === drive ? '#2EF2FF' : '#3A5590', dot: i === drive ? '#2EF2FF' : 'transparent',
@@ -133,11 +150,11 @@ class Component extends DCLogic {
       })),
       needsErase: !!d.rw, erase, toggleErase: () => this.setState({ erase: !erase }),
       blocked: !usable, burnCss: usable ? burnOn : burnOff, start: () => usable && this.start(),
-      hint: phase === 'burning' ? 'Writing at 48× · about 2 min left' : phase === 'done' ? 'Burn complete' : usable ? '33:32 fits on this disc · 46:28 spare' : d.rw ? 'Tick “Erase” to reuse this CD-RW' : 'Insert a blank CD-R in drive ' + d.letter,
+      hint: converting ? '' :['preparing', 'burning', 'finishing'].includes(phase) ? 'Writing at 48× · about 2 min left' : phase === 'done' ? 'Burn complete' : usable ? '33:32 fits on this disc · 46:28 spare' : d.rw ? 'Tick “Erase” to reuse this CD-RW' : 'Insert a blank CD-R in drive ' + d.letter,
       hintColor: phase === 'setup' && !usable ? '#FFE14D' : '#9DB0D8',
       cancelLabel: phase === 'done' ? 'Back to project' : 'Cancel',
-      pct: p + '%', phase: p < 6 ? 'Preparing · writing lead-in' : 'Writing track ' + (ti + 1) + ' of 8',
-      trackLine: String(ti + 1).padStart(2, '0') + ' · ' + tracks[ti].toUpperCase()
+      pct: pct + '%', phase: writing,
+      trackLine: inTrack ? String(ti + 1).padStart(2, '0') + ' · ' + tracks[ti].toUpperCase() : ''
     };
   }
 }

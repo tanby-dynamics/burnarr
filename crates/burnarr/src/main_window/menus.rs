@@ -44,7 +44,7 @@ pub fn bind_keys(cx: &mut App) {
 impl MainWindow {
     /// Whether a modal is open: the menus and app shortcuts are inert.
     pub(super) fn modal_open(&self, window: &Window) -> bool {
-        window.has_active_prompt() || self.about.is_some()
+        window.has_active_prompt() || self.is_locked() || self.about.is_some()
     }
 
     /// Help › About Burnarr…: opens the About dialog with Close focused.
@@ -171,9 +171,8 @@ impl MainWindow {
                 .update(cx, |menu, cx| menu.focus_bar(window, cx))
         }))
         .on_action(cx.listener(|this, _: &Exit, window, cx| this.close(window, cx)))
-        // Burn… opens the Burn dialog, which comes with its own ticket and must
-        // do nothing while `burn_reason` says Burn is off.
-        .on_action(|_: &Burn, _, _| {})
+        // Burn… and Ctrl+B open the Burn dialog, unless Burn is off.
+        .on_action(cx.listener(|this, _: &Burn, window, cx| this.open_burn_dialog(window, cx)))
         .on_action(cx.listener(|this, _: &About, window, cx| this.open_about(window, cx)))
     }
 }

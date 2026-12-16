@@ -66,7 +66,9 @@ Design every one of these for any new screen. Each has a home:
 
 Burning is the one operation that can ruin a disc, so it is the loudest state in the app.
 
-- While writing: orange progress bar, phase label, large percentage readout, current track readout, and a line saying not to interrupt.
+- Every track is converted before the disc is touched. That phase is cyan, like any other work in the app; orange starts only once the drive has the disc (Preparing, Writing, Finishing).
+- While writing: orange progress bar, phase label, large percentage readout, current track readout, and a line saying not to interrupt. The phase label and percentage come from what the drive has written so far, so they are honest about the lead-in and lead-out, which take real time.
+- The project is frozen from pressing Burn until the dialog closes; the burn works from a snapshot of it.
 - Closing the window or cancelling during a burn asks for confirmation, explaining that the disc will be unusable.
 - When done: lime "Disc ready" with what was written and where, then "Back to project". On failure: red alert with the cause and a suggestion (lower write speed, another disc).
 
