@@ -151,6 +151,7 @@ pub fn drive_error(hr: Hresult, owner: Option<String>) -> DriveError {
         E_IMAPI_DF2RAW_MEDIA_IS_NOT_BLANK | E_IMAPI_DF2RAW_MEDIA_IS_NOT_SUPPORTED => {
             DriveError::NotBlank
         }
+        E_IMAPI_RECORDER_MEDIA_INCOMPATIBLE => DriveError::UnsupportedDisc,
         E_IMAPI_RECORDER_MEDIA_UPSIDE_DOWN => DriveError::UpsideDown,
         E_IMAPI_RECORDER_MEDIA_WRITE_PROTECTED => DriveError::WriteProtected,
         E_IMAPI_RECORDER_LOCKED => DriveError::InUseBy(named(owner)),
@@ -399,6 +400,7 @@ mod tests {
             (0xC0AA_0202, DriveError::NoDisc),
             (0xC0AA_0606, DriveError::NotBlank),
             (0xC0AA_0607, DriveError::NotBlank),
+            (0xC0AA_0203, DriveError::UnsupportedDisc),
             (0xC0AA_0204, DriveError::UpsideDown),
             (0xC0AA_0209, DriveError::WriteProtected),
             (0xC0AA_0207, DriveError::Busy),

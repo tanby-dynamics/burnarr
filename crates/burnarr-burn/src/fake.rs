@@ -46,6 +46,7 @@ struct Script {
     delay: Duration,
     fail_before_writing: Option<DriveError>,
     fail_at: Option<(i64, DriveError)>,
+    fail_finishing: Option<DriveError>,
     written: Option<Written>,
     status_reads: usize,
     ejects: usize,
@@ -78,6 +79,7 @@ impl FakeDrive {
                 delay: Duration::ZERO,
                 fail_before_writing: None,
                 fail_at: None,
+                fail_finishing: None,
                 written: None,
                 status_reads: 0,
                 ejects: 0,
@@ -122,6 +124,12 @@ impl FakeDrive {
     /// The write fails once it reaches `lba`: the disc is ruined.
     pub fn failing_at(self, lba: i64, error: DriveError) -> Self {
         self.edit(|s| s.fail_at = Some((lba, error)))
+    }
+
+    /// The write fails after its last progress event, while the drive
+    /// closes the disc: the disc is ruined.
+    pub fn failing_while_finishing(self, error: DriveError) -> Self {
+        self.edit(|s| s.fail_finishing = Some(error))
     }
 
     /// What the last write was handed, if there was one.
@@ -170,7 +178,7 @@ impl Drive for FakeDrive {
         on_progress: &mut dyn FnMut(RawProgress),
         cancel: &Cancel,
     ) -> Result<(), WriteFailure> {
-        let (step, delay, fail_at) = {
+        let (step, delay, fail_at, fail_finishing) = {
             let mut script = self.script.lock().unwrap();
             if let Some(error) = script.fail_before_writing.clone() {
                 return Err(WriteFailure {
@@ -188,7 +196,12 @@ impl Drive for FakeDrive {
                 tracks,
                 speed,
             });
-            (script.step, script.delay, script.fail_at.clone())
+            (
+                script.step,
+                script.delay,
+                script.fail_at.clone(),
+                script.fail_finishing.clone(),
+            )
         };
         let audio_end = layout
             .tracks()
@@ -213,7 +226,7 @@ impl Drive for FakeDrive {
                 last_written_lba: lba,
             });
             if lba == last {
-                return Ok(());
+                return fail_finishing.map_or(Ok(()), |error| Err(ruined(error)));
             }
             std::thread::sleep(delay);
             lba = (lba + step as i64).min(last);

@@ -6,8 +6,9 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
 use burnarr_burn::{
-    BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, DiscState, DriveError, Failure,
-    FakeDrive, MARKER_FILE, WriteSpeed,
+    BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, CacheRoot, DiscState, DiscStatus,
+    DriveError, Failed, Failure, FakeDrive, MARKER_FILE, Stage, TempSpace, WriteFailure,
+    WriteSpeed,
 };
 use burnarr_project::{GapMode, Length, Project, ReadState, TrackInfo};
 
@@ -119,7 +120,7 @@ fn phases(events: &[BurnEvent]) -> Vec<String> {
             BurnEvent::Writing { part, .. } => part.to_string(),
             BurnEvent::Finishing => "Finishing".into(),
             BurnEvent::Done(done) => done.message(),
-            BurnEvent::Failed(failure) => format!("Failed: {failure:?}"),
+            BurnEvent::Failed(failed) => format!("Failed: {:?}", failed.failure),
         };
         if phases.last() != Some(&phase) {
             phases.push(phase);
@@ -322,7 +323,7 @@ fn a_track_that_cant_be_read_fails_the_burn_before_the_drive_is_touched() {
     let Some(BurnEvent::Failed(failure)) = events.last() else {
         panic!("the burn failed: {events:?}");
     };
-    assert!(matches!(failure, Failure::Convert { track: 2, .. }));
+    assert!(matches!(failure.failure, Failure::Convert { track: 2, .. }));
     assert_eq!(failure.disc(), DiscState::Untouched);
     assert!(drive.written().is_none());
 }
@@ -465,7 +466,7 @@ fn stopping_while_converting_ends_before_the_drive_is_touched() {
     let (events, held, release, sink) =
         holding_sink(|e| matches!(e, BurnEvent::Converting { track: 2, .. }));
     let mut handle = BurnJob::start_in(
-        &dir.0.join("cache"),
+        dir.0.join("cache"),
         Arc::new(drive.clone()),
         snapshot,
         BurnOptions::default(),
@@ -478,7 +479,10 @@ fn stopping_while_converting_ends_before_the_drive_is_touched() {
     handle.wait();
 
     let events = events.lock().unwrap().clone();
-    assert_eq!(events.last(), Some(&BurnEvent::Failed(Failure::Cancelled)));
+    let Some(BurnEvent::Failed(failed)) = events.last() else {
+        panic!("the burn failed: {events:?}");
+    };
+    assert_eq!(failed.failure, Failure::Cancelled);
     assert!(!events.contains(&BurnEvent::Preparing));
     assert!(drive.written().is_none());
     let cache = handle.cache_dir().expect("a cache");
@@ -494,7 +498,7 @@ fn stopping_while_converting_is_refused_once_the_drive_has_the_disc() {
     let snapshot = BurnSnapshot::new(&project).unwrap();
     let (events, held, release, sink) = holding_sink(|e| *e == BurnEvent::Preparing);
     let mut handle = BurnJob::start_in(
-        &dir.0.join("cache"),
+        dir.0.join("cache"),
         Arc::new(drive.clone()),
         snapshot,
         BurnOptions::default(),
@@ -521,7 +525,7 @@ fn cancelling_while_writing_stops_the_slow_drive_at_its_next_progress_event() {
     let snapshot = BurnSnapshot::new(&project).unwrap();
     let (events, held, release, sink) = holding_sink(|e| matches!(e, BurnEvent::Writing { .. }));
     let mut handle = BurnJob::start_in(
-        &dir.0.join("cache"),
+        dir.0.join("cache"),
         Arc::new(drive.clone()),
         snapshot,
         BurnOptions::default(),
@@ -543,13 +547,269 @@ fn cancelling_while_writing_stops_the_slow_drive_at_its_next_progress_event() {
         panic!("the burn failed: {events:?}");
     };
     assert_eq!(
-        *failure,
-        Failure::Write(burnarr_burn::WriteFailure {
+        failure.failure,
+        Failure::Write(WriteFailure {
             disc: DiscState::Ruined,
             error: DriveError::Cancelled,
         })
     );
     assert!(failure.is_cancelled());
+}
+
+/// The failure a burn ended on.
+fn failed(events: &[BurnEvent]) -> Failed {
+    match events.last() {
+        Some(BurnEvent::Failed(failed)) => failed.clone(),
+        _ => panic!("the burn failed: {events:?}"),
+    }
+}
+
+fn untouched(error: DriveError) -> Failure {
+    Failure::Write(WriteFailure {
+        disc: DiscState::Untouched,
+        error,
+    })
+}
+
+/// Burns with the cache root's volume pretending to have `free` bytes.
+fn burn_with_free_space(
+    cache: &Path,
+    drive: &FakeDrive,
+    project: &Project,
+    free: u64,
+) -> Vec<BurnEvent> {
+    let snapshot = BurnSnapshot::new(project).unwrap();
+    let (events, sink) = sink();
+    let root = CacheRoot::new(cache).with_free_space(free);
+    let mut handle = BurnJob::start_in(
+        root,
+        Arc::new(drive.clone()),
+        snapshot,
+        BurnOptions::default(),
+        sink,
+    );
+    handle.wait();
+    events.lock().unwrap().clone()
+}
+
+#[test]
+fn too_little_temp_space_fails_before_converting() {
+    let dir = TempDir::new("temp-space");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let drive = FakeDrive::new("E:", "Fake Writer");
+
+    let events = burn_with_free_space(&dir.0.join("cache"), &drive, &project, 1_000_000);
+
+    // 300 + 300 + 301 sectors of 2,352 bytes.
+    let failed = failed(&events);
+    let Failure::TempSpace(TempSpace { needs, free, .. }) = failed.failure else {
+        panic!("expected TempSpace, got {failed:?}");
+    };
+    assert_eq!((needs, free), (2_119_152, 1_000_000));
+    assert_eq!(failed.disc(), DiscState::Untouched);
+    assert_eq!(events.len(), 1, "nothing converted: {events:?}");
+    assert!(drive.written().is_none());
+}
+
+#[test]
+fn exactly_enough_temp_space_burns() {
+    let dir = TempDir::new("temp-space-enough");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let drive = FakeDrive::new("E:", "Fake Writer");
+
+    let events = burn_with_free_space(&dir.0.join("cache"), &drive, &project, 2_119_152);
+
+    assert!(matches!(events.last(), Some(BurnEvent::Done(_))));
+}
+
+#[test]
+fn a_track_that_cant_be_converted_is_named_by_its_file() {
+    let dir = TempDir::new("convert-name");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    std::fs::remove_file(dir.0.join("02 track.wav")).unwrap();
+    let drive = FakeDrive::new("E:", "Fake Writer");
+
+    let (_handle, events) = burn(&dir.0.join("cache"), &drive, &project);
+
+    let failed = failed(&events);
+    assert_eq!(
+        failed.body(),
+        "Couldn't read track 2, 02 track.wav: the file is missing. \
+         Find it or remove the track, then burn again."
+    );
+    assert!(!failed.can_try_again());
+}
+
+#[test]
+fn the_fit_is_checked_again_in_preparing() {
+    let dir = TempDir::new("refit");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    // Setup saw a disc that fitted; the one in the drive now holds 250
+    // sectors with the pregap, and the project needs 150 + 901.
+    let drive = FakeDrive::new("E:", "Fake Writer").with_free_sectors(100);
+
+    let (_handle, events) = burn(&dir.0.join("cache"), &drive, &project);
+
+    assert!(events.contains(&BurnEvent::Preparing));
+    assert_eq!(
+        failed(&events).failure,
+        untouched(DriveError::DoesNotFit {
+            holds: 250,
+            needs: 1_051,
+        })
+    );
+    assert!(drive.written().is_none());
+}
+
+#[test]
+fn a_disc_swapped_since_setup_fails_untouched_in_preparing() {
+    let dir = TempDir::new("swapped");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let drive = FakeDrive::new("E:", "Fake Writer").with_statuses([DiscStatus::NotBlank]);
+
+    let (_handle, events) = burn(&dir.0.join("cache"), &drive, &project);
+
+    let failed = failed(&events);
+    assert_eq!(failed.failure, untouched(DriveError::NotBlank));
+    assert_eq!(
+        failed.body(),
+        "The disc in drive E: isn't blank. Insert a blank CD-R and try again."
+    );
+    assert!(drive.written().is_none());
+}
+
+#[test]
+fn a_drive_that_refuses_before_writing_leaves_the_disc_untouched() {
+    let dir = TempDir::new("refused");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let drive = FakeDrive::new("E:", "Fake Writer")
+        .failing_before_writing(DriveError::Unknown(0xC0AA_0301));
+
+    let (_handle, events) = burn(&dir.0.join("cache"), &drive, &project);
+
+    let failed = failed(&events);
+    assert_eq!(failed.title(), "Burn stopped · the disc wasn't touched");
+    assert_eq!(
+        failed.body(),
+        "The drive reported an error burnarr doesn't recognise (0xC0AA0301). \
+         Check the drive and disc, then try again."
+    );
+}
+
+#[test]
+fn a_disc_ruined_mid_program_names_the_percentage_last_shown() {
+    let dir = TempDir::new("ruined-percent");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    // The job is 11,634 lead-in + 901 + 6,750 lead-out = 19,285 sectors.
+    // Its last progress before LBA 400 is at 366: 12,000 written, 62%.
+    let drive = FakeDrive::new("E:", "Fake Writer")
+        .with_step(100)
+        .failing_at(400, DriveError::Underrun);
+
+    let (_handle, events) = burn(&dir.0.join("cache"), &drive, &project);
+
+    let failed = failed(&events);
+    assert_eq!(failed.at, Stage::Percent(62));
+    assert_eq!(
+        failed.title(),
+        "Burn failed at 62% · this CD-R can't be used"
+    );
+    assert_eq!(
+        failed.body(),
+        "The drive ran out of audio to write (buffer underrun). \
+         Try a slower write speed or another disc."
+    );
+}
+
+#[test]
+fn a_disc_ruined_in_the_lead_in_says_so() {
+    let dir = TempDir::new("ruined-lead-in");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let drive = FakeDrive::new("E:", "Fake Writer")
+        .with_step(100)
+        .failing_at(-5_000, DriveError::WriteError);
+
+    let (_handle, events) = burn(&dir.0.join("cache"), &drive, &project);
+
+    assert_eq!(
+        failed(&events).title(),
+        "Burn failed while writing the lead-in · this CD-R can't be used"
+    );
+}
+
+#[test]
+fn a_disc_ruined_while_finishing_says_so() {
+    let dir = TempDir::new("ruined-finishing");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let drive = FakeDrive::new("E:", "Fake Writer")
+        .with_step(1_000)
+        .failing_while_finishing(DriveError::Disconnected);
+
+    let (_handle, events) = burn(&dir.0.join("cache"), &drive, &project);
+
+    let failed = failed(&events);
+    assert!(events.contains(&BurnEvent::Finishing));
+    assert_eq!(
+        failed.title(),
+        "Burn failed while finishing · this CD-R can't be used"
+    );
+    assert_eq!(
+        failed.body(),
+        "Drive E: was disconnected while writing. Reconnect it and use a new blank CD-R."
+    );
+}
+
+#[test]
+fn a_ruined_cd_rw_needs_erasing() {
+    let dir = TempDir::new("ruined-rw");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let drive = FakeDrive::new("E:", "Fake Writer")
+        .with_statuses([DiscStatus::Ready { rewritable: true }])
+        .with_step(100)
+        .failing_at(400, DriveError::WriteError);
+
+    let (_handle, events) = burn(&dir.0.join("cache"), &drive, &project);
+
+    assert_eq!(
+        failed(&events).title(),
+        "Burn failed at 62% · this CD-RW needs erasing before it can be reused"
+    );
+}
+
+#[test]
+fn try_again_reuses_the_converted_cache_and_starts_at_preparing() {
+    let dir = TempDir::new("try-again");
+    let (project, audio) = project(&dir.0, GapMode::TwoSeconds, &LENGTHS);
+    let empty = FakeDrive::new("E:", "Fake Writer").failing_before_writing(DriveError::NoDisc);
+    let (first, events) = burn(&dir.0.join("cache"), &empty, &project);
+    assert!(failed(&events).can_try_again());
+    assert!(first.is_converted());
+    let cache = first.cache_dir().unwrap();
+    // The sources go: only the cache can burn now.
+    for n in 1..=3 {
+        std::fs::remove_file(dir.0.join(format!("{n:02} track.wav"))).unwrap();
+    }
+
+    let ready = FakeDrive::new("F:", "Other Writer");
+    let (events, sink) = sink();
+    let mut again = first.try_again(Arc::new(ready.clone()), BurnOptions::default(), sink);
+    again.wait();
+
+    let events = events.lock().unwrap().clone();
+    assert_eq!(
+        phases(&events).first().map(String::as_str),
+        Some("Preparing")
+    );
+    assert!(matches!(events.last(), Some(BurnEvent::Done(_))));
+    assert_eq!(again.cache_dir(), Some(cache.clone()));
+    let written = ready.written().unwrap();
+    for (track, source) in written.tracks.iter().zip(&audio) {
+        let mut expected = bytes(source);
+        expected.resize(expected.len().div_ceil(2352) * 2352, 0);
+        assert_eq!(*track, expected);
+    }
+    drop(again);
+    assert!(!cache.exists(), "the cache goes with the last handle");
 }
 
 /// The interrupted-burn markers under `root`: the drive letter in each.

@@ -77,8 +77,9 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <div style="padding:22px 28px">
 <div role="alert" style="display:flex; align-items:flex-start; gap:12px; padding:12px 16px; background:#081226; border:1px solid #FF4A5C; border-radius:4px; color:#FF4A5C; font-size:15px">
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="flex:none; margin-top:1px"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v6M12 16.5v.5"></path></svg>
-<span style="flex:1; min-width:0; color:#E6EEFF"><span style="display:block; font-weight:600">Burn cancelled · this CD-R can't be used</span><span style="display:block; margin-top:4px; color:#C9D6F2">Insert a new blank CD-R to burn again.</span></span>
+<span style="flex:1; min-width:0; color:#E6EEFF"><span style="display:block; font-weight:600">{{failTitle}}</span><span style="display:block; margin-top:4px; color:#C9D6F2">{{failBody}}</span></span>
 </div>
+<p style="margin:14px 0 0; font-size:12px; color:#9DB0D8">Mockup only · <button type="button" onClick="{{nextFailure}}" style="padding:0; border:0; background:none; color:#2EF2FF; font-size:12px; text-decoration:underline; cursor:pointer">show another failure</button></p>
 </div>
 </sc-if>
 
@@ -94,13 +95,13 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <span style="font-size:14px; color:{{hintColor}}">{{hint}}</span>
 <div style="display:flex; gap:12px; align-items:center">
 <sc-if value="{{leaves}}" hint-placeholder-val="{{ true }}">
-<a href="TrackList.dc.html" style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #1B3468; background:#081226; color:#E6EEFF; font-weight:600; font-size:15px; text-decoration:none; display:flex; align-items:center">{{cancelLabel}}</a>
+<a href="TrackList.dc.html" style="height:44px; padding:0 22px; border-radius:4px; border:1px solid {{backBorder}}; background:#081226; color:{{backColor}}; font-weight:600; font-size:15px; text-decoration:none; display:flex; align-items:center">{{cancelLabel}}</a>
 </sc-if>
 <sc-if value="{{cancellable}}" hint-placeholder-val="{{ false }}">
 <button type="button" onClick="{{cancel}}" style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #1B3468; background:#081226; color:#E6EEFF; font-weight:600; font-size:15px">Cancel</button>
 </sc-if>
-<sc-if value="{{failed}}" hint-placeholder-val="{{ false }}">
-<button type="button" onClick="{{tryAgain}}" style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #2EF2FF; background:#081226; color:#2EF2FF; font-weight:600; font-size:15px">Try again</button>
+<sc-if value="{{canTryAgain}}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{tryAgain}}" autofocus style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #2EF2FF; background:#081226; color:#2EF2FF; font-weight:600; font-size:15px">Try again</button>
 </sc-if>
 <sc-if value="{{setup}}" hint-placeholder-val="{{ true }}">
 <button type="button" onClick="{{start}}" disabled="{{blocked}}" style="height:60px; padding:0 30px; border-radius:6px; font-family:Audiowide,sans-serif; font-size:22px; letter-spacing:.08em; display:flex; align-items:center; gap:10px; {{burnCss}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 1-9z"></path></svg>BURN</button>
@@ -129,7 +130,7 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
 class Component extends DCLogic {
-  constructor(props) { super(props); this.state = { drive: 0, phase: 'setup', c: 0, p: 0, confirm: false, closing: false }; }
+  constructor(props) { super(props); this.state = { drive: 0, phase: 'setup', c: 0, p: 0, confirm: false, closing: false, failure: 0, cached: false }; }
   componentWillUnmount() { clearInterval(this.timer); clearTimeout(this.timer); }
   // Cancel: converting goes straight back to setup; from Preparing on it asks,
   // then Stopping (nothing to click, close off) until the drive lets go, then Failed.
@@ -152,11 +153,12 @@ class Component extends DCLogic {
     clearInterval(this.timer);
     const closing = this.state.closing;
     this.setState({ confirm: false, phase: 'stopping' });
-    this.timer = setTimeout(() => { if (closing) location.href = 'TrackList.dc.html'; else this.setState({ phase: 'failed' }); }, 2400);
+    this.timer = setTimeout(() => { if (closing) location.href = 'TrackList.dc.html'; else this.setState({ phase: 'failed', failure: 0, cached: true }); }, 2400);
   }
   // Converting (cyan, 8 tracks), Preparing, Writing (lead-in, tracks, lead-out), Finishing, Done.
+  // After Try again the converted cache is reused: the burn starts at Preparing.
   start() {
-    this.setState({ phase: 'converting', c: 0, p: 0 });
+    this.setState({ phase: this.state.cached ? 'preparing' : 'converting', c: this.state.cached ? 8 : 0, p: 0 });
     clearInterval(this.timer);
     this.timer = setInterval(() => {
       const { phase, c, p } = this.state;
@@ -172,7 +174,23 @@ class Component extends DCLogic {
     }, 160);
   }
   renderVals() {
-    const { drive, phase, c, p } = this.state;
+    const { drive, phase, c, p, failure } = this.state;
+    // The Failed screen's kinds (title) and cases (body): see screens.md, Burn dialog.
+    const ruined = "this CD-R can't be used";
+    const failures = [
+      { title: 'Burn cancelled · ' + ruined, body: 'Insert a new blank CD-R to burn again.' },
+      { title: 'Burn failed at 61% · ' + ruined, body: 'The drive ran out of audio to write (buffer underrun). Try a slower write speed or another disc.' },
+      { title: 'Burn failed while writing the lead-in · ' + ruined, body: 'The drive couldn’t write to the disc. Try another disc, or a slower write speed.' },
+      { title: 'Burn failed while finishing · ' + ruined, body: 'Drive E: was disconnected while writing. Reconnect it and use a new blank CD-R.' },
+      { title: 'Burn failed at 61% · this CD-RW needs erasing before it can be reused', body: 'The drive reported an error burnarr doesn’t recognise (0xC0AA0204). Try another disc, or a slower write speed.' },
+      { title: 'Burn stopped · the disc wasn’t touched', body: 'The disc in drive E: isn’t blank. Insert a blank CD-R and try again.' },
+      { title: 'Burn stopped · the disc wasn’t touched', body: 'This disc holds 74:00 · the project needs 78:10. Insert an 80-minute CD-R, or remove tracks to fit.' },
+      { title: 'Burn stopped · the disc wasn’t touched', body: 'Burning needs 847 MB free on C: for temporary audio · 312 MB free. Free up space and try again.' },
+      { title: 'Burn stopped · the disc wasn’t touched', body: 'Couldn’t read track 4, Song.flac: the file is missing. Find it or remove the track, then burn again.', track: true }
+    ];
+    const f = failures[failure % failures.length];
+    const canTryAgain = phase === 'failed' && !f.track;
+    const backPrimary = phase === 'failed' && f.track;
     // Badges: READY lime, NO DISC muted, NOT BLANK and BUSY yellow, NOT SUPPORTED red. Click a card to see its footer reason.
     const drives = [
       { letter: 'E:', name: 'USB Slim Writer', detail: 'Blank CD-R · 79:59', status: 'READY', badge: '#C6FF4A', ok: true },
@@ -209,6 +227,9 @@ class Component extends DCLogic {
       confirmOk: this.state.closing ? 'Stop and close' : 'Cancel burn',
       cancel: () => this.cancel(), cancelBurn: () => this.cancelBurn(), keepBurning: () => this.setState({ confirm: false }),
       tryAgain: () => this.setState({ phase: 'setup', c: 0, p: 0 }), confirm: this.state.confirm,
+      failTitle: f.title, failBody: f.body, canTryAgain,
+      nextFailure: () => this.setState({ failure: failure + 1 }),
+      backBorder: backPrimary ? '#2EF2FF' : '#1B3468', backColor: backPrimary ? '#2EF2FF' : '#E6EEFF',
       note: stopping ? 'Stopping… the drive may take a few minutes' : 'Keep the computer awake and the drive closed. Cancelling now leaves an unusable CD-R.',
       noteColor: stopping ? '#E6EEFF' : '#9DB0D8',
       discInvolved: !converting,

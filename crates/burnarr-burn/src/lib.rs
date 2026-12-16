@@ -10,6 +10,7 @@ use std::sync::Arc;
 mod cache;
 mod convert;
 mod drive;
+mod failed;
 mod fake;
 #[cfg(windows)]
 pub mod imapi;
@@ -17,17 +18,20 @@ mod job;
 mod progress;
 mod setup;
 mod snapshot;
+mod space;
 
 pub use cache::{Cache, LOCK_FILE, MARKER_FILE, Sweep, default_cache_root, sweep_stale_cache};
 pub use drive::{
     BusyReason, Cancel, DiscState, DiscStatus, Drive, DriveError, DriveInfo, DriveList, NoDrives,
     Unsupported, WriteFailure,
 };
+pub use failed::{Failed, Stage, TempSpace};
 pub use fake::{FakeDrive, FakeDrives, Written};
 pub use job::{BurnEvent, BurnHandle, BurnJob, BurnOptions, Done, Failure};
 pub use progress::{RawProgress, WritePart};
 pub use setup::{Badge, Chosen, DiscCheck, Footer, SpeedOption, WriteSpeed, speed_options};
 pub use snapshot::{BurnSnapshot, SnapshotTrack};
+pub use space::CacheRoot;
 
 /// The drives the app burns to. Debug builds run with
 /// `BURNARR_FAKE_DRIVE=1` get one fake drive, E:, that takes about half a

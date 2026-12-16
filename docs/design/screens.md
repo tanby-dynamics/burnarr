@@ -95,9 +95,49 @@ Phases:
    From Preparing on, "Keep the computer awake and the drive closed. Cancelling now leaves an unusable CD-R." sits under the bar. The footer holds only Cancel (secondary). Escape does nothing while burning; Cancel and its confirmation are described in [Burning](patterns.md#burning).
    - **Stopping** (after Cancel burn is confirmed): the bar and percentage hold, the label reads "STOPPING" and the line under the bar reads "Stopping… the drive may take a few minutes". The footer is empty and the window's close button is off until the drive lets go; then Failed.
 3. **Done:** lime check-circle, "Disc ready", "8 tracks written on drive E:." The footer button becomes "Back to project", which closes the dialog. No verify in the MVP.
-4. **Failed:** red alert, its title naming what happened and its body what to do (a cancel: "Burn cancelled · this CD-R can't be used" over "Insert a new blank CD-R to burn again."); footer offers "Try again" (primary) and "Back to project".
+4. **Failed:** one red alert (title-plus-body form): the title names the kind, the body says what happened, then what to do. The footer offers **Back to project** (secondary) and **Try again** (primary, focused), which goes back to setup with the drives polled and the disc read afresh; the next Burn reuses the converted cache, so it starts at Preparing. A track that couldn't be converted offers only **Back to project** (primary), and that track is an error row once the dialog closes.
 
-The converted audio stays cached while the dialog is open and is deleted when it closes. Audio an earlier run left behind is deleted when burnarr starts, except a burn another running burnarr is still using.
+   The kind is decided by whether the drive had started writing: before that the disc is untouched, after it the disc is ruined. Free temp space (every track's sectors × 2,352 bytes, in MB of 1,000,000) is checked before converting, and the disc's status and fit are checked again in Preparing, so a disc swapped since setup fails untouched.
+
+   | Kind | Title |
+   | --- | --- |
+   | Disc untouched | Burn stopped · the disc wasn't touched |
+   | Ruined in the tracks or lead-out | Burn failed at 61% · this CD-R can't be used (the percentage last shown) |
+   | Ruined in the lead-in | Burn failed while writing the lead-in · this CD-R can't be used |
+   | Ruined while finishing | Burn failed while finishing · this CD-R can't be used |
+   | Cancelled | Burn cancelled · this CD-R can't be used |
+
+   On a CD-RW, the ruined titles end "· this CD-RW needs erasing before it can be reused".
+
+   | Disc untouched | Body |
+   | --- | --- |
+   | No disc | There's no disc in drive E:. Insert a blank CD-R and try again. |
+   | Not blank | The disc in drive E: isn't blank. Insert a blank CD-R and try again. |
+   | Upside down | The disc in drive E: is upside down. Turn it label side up and try again. |
+   | Write-protected | The disc in drive E: is write-protected. Insert a blank CD-R and try again. |
+   | Drive can't burn audio | Drive E: can't burn audio CDs. Choose another drive and try again. |
+   | Not a CD | Drive E: holds a disc burnarr can't burn to. Insert a blank CD-R and try again. |
+   | Misfit | This disc holds 74:00 · the project needs 78:10. Insert an 80-minute CD-R, or remove tracks to fit. |
+   | Another app | Drive E: is in use by Windows Media Player. Close it and try again. ("another app" when Windows doesn't name it) |
+   | Busy | Drive E: is still finishing an earlier job. Wait a moment or eject the disc, then try again. |
+   | Temp space | Burning needs 847 MB free on C: for temporary audio · 312 MB free. Free up space and try again. |
+   | Temp files | Burnarr couldn't write its temporary audio. Free up space and try again. |
+   | Disconnected | Drive E: was disconnected. Reconnect it and try again. |
+   | Track missing | Couldn't read track 4, Song.flac: the file is missing. Find it or remove the track, then burn again. |
+   | Track won't decode | Couldn't read track 4, Song.flac: the file is damaged or isn't audio burnarr can read. Replace or remove the track, then burn again. |
+   | Unknown error | The drive reported an error burnarr doesn't recognise (0xC0AA0301). Check the drive and disc, then try again. |
+
+   | Disc ruined | Body |
+   | --- | --- |
+   | Buffer underrun | The drive ran out of audio to write (buffer underrun). Try a slower write speed or another disc. |
+   | Write error (and anything else) | The drive couldn't write to the disc. Try another disc, or a slower write speed. |
+   | Disconnected | Drive E: was disconnected while writing. Reconnect it and use a new blank CD-R. |
+   | Cancelled | Insert a new blank CD-R to burn again. |
+   | Unknown error | The drive reported an error burnarr doesn't recognise (0xC0AA0301). Try another disc, or a slower write speed. |
+
+   Codes appear only for errors burnarr doesn't recognise, as `0x` and 8 uppercase hex digits.
+
+The converted audio stays cached while the dialog is open, so Try again skips converting, and is deleted when it closes. Audio an earlier run left behind is deleted when burnarr starts, except a burn another running burnarr is still using.
 
 Closing the window while the dialog is open: in setup, Done or Failed it closes as usual (asking to save changes first). While converting it cancels the burn without asking, as Cancel does, then closes as usual. From Preparing on it asks first with a danger prompt, "Stop burning and close?" · "This CD-R will be unusable.", **Keep burning** (focused) and **Stop and close** (danger). Stop and close shows Stopping; the window closes once the drive lets go, after the save prompt if there are unsaved changes (Cancel there leaves the window open on Failed). See [Burning](patterns.md#burning).
 

@@ -240,6 +240,8 @@ fn check_failed(letter: &str, error: &DriveError) -> String {
         DriveError::NotBlank => DiscStatus::NotBlank,
         DriveError::UpsideDown => DiscStatus::NotSupported(Unsupported::UpsideDown),
         DriveError::WriteProtected => DiscStatus::NotSupported(Unsupported::WriteProtected),
+        DriveError::CantBurnAudio => DiscStatus::NotSupported(Unsupported::Drive),
+        DriveError::UnsupportedDisc => DiscStatus::NotSupported(Unsupported::Disc),
         DriveError::InUseBy(app) => DiscStatus::Busy(BusyReason::InUseBy(app.clone())),
         DriveError::Busy => DiscStatus::Busy(BusyReason::Finishing),
         DriveError::Disconnected => {

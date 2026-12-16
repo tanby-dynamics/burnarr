@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use burnarr_project::{BurnBlocked, DiscLayout, GapMode, Project, layout};
+use burnarr_project::{BurnBlocked, DiscLayout, GapMode, Project, TrackId, layout};
 
 /// The project as it was when Burn was pressed: the burn works from this,
 /// never from the live project.
@@ -13,6 +13,8 @@ pub struct BurnSnapshot {
 /// One track to burn.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SnapshotTrack {
+    /// The project's track, to mark it if it can't be converted.
+    pub id: TrackId,
     pub path: PathBuf,
     pub title: String,
     pub file_name: String,
@@ -30,6 +32,7 @@ impl BurnSnapshot {
             .tracks()
             .iter()
             .map(|track| SnapshotTrack {
+                id: track.id(),
                 path: track.path().to_owned(),
                 title: track.title().to_owned(),
                 file_name: track.file_name().to_owned(),
