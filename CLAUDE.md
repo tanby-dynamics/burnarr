@@ -16,6 +16,7 @@ The toolchain is pinned in `rust-toolchain.toml`. Building needs the MSVC C++ bu
 - Lint: `cargo clippy --workspace --all-targets -- -D warnings`
 - Test everything: `cargo test --workspace`
 - Run a single test: `cargo test -p burnarr-ui <name substring>`, for example `cargo test -p burnarr-ui ground::tests::stripes_are_one_line_width_thick`
+- Hardware burn checklist (manual, real drive): `docs/testing/hardware-burn-checklist.md`. Its fixtures: `cargo run --release -p burnarr-audio --example fixtures` (into the gitignored `hardware-fixtures/`); its drive readings: `cargo run -p burnarr-burn --example disc-info -- status|toc <letter>`
 - Type specimen, every tracked or glowing text role in GPUI, for comparing with `docs/design/reference.html`: `cargo run -p burnarr-ui --example specimen`
 - Check real drives by hand (Windows): what IMAPI2 reads and the status burnarr maps it to: `cargo run -p burnarr-burn --example disc-info -- status [letter]`
 

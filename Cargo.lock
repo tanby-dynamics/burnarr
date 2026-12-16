@@ -642,6 +642,7 @@ dependencies = [
 name = "burnarr-audio"
 version = "0.1.0"
 dependencies = [
+ "burnarr-project",
  "lofty",
  "rubato",
  "symphonia",
