@@ -1,6 +1,6 @@
 # Screens
 
-The screens designed so far, region by region. Each follows the [window layout](patterns.md#layout) or [dialog](patterns.md#dialogs) pattern; this file records what is specific to it. The canvas source for each is in [`mockups/`](mockups/).
+The screens designed so far, region by region. Each follows the [window layout](patterns.md#layout) or [dialog](patterns.md#dialogs) pattern; this file records what is specific to it. The canvas source for each is in [`mockups/`](mockups/). [`mockups/Main.dc.html`](mockups/Main.dc.html) is not a screen: despite its name it is the **Foundations** board (colour, type, surface, space, icons). The main window's mockup, including its footer, title bar and error rows, is [`mockups/TrackList.dc.html`](mockups/TrackList.dc.html).
 
 ## Main window: track list
 
