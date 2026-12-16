@@ -33,6 +33,7 @@ Minimum window size is 960×640. Content regions wrap (`flex-wrap`) rather than 
 - While a dialog is open the menu bar and the app's shortcuts do nothing; only the dialog's keys work (Escape, Tab, Enter). The scrim stops below the title bar, so dragging the window and its minimise, maximise and close buttons still work. Closing the window while a question is open does nothing more: the open question has to be answered first.
 - Simple questions (save changes, confirms) are [prompts](components.md#prompts).
 - One primary action per dialog, rightmost in the footer. In the Burn dialog that action is the Burn button; everywhere else it is a primary or destructive button.
+- A dialog that only tells (About) has one action, **Close**, as its primary button, and Escape does the same. Long reference text, such as licence notices, scrolls inside a `.well` so the dialog keeps its header and footer on screen.
 - The footer's left side states the current situation or why the primary action is disabled.
 - A dialog may change body content through phases (setup → in progress → done) instead of opening another dialog; keep the header and footer in place and change their text.
 
