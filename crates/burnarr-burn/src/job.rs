@@ -7,7 +7,7 @@ use burnarr_audio::ConvertError;
 
 use burnarr_project::SAMPLES_PER_SECTOR;
 
-use crate::cache::{Cache, default_cache_root};
+use crate::cache::{Cache, MARKER_FILE, default_cache_root};
 use crate::convert::{Stop, convert_tracks};
 use crate::drive::{Cancel, DiscState, DiscStatus, Drive, DriveError, Unsupported, WriteFailure};
 use crate::failed::{Failed, Stage, TempSpace};
@@ -267,7 +267,36 @@ fn run(
         }
         *writing = true;
     }
+    // Should burnarr be cut off while the drive has the disc, the next
+    // launch finds this and says the disc is unusable.
+    let marker = slot
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|converted| converted.cache.dir().join(MARKER_FILE));
+    if let Some(marker) = &marker {
+        std::fs::write(marker, drive.info().letter).map_err(|e| Failure::Cache(e.kind()))?;
+    }
     sink(BurnEvent::Preparing);
+    let written = prepare_and_write(drive, snapshot, &files, speed, cancel, report, sink);
+    // The drive has let go: whatever happened, nothing was cut off.
+    if let Some(marker) = marker {
+        std::fs::remove_file(marker).ok();
+    }
+    written
+}
+
+/// Preparing and Writing: checks the disc is still blank and the project
+/// still fits (it may have changed since setup looked), then writes.
+fn prepare_and_write(
+    drive: &dyn Drive,
+    snapshot: &BurnSnapshot,
+    files: &[PathBuf],
+    speed: WriteSpeed,
+    cancel: &Cancel,
+    report: &mut Report,
+    sink: &mut dyn FnMut(BurnEvent),
+) -> Result<(), Failure> {
     let layout = snapshot.layout();
     let untouched = |error| {
         Failure::Write(WriteFailure {
@@ -275,8 +304,6 @@ fn run(
             error,
         })
     };
-    // The disc may have changed since setup looked: check it's still blank
-    // and the project still fits.
     report.rewritable = match drive.status() {
         DiscStatus::Ready { rewritable } => rewritable,
         status => return Err(untouched(status_error(status))),
@@ -293,7 +320,7 @@ fn run(
     drive
         .write(
             layout,
-            &files,
+            files,
             speed,
             &mut |progress: RawProgress| {
                 if finishing {

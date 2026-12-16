@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex};
 
 use burnarr_burn::{
     BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, CacheRoot, DiscState, DiscStatus,
-    DriveError, Failed, Failure, FakeDrive, Stage, TempSpace, WriteFailure, WriteSpeed,
+    DriveError, Failed, Failure, FakeDrive, MARKER_FILE, Stage, TempSpace, WriteFailure,
+    WriteSpeed,
 };
 use burnarr_project::{GapMode, Length, Project, ReadState, TrackInfo};
 
@@ -809,4 +810,72 @@ fn try_again_reuses_the_converted_cache_and_starts_at_preparing() {
     }
     drop(again);
     assert!(!cache.exists(), "the cache goes with the last handle");
+}
+
+/// The interrupted-burn markers under `root`: the drive letter in each.
+fn markers(root: &Path) -> Vec<String> {
+    std::fs::read_dir(root)
+        .map(|dirs| {
+            dirs.flatten()
+                .filter_map(|d| std::fs::read_to_string(d.path().join(MARKER_FILE)).ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Burns, noting at each event the markers under the cache root.
+fn burn_noting_markers(
+    cache: &Path,
+    drive: &FakeDrive,
+    project: &Project,
+) -> (BurnHandle, Vec<(BurnEvent, Vec<String>)>) {
+    let snapshot = BurnSnapshot::new(project).expect("a burnable project");
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let (log, root) = (seen.clone(), cache.to_owned());
+    let mut handle = BurnJob::start_in(
+        cache,
+        Arc::new(drive.clone()),
+        snapshot,
+        BurnOptions::default(),
+        move |event| log.lock().unwrap().push((event, markers(&root))),
+    );
+    handle.wait();
+    let seen = seen.lock().unwrap().clone();
+    (handle, seen)
+}
+
+#[test]
+fn the_drives_letter_is_marked_while_it_has_the_disc_and_unmarked_after() {
+    let dir = TempDir::new("marker");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let drive = FakeDrive::new("G:", "Fake Writer").with_step(1_000);
+    let cache = dir.0.join("cache");
+
+    let (handle, seen) = burn_noting_markers(&cache, &drive, &project);
+
+    for (event, marked) in &seen {
+        let expected: &[&str] = match event {
+            BurnEvent::Converting { .. } | BurnEvent::Done(_) => &[],
+            _ => &["G:"],
+        };
+        assert_eq!(marked, expected, "at {event:?}");
+    }
+    assert!(handle.cache_dir().unwrap().exists(), "the cache stays");
+    assert!(markers(&cache).is_empty());
+}
+
+#[test]
+fn a_failed_write_is_unmarked_too() {
+    let dir = TempDir::new("marker-failed");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let drive = FakeDrive::new("E:", "Fake Writer")
+        .with_step(100)
+        .failing_at(400, DriveError::WriteError);
+    let cache = dir.0.join("cache");
+
+    let (_handle, seen) = burn_noting_markers(&cache, &drive, &project);
+
+    let (last, marked) = seen.last().unwrap();
+    assert!(matches!(last, BurnEvent::Failed(_)));
+    assert!(marked.is_empty());
 }

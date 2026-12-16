@@ -97,7 +97,8 @@ impl Failed {
                     "Couldn't read track {track}, {file_name}: the file is missing. \
                      Find it or remove the track, then burn again."
                 ),
-                ConvertError::Unreadable | ConvertError::NotCdFormat => format!(
+                // Damaged, or audio burnarr can't convert.
+                _ => format!(
                     "Couldn't read track {track}, {file_name}: the file is damaged or isn't \
                      audio burnarr can read. Replace or remove the track, then burn again."
                 ),
@@ -135,7 +136,7 @@ impl Failed {
                 *track,
                 match error {
                     ConvertError::Missing => ReadError::Missing,
-                    ConvertError::Unreadable | ConvertError::NotCdFormat => ReadError::Unreadable,
+                    _ => ReadError::Unreadable,
                 },
             )),
             _ => None,

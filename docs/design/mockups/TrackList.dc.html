@@ -56,6 +56,8 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <div style="flex:1; padding:0 28px; display:flex; flex-direction:column; gap:12px">
 <div style="flex:1; background:#0C1A36; border:1px solid #1B3468; border-radius:4px; padding:14px; overflow-x:auto">
 <div style="min-width:640px">
+<!-- Shown once when burnarr starts after a burn was cut off mid-write (a crash, a forced shutdown). -->
+<div role="status" style="display:{{interruptedDisplay}}; gap:12px; align-items:flex-start; margin-bottom:12px; padding:12px 16px; border:1px solid #FFE14D; border-radius:4px; background:#081226; color:#FFE14D; font-size:15px; line-height:1.5"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true" style="flex:none; margin-top:1px"><path d="M12 3l10 18H2z"></path><path d="M12 10v5M12 18h.01"></path></svg><span style="flex:1; min-width:0; color:#E6EEFF"><span style="display:block; font-weight:600">The last burn was interrupted · that CD-R can't be used</span><span style="display:block; margin-top:4px; color:#C9D6F2">If drive E: stays busy, eject the disc.</span></span><button type="button" aria-label="Dismiss" onClick="{{dismissInterrupted}}" style="flex:none; width:44px; height:44px; margin:-12px -8px -12px 0; border:0; border-radius:4px; background:transparent; color:#9DB0D8; display:flex; align-items:center; justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
 <div role="status" style="display:{{warnDisplay}}; gap:12px; align-items:flex-start; margin-bottom:12px; padding:12px 16px; border:1px solid #FFE14D; border-radius:4px; background:#081226; color:#FFE14D; font-size:15px; line-height:1.5"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true" style="flex:none; margin-top:1px"><path d="M12 3l10 18H2z"></path><path d="M12 10v5M12 18h.01"></path></svg><span style="flex:1; min-width:0; color:#E6EEFF">5 files skipped: not audio (cover.jpg, notes.txt, scan.pdf and 2 more).</span><button type="button" aria-label="Dismiss" onClick="{{dismiss}}" style="flex:none; width:44px; height:44px; margin:-12px -8px -12px 0; border:0; border-radius:4px; background:transparent; color:#9DB0D8; display:flex; align-items:center; justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
 <div style="display:grid; grid-template-columns:48px 28px minmax(0,1fr) minmax(0,220px) 80px 52px; gap:12px; padding:6px 12px 10px; font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#7A8FBF; border-bottom:1px solid #1B3468">
 <span>#</span><span></span><span>Title</span><span>File</span><span>Length</span><span>Play</span>
@@ -163,7 +165,7 @@ class Component extends DCLogic {
     super(props);
     this.state = {
       // Selected track ids; the anchor is the last plain or Ctrl click.
-      sel: [3, 6], anchor: 6, playing: 3, gap: 'gapless', warn: true, over: false, dragging: false, dropGap: null, ask: false, about: false, menu: null, ctxX: 0, ctxY: 0,
+      sel: [3, 6], anchor: 6, playing: 3, gap: 'gapless', warn: true, interrupted: true, over: false, dragging: false, dropGap: null, ask: false, about: false, menu: null, ctxX: 0, ctxY: 0,
       tracks: [
         { id: 1, title: 'Night Shift Overture', artist: 'Cassette Kids', file: '01-night-shift.flac', s: 232 },
         { id: 2, title: 'Chrome Horizon', artist: 'Vector Bloom', file: 'chrome_horizon.wav', s: 245 },
@@ -331,7 +333,7 @@ class Component extends DCLogic {
       backdropDisplay: this.state.menu ? 'block' : 'none', closeMenu: (e) => { if (e) e.preventDefault(); this.setState({ menu: null }); },
       fileOpen: String(this.state.menu === 'File'), editOpen: String(this.state.menu === 'Edit'), discOpen: String(this.state.menu === 'Disc'), helpOpen: String(this.state.menu === 'Help'),
       fileCss: head('File'), editCss: head('Edit'), discCss: head('Disc'), helpCss: head('Help'),
-      openFile: () => toggle('File'), openEdit: () => toggle('Edit'), openDisc: () => toggle('Disc'), openHelp: () => toggle('Help'),      warnDisplay: this.state.warn ? 'flex' : 'none', dismiss: () => this.setState({ warn: false }),
+      openFile: () => toggle('File'), openEdit: () => toggle('Edit'), openDisc: () => toggle('Disc'), openHelp: () => toggle('Help'),      warnDisplay: this.state.warn ? 'flex' : 'none', dismiss: () => this.setState({ warn: false }), interruptedDisplay: this.state.interrupted ? 'flex' : 'none', dismissInterrupted: () => this.setState({ interrupted: false }),
       dropBorder: this.state.over ? '#2EF2FF' : '#1B3468', dropColor: this.state.over ? '#2EF2FF' : '#7A8FBF',
       dropBg: this.state.over ? 'rgba(46,242,255,.06)' : 'transparent', toggleOver: () => this.setState({ over: !this.state.over }),
       moveUp: () => this.move(-1), moveDown: () => this.move(1),

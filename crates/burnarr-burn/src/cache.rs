@@ -8,6 +8,51 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// at startup can tell a live burn's folder from a stale one.
 pub const LOCK_FILE: &str = "burn.lock";
 
+/// The file a burn writes into its cache folder just before the drive gets
+/// the disc, holding the drive's letter, and deletes once the drive is done.
+/// Finding one at startup means the last burn was cut off mid-write.
+pub const MARKER_FILE: &str = "writing";
+
+/// What [`sweep_stale_cache`] found.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Sweep {
+    /// The drive letter ("E:") of a burn cut off while writing, if any.
+    pub interrupted: Option<String>,
+}
+
+/// Deletes every cache folder under `root` that no running burn holds:
+/// folders whose lock can be taken. A folder another burnarr (or this one)
+/// is burning from is locked, so it's left alone. Reports the drive of an
+/// interrupted burn from a leftover's marker, once: its folder goes too.
+pub fn sweep_stale_cache(root: &Path) -> Sweep {
+    let mut sweep = Sweep::default();
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return sweep;
+    };
+    for dir in entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()) {
+        // A folder without its lock file has nothing that could hold it:
+        // a burn makes the lock file before anything else.
+        let lock = File::options()
+            .read(true)
+            .write(true)
+            .open(dir.join(LOCK_FILE));
+        if let Ok(lock) = &lock
+            && lock.try_lock().is_err()
+        {
+            continue;
+        }
+        if sweep.interrupted.is_none()
+            && let Ok(letter) = std::fs::read_to_string(dir.join(MARKER_FILE))
+        {
+            sweep.interrupted = Some(letter.trim().to_owned());
+        }
+        // Windows won't delete an open file.
+        drop(lock);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+    sweep
+}
+
 /// Where caches go: `%TEMP%\burnarr`.
 pub fn default_cache_root() -> PathBuf {
     std::env::temp_dir().join("burnarr")
