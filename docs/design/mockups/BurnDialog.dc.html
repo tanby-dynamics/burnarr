@@ -38,7 +38,7 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 
 <fieldset style="margin:0; padding:0; border:0; display:flex; flex-direction:column; gap:10px">
 <legend style="padding:0 0 10px; font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">Choose a drive with a blank disc</legend>
-<sc-for list="{{drives}}" as="d" hint-placeholder-count="3">
+<sc-for list="{{drives}}" as="d" hint-placeholder-count="5">
 <button type="button" role="radio" aria-checked="{{d.checked}}" onClick="{{d.pick}}" style="display:grid; grid-template-columns:28px 40px minmax(0,1fr) auto; align-items:center; gap:14px; min-height:68px; padding:12px 16px; text-align:left; border-radius:4px; color:#E6EEFF; {{d.css}}">
 <span style="width:20px; height:20px; border-radius:999px; border:2px solid {{d.ring}}; display:flex; align-items:center; justify-content:center"><span style="width:10px; height:10px; border-radius:999px; background:{{d.dot}}"></span></span>
 <span style="font-family:VT323,monospace; font-size:34px; line-height:1; color:{{d.ring}}">{{d.letter}}</span>
@@ -46,14 +46,12 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <span style="padding:5px 11px; border-radius:999px; border:1px solid {{d.badge}}; color:{{d.badge}}; font-size:11px; font-weight:600; letter-spacing:.14em; white-space:nowrap">{{d.status}}</span>
 </button>
 </sc-for>
-<sc-if value="{{needsErase}}" hint-placeholder-val="{{ false }}">
-<label style="display:flex; align-items:center; gap:10px; min-height:44px; padding:0 4px; font-size:14px; color:#FFE14D"><input type="checkbox" checked="{{erase}}" onChange="{{toggleErase}}" style="width:20px; height:20px; accent-color:#FFE14D">Erase this CD-RW before burning (everything on it is lost)</label>
-</sc-if>
+
 </fieldset>
 
 <div style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; align-items:end">
 <label style="display:flex; flex-direction:column; gap:6px; font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">Write speed
-<select style="height:44px; padding:0 12px; border-radius:4px; border:1px solid #1B3468; background:#081226; color:#C6FF4A; font-family:VT323,monospace; font-size:22px"><option>MAX (48×)</option><option>24×</option><option>16×</option><option>8× · safest</option></select>
+<select style="height:44px; padding:0 12px; border-radius:4px; border:1px solid #1B3468; background:#081226; color:#C6FF4A; font-family:VT323,monospace; font-size:22px"><option>MAX</option><option>24×</option><option>16×</option><option>12×</option><option>8×</option><option>4× · safest</option></select>
 </label>
 <label style="display:flex; align-items:center; gap:10px; min-height:44px; font-size:15px"><input type="checkbox" checked style="width:20px; height:20px; accent-color:#2EF2FF">Eject when done</label>
 </div>
@@ -94,7 +92,7 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
 class Component extends DCLogic {
-  constructor(props) { super(props); this.state = { drive: 0, erase: false, phase: 'setup', c: 0, p: 0 }; }
+  constructor(props) { super(props); this.state = { drive: 0, phase: 'setup', c: 0, p: 0 }; }
   componentWillUnmount() { clearInterval(this.timer); }
   // Converting (cyan, 8 tracks), Preparing, Writing (lead-in, tracks, lead-out), Finishing, Done.
   start() {
@@ -114,14 +112,17 @@ class Component extends DCLogic {
     }, 160);
   }
   renderVals() {
-    const { drive, erase, phase, c, p } = this.state;
+    const { drive, phase, c, p } = this.state;
+    // Badges: READY lime, NO DISC muted, NOT BLANK and BUSY yellow, NOT SUPPORTED red. Click a card to see its footer reason.
     const drives = [
-      { letter: 'E:', name: 'USB Slim Writer', detail: 'Blank CD-R · 80 min · 700 MB', status: 'READY', badge: '#C6FF4A', ok: true },
-      { letter: 'F:', name: 'Internal DVD±RW', detail: 'CD-RW · 74 min · has data', status: 'NEEDS ERASE', badge: '#FFE14D', ok: false, rw: true },
-      { letter: 'G:', name: 'External Blu-ray', detail: 'Tray empty', status: 'NO DISC', badge: '#9DB0D8', ok: false }
+      { letter: 'E:', name: 'USB Slim Writer', detail: 'Blank CD-R · 79:59', status: 'READY', badge: '#C6FF4A', ok: true },
+      { letter: 'F:', name: 'Internal DVD±RW', detail: 'Disc has data', status: 'NOT BLANK', badge: '#FFE14D', reason: 'The disc in drive F: isn’t blank · insert a blank CD-R' },
+      { letter: 'G:', name: 'External Blu-ray', detail: 'Tray empty', status: 'NO DISC', badge: '#9DB0D8', reason: 'Insert a blank CD-R in drive G:' },
+      { letter: 'H:', name: 'Portable Writer', detail: 'In use', status: 'BUSY', badge: '#FFE14D', reason: 'Drive H: is in use by Windows Media Player · close it to burn here' },
+      { letter: 'I:', name: 'Old CD-ROM', detail: 'Can’t burn audio CDs', status: 'NOT SUPPORTED', badge: '#FF4A5C', reason: 'Drive I: can’t burn audio CDs · choose another drive' }
     ];
     const d = drives[drive];
-    const usable = d.ok || (d.rw && erase);
+    const usable = !!d.ok;
     const burnOn = 'border:3px solid #FF7A1A;background:linear-gradient(#2A1408,#160A04);color:#FFB27A;box-shadow:0 0 22px rgba(255,122,26,.75),inset 0 0 14px rgba(255,122,26,.45);text-shadow:0 0 10px rgba(255,122,26,.9)';
     const burnOff = 'border:3px dashed #5A3A24;background:#0C1A36;color:#9A7A62;cursor:not-allowed';
     const tracks = ['Night Shift Overture', 'Chrome Horizon', 'Neon Highway', 'Denim Heart', 'Arcade After Hours', 'Satellite Slow Dance', 'Mall Rat Anthem', 'Last Bus Home'];
@@ -148,9 +149,8 @@ class Component extends DCLogic {
         css: i === drive ? 'border:2px solid #2EF2FF;background:#122650;box-shadow:0 0 12px rgba(46,242,255,.35)' : 'border:2px solid #1B3468;background:#081226',
         pick: () => this.setState({ drive: i })
       })),
-      needsErase: !!d.rw, erase, toggleErase: () => this.setState({ erase: !erase }),
       blocked: !usable, burnCss: usable ? burnOn : burnOff, start: () => usable && this.start(),
-      hint: converting ? '' :['preparing', 'burning', 'finishing'].includes(phase) ? 'Writing at 48× · about 2 min left' : phase === 'done' ? 'Burn complete' : usable ? '33:32 fits on this disc · 46:28 spare' : d.rw ? 'Tick “Erase” to reuse this CD-RW' : 'Insert a blank CD-R in drive ' + d.letter,
+      hint: converting ? '' :['preparing', 'burning', 'finishing'].includes(phase) ? 'Writing at 48× · about 2 min left' : phase === 'done' ? 'Burn complete' Erase to reuse this CD-RW' : 'Insert a blank CD-R in drive ' + d.letter,“Erase” to reuse this CD-RW' : 'Insert a blank CD-R in drive ' + d.letter,
       hintColor: phase === 'setup' && !usable ? '#FFE14D' : '#9DB0D8',
       cancelLabel: phase === 'done' ? 'Back to project' : 'Cancel',
       pct: pct + '%', phase: writing,

@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use burnarr_project::DiscLayout;
 
 use crate::RawProgress;
+use crate::setup::WriteSpeed;
 
 /// Which drive, and how the user knows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -123,16 +124,24 @@ pub trait Drive: Send + Sync {
     /// possible lead-out start, and releases it.
     fn free_sectors(&self) -> Result<u64, DriveError>;
 
+    /// The speeds the drive can write the disc in it at, in sectors a
+    /// second (75 is 1×). Empty when it doesn't say.
+    fn write_speeds(&self) -> Vec<u32>;
+
     /// Writes the tracks, one cached file of whole sectors per track in
-    /// layout order, disc-at-once. Blocks until the drive is done;
-    /// `on_progress` hears each raw progress event.
+    /// layout order, disc-at-once, at `speed`. Blocks until the drive is
+    /// done; `on_progress` hears each raw progress event.
     fn write(
         &self,
         layout: &DiscLayout,
         track_files: &[PathBuf],
+        speed: WriteSpeed,
         on_progress: &mut dyn FnMut(RawProgress),
         cancel: &Cancel,
     ) -> Result<(), WriteFailure>;
+
+    /// Opens the tray.
+    fn eject(&self) -> Result<(), DriveError>;
 }
 
 /// The drives that can burn CDs.

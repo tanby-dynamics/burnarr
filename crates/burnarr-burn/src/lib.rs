@@ -13,6 +13,7 @@ mod drive;
 mod fake;
 mod job;
 mod progress;
+mod setup;
 mod snapshot;
 
 pub use cache::{Cache, LOCK_FILE, default_cache_root};
@@ -21,8 +22,9 @@ pub use drive::{
     Unsupported, WriteFailure,
 };
 pub use fake::{FakeDrive, FakeDrives, Written};
-pub use job::{BurnEvent, BurnHandle, BurnJob, Done, Failure};
+pub use job::{BurnEvent, BurnHandle, BurnJob, BurnOptions, Done, Failure};
 pub use progress::{RawProgress, WritePart};
+pub use setup::{Badge, Chosen, DiscCheck, Footer, SpeedOption, WriteSpeed, speed_options};
 pub use snapshot::{BurnSnapshot, SnapshotTrack};
 
 /// The drives the app burns to. Debug builds run with
