@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use burnarr_burn::{BurnSnapshot, DriveList, default_cache_root};
+use burnarr_project::ReadState;
 use gpui::{Context, Window, prelude::*};
 
 use super::MainWindow;
@@ -77,14 +78,22 @@ impl MainWindow {
         let name = self.name();
         let setup = self.burn_setup.clone();
         let dialog = cx.new(|cx| BurnDialog::new(name, snapshot, setup, cx));
-        cx.subscribe_in(&dialog, window, |this, _, event, window, cx| match event {
-            BurnDialogEvent::Closed => {
-                // Dropping the dialog drops its burn, which deletes the cache.
-                this.burn_dialog = None;
-                window.focus(&this.focus, cx);
-                cx.notify();
-            }
-        })
+        cx.subscribe_in(
+            &dialog,
+            window,
+            |this, dialog, event, window, cx| match event {
+                BurnDialogEvent::Closed => {
+                    // A track that couldn't be converted is an error row now.
+                    if let Some((id, error)) = dialog.read(cx).unreadable_track() {
+                        this.project.set_read_state(id, ReadState::Error(error));
+                    }
+                    // Dropping the dialog drops its burn, which deletes the cache.
+                    this.burn_dialog = None;
+                    window.focus(&this.focus, cx);
+                    cx.notify();
+                }
+            },
+        )
         .detach();
         let focus = dialog.read(cx).focus_handle();
         window.focus(&focus, cx);
@@ -101,9 +110,10 @@ mod tests {
     use std::time::Duration;
 
     use burnarr_burn::{
-        Badge, BurnEvent, BusyReason, DiscStatus, FakeDrive, FakeDrives, Footer, WriteSpeed,
+        Badge, BurnEvent, BusyReason, DiscStatus, DriveError, FakeDrive, FakeDrives, Footer,
+        WriteSpeed,
     };
-    use burnarr_project::{GapMode, Length, ReadState, TrackInfo};
+    use burnarr_project::{GapMode, Length, ReadError, TrackInfo};
     use gpui::{
         ExternalPaths, FileDropEvent, Modifiers, MouseButton, Task, TestAppContext,
         VisualTestContext, px,
@@ -812,5 +822,114 @@ mod tests {
         assert!(matches!(phase(&view, cx), Some(Phase::Writing { .. })));
         release.send(()).ok();
         assert!(matches!(wait_for_result(&view, cx), Phase::Done(_)));
+    }
+
+    /// An observer that records every event the burn sends.
+    fn recorder() -> (Observer, Arc<std::sync::Mutex<Vec<BurnEvent>>>) {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = events.clone();
+        let observer: Observer = Arc::new(move |event: &BurnEvent| {
+            log.lock().unwrap().push(event.clone());
+        });
+        (observer, events)
+    }
+
+    fn failed(view: &gpui::Entity<MainWindow>, cx: &mut VisualTestContext) -> burnarr_burn::Failed {
+        match wait_for_result(view, cx) {
+            Phase::Failed(failed) => failed,
+            other => panic!("expected Failed, got {other:?}"),
+        }
+    }
+
+    #[gpui::test]
+    fn a_failed_burn_shows_its_kind_and_try_again_goes_back_to_setup(cx: &mut TestAppContext) {
+        let (observer, events) = recorder();
+        let drives = vec![
+            FakeDrive::new("E:", "Empty now").failing_before_writing(DriveError::NoDisc),
+            FakeDrive::new("F:", "Ready").with_step(2_000),
+        ];
+        let (view, cx, _burnable) = open_with(cx, "try-again", 2, drives.clone(), Some(observer));
+        cx.simulate_keystrokes("ctrl-o");
+        click(cx, "burn");
+        click(cx, "burn-start");
+
+        let failed = failed(&view, cx);
+        assert_eq!(failed.title(), "Burn stopped · the disc wasn't touched");
+        assert_eq!(
+            failed.body(),
+            "There's no disc in drive E:. Insert a blank CD-R and try again."
+        );
+        assert!(cx.debug_bounds("burn-failed").is_some());
+        assert!(cx.debug_bounds("burn-back").is_some());
+        let cache = dialog(&view, cx, |d| d.cache_dir()).expect("a cache");
+
+        click(cx, "burn-try-again");
+        cx.run_until_parked();
+
+        assert_eq!(phase(&view, cx), Some(Phase::Setup));
+        assert!(cache.exists(), "the cache stays for the next try");
+        // Another drive this time; the burn starts at Preparing.
+        click(cx, "burn-drive-1");
+        cx.run_until_parked();
+        let converted = events.lock().unwrap().len();
+        click(cx, "burn-start");
+        assert!(matches!(wait_for_result(&view, cx), Phase::Done(_)));
+        let again = events.lock().unwrap()[converted..].to_vec();
+        assert_eq!(again.first(), Some(&BurnEvent::Preparing));
+        assert!(
+            !again
+                .iter()
+                .any(|e| matches!(e, BurnEvent::Converting { .. })),
+            "nothing converted again"
+        );
+        let written = drives[1].written().expect("F: wrote");
+        assert!(written.files.iter().all(|f| f.starts_with(&cache)));
+    }
+
+    #[gpui::test]
+    fn a_ruined_disc_names_where_the_write_failed(cx: &mut TestAppContext) {
+        let drive = FakeDrive::new("E:", "Fake Writer")
+            .with_step(100)
+            .failing_at(-5_000, DriveError::WriteError);
+        let (view, cx, _burnable) = open_with(cx, "ruined", 1, vec![drive], None);
+        cx.simulate_keystrokes("ctrl-o");
+        click(cx, "burn");
+        click(cx, "burn-start");
+
+        let failed = failed(&view, cx);
+        assert_eq!(
+            failed.title(),
+            "Burn failed while writing the lead-in · this CD-R can't be used"
+        );
+        assert!(cx.debug_bounds("burn-try-again").is_some());
+    }
+
+    #[gpui::test]
+    fn a_track_that_fails_to_convert_offers_only_back_and_becomes_an_error_row(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx, burnable) = open(cx, "convert-fails", 2);
+        cx.simulate_keystrokes("ctrl-o");
+        cx.run_until_parked();
+        std::fs::remove_file(burnable.dir.0.join("02.wav")).unwrap();
+        click(cx, "burn");
+        click(cx, "burn-start");
+
+        let failed = failed(&view, cx);
+        assert_eq!(
+            failed.body(),
+            "Couldn't read track 2, 02.wav: the file is missing. \
+             Find it or remove the track, then burn again."
+        );
+        assert!(cx.debug_bounds("burn-try-again").is_none(), "no Try again");
+        click(cx, "burn-back");
+        cx.run_until_parked();
+
+        assert_eq!(phase(&view, cx), None);
+        let state = view.read_with(cx, |this, _| {
+            this.project().tracks()[1].read_state().clone()
+        });
+        assert_eq!(state, ReadState::Error(ReadError::Missing));
+        assert!(cx.debug_bounds("track-problem-1").is_some(), "an error row");
     }
 }

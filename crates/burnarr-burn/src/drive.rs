@@ -74,6 +74,10 @@ pub enum DriveError {
     NotBlank,
     UpsideDown,
     WriteProtected,
+    /// The drive can't burn audio disc-at-once.
+    CantBurnAudio,
+    /// A DVD, BD or other disc that isn't a CD-R or CD-RW.
+    UnsupportedDisc,
     /// The disc holds fewer sectors than the project needs.
     DoesNotFit {
         holds: u64,

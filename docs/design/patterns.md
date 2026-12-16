@@ -73,7 +73,7 @@ Burning is the one operation that can ruin a disc, so it is the loudest state in
 - The project is frozen from pressing Burn until the dialog closes; the burn works from a snapshot of it.
 - Closing the window or cancelling during a burn asks for confirmation, explaining that the disc will be unusable.
 - **Cancelling:** while converting, Cancel asks nothing: the burn stops, its cache is deleted and the dialog goes back to setup; the disc was never touched. From Preparing on, Cancel asks with a [danger confirm](#confirming-destructive-actions), "Cancel this burn?" · "Cancelling leaves this CD-R unusable." with **Keep burning** (focused) and **Cancel burn** (danger). Cancel burn asks the drive to stop at its next progress, and the dialog shows **Stopping**: the bar holds where it was, the label reads "STOPPING", the line under it reads "Stopping… the drive may take a few minutes", there is nothing to click, Escape does nothing and the window's close button is off, until the drive lets go. Then Failed: "Burn cancelled · this CD-R can't be used" over "Insert a new blank CD-R to burn again." If the burn ends while the confirm is open, the answer changes nothing.
-- When done: lime "Disc ready" with what was written and where, then "Back to project". On failure: red alert with the cause and a suggestion (lower write speed, another disc).
+- When done: lime "Disc ready" with what was written and where, then "Back to project". On failure: one red alert whose title says whether the disc survived ("Burn stopped · the disc wasn't touched", or "Burn failed at 61% · this CD-R can't be used") and whose body says what happened, then what to do ("The drive ran out of audio to write (buffer underrun). Try a slower write speed or another disc."). **Try again** (primary) goes back to setup and reuses the converted audio; a track that couldn't be read offers only **Back to project**, where it is now an error row. The full copy is in [Burn dialog](screens.md#burn-dialog).
 
 ### Capacity
 
@@ -207,7 +207,7 @@ Burnarr talks like a good tape deck manual: short, plain, a little warm. The ret
 
 - **Sentence case** everywhere, except `.label` text (uppercase via CSS, written in sentence case in the source), badges, and "BURN".
 - **Buttons are verbs**: "Add tracks", "Erase disc", "Back to project". Not "OK", "Yes", "Submit".
-- **Errors** say what happened and what to do: "Burn failed at 61%: buffer underrun. Try a lower write speed." No blame, no codes unless there's nothing else.
+- **Errors** say what happened and what to do, as a title and a body: "Burn failed at 61% · this CD-R can't be used" over "The drive ran out of audio to write (buffer underrun). Try a slower write speed or another disc." No blame, no codes unless there's nothing else (then `0xC0AA0301`: `0x` and 8 uppercase hex digits).
 - **Disabled reasons** say what will make it work: "Insert a blank CD-R in drive E:".
 - **Numbers**: times as `mm:ss` with leading zeros (`04:17`, `61:24`; hours as `h:mm:ss`); speeds as `48×`; sizes in MB; percentages without decimals.
 - **Separators**: a middle dot with spaces (` · `) between facts on one line.

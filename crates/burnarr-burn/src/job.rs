@@ -1,16 +1,23 @@
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use burnarr_audio::ConvertError;
 
+use burnarr_project::SAMPLES_PER_SECTOR;
+
 use crate::cache::{Cache, default_cache_root};
 use crate::convert::{Stop, convert_tracks};
-use crate::drive::{Cancel, DiscState, Drive, DriveError, WriteFailure};
-use crate::setup::WriteSpeed;
+use crate::drive::{Cancel, DiscState, DiscStatus, Drive, DriveError, Unsupported, WriteFailure};
+use crate::failed::{Failed, Stage, TempSpace};
+use crate::setup::{DiscCheck, WriteSpeed};
 use crate::snapshot::BurnSnapshot;
+use crate::space::CacheRoot;
 use crate::{RawProgress, WritePart};
+
+/// Bytes in a sector of CD audio.
+const SECTOR_BYTES: u64 = SAMPLES_PER_SECTOR * 4;
 
 /// What a burn reports as it goes, in order: Converting each track,
 /// Preparing, Writing (many), Finishing, then Done or Failed.
@@ -32,7 +39,7 @@ pub enum BurnEvent {
     /// The last sector is written; the drive is closing the disc.
     Finishing,
     Done(Done),
-    Failed(Failure),
+    Failed(Failed),
 }
 
 /// A finished burn.
@@ -61,8 +68,12 @@ pub enum Failure {
     /// Track `track` (1-based) couldn't be converted.
     Convert {
         track: usize,
+        /// The track's file name: "Song.flac".
+        file_name: String,
         error: ConvertError,
     },
+    /// There isn't room for the converted audio where the cache goes.
+    TempSpace(TempSpace),
     /// The cache couldn't be made or written.
     Cache(io::ErrorKind),
     /// Cancelled while converting.
@@ -124,60 +135,92 @@ impl BurnJob {
         options: BurnOptions,
         sink: impl FnMut(BurnEvent) + Send + 'static,
     ) -> BurnHandle {
-        Self::start_in(&default_cache_root(), drive, snapshot, options, sink)
+        Self::start_in(default_cache_root(), drive, snapshot, options, sink)
     }
 
     /// [`BurnJob::start`], with the cache under `cache_root`.
     pub fn start_in(
-        cache_root: &Path,
+        cache_root: impl Into<CacheRoot>,
         drive: Arc<dyn Drive>,
         snapshot: BurnSnapshot,
         options: BurnOptions,
-        mut sink: impl FnMut(BurnEvent) + Send + 'static,
+        sink: impl FnMut(BurnEvent) + Send + 'static,
     ) -> BurnHandle {
-        let cancel = Cancel::default();
-        let cache = Arc::new(Mutex::new(None));
-        let writing = Arc::new(Mutex::new(false));
-        let thread = {
-            let (cancel, cache, root) = (cancel.clone(), cache.clone(), cache_root.to_owned());
-            let writing = writing.clone();
-            std::thread::Builder::new()
-                .name("burnarr burn".into())
-                .spawn(move || {
-                    let stages = Stages {
-                        cancel: &cancel,
-                        writing: &writing,
-                    };
-                    let result = run(
-                        &root,
-                        &*drive,
-                        &snapshot,
-                        options.speed,
-                        stages,
-                        &cache,
-                        &mut sink,
-                    );
-                    if result.is_ok() && options.eject {
-                        // The disc is burned whether or not the tray opens.
-                        drive.eject().ok();
-                    }
-                    let event = match result {
-                        Ok(()) => BurnEvent::Done(Done {
-                            tracks: snapshot.tracks().len(),
-                            drive: drive.info().letter,
-                        }),
-                        Err(failure) => BurnEvent::Failed(failure),
-                    };
-                    sink(event);
-                })
-                .expect("starting the burn thread")
-        };
-        BurnHandle {
-            cancel,
-            writing,
-            thread: Some(thread),
-            cache,
-        }
+        spawn(cache_root.into(), None, drive, snapshot, options, sink)
+    }
+}
+
+/// What a burn converted: its cache, and the track files once every track
+/// is in it.
+struct Converted {
+    cache: Cache,
+    files: Option<Vec<PathBuf>>,
+}
+
+type Slot = Arc<Mutex<Option<Converted>>>;
+
+/// Starts the burn's thread. With `reuse`, a cache an earlier burn of the
+/// same snapshot converted, it goes straight to Preparing.
+fn spawn(
+    root: CacheRoot,
+    reuse: Option<Converted>,
+    drive: Arc<dyn Drive>,
+    snapshot: BurnSnapshot,
+    options: BurnOptions,
+    mut sink: impl FnMut(BurnEvent) + Send + 'static,
+) -> BurnHandle {
+    let cancel = Cancel::default();
+    let slot: Slot = Arc::new(Mutex::new(reuse));
+    let writing = Arc::new(Mutex::new(false));
+    let thread = {
+        let (cancel, slot, writing) = (cancel.clone(), slot.clone(), writing.clone());
+        let (root, snapshot) = (root.clone(), snapshot.clone());
+        std::thread::Builder::new()
+            .name("burnarr burn".into())
+            .spawn(move || {
+                let stages = Stages {
+                    cancel: &cancel,
+                    writing: &writing,
+                };
+                let mut report = Report::default();
+                let result = run(
+                    &root,
+                    &*drive,
+                    &snapshot,
+                    options.speed,
+                    stages,
+                    &slot,
+                    &mut report,
+                    &mut sink,
+                );
+                if result.is_ok() && options.eject {
+                    // The disc is burned whether or not the tray opens.
+                    drive.eject().ok();
+                }
+                let letter = drive.info().letter;
+                let event = match result {
+                    Ok(()) => BurnEvent::Done(Done {
+                        tracks: snapshot.tracks().len(),
+                        drive: letter,
+                    }),
+                    Err(failure) => BurnEvent::Failed(Failed {
+                        failure,
+                        drive: letter,
+                        rewritable: report.rewritable,
+                        at: report.at,
+                    }),
+                };
+                sink(event);
+            })
+            .expect("starting the burn thread")
+    };
+    BurnHandle {
+        cancel,
+        writing,
+        thread: Some(thread),
+        slot,
+        root,
+        snapshot,
     }
 }
 
@@ -189,27 +232,31 @@ struct Stages<'a> {
     writing: &'a Mutex<bool>,
 }
 
-/// The whole pipeline: convert everything, then write.
+/// What the Failed screen needs to know about how far the write got.
+#[derive(Default)]
+struct Report {
+    rewritable: bool,
+    at: Stage,
+}
+
+/// The whole pipeline: check there's room, convert everything (unless an
+/// earlier try did), then prepare the disc and write.
+#[allow(clippy::too_many_arguments)]
 fn run(
-    root: &Path,
+    root: &CacheRoot,
     drive: &dyn Drive,
     snapshot: &BurnSnapshot,
     speed: WriteSpeed,
     Stages { cancel, writing }: Stages,
-    slot: &Mutex<Option<Cache>>,
+    slot: &Mutex<Option<Converted>>,
+    report: &mut Report,
     sink: &mut dyn FnMut(BurnEvent),
 ) -> Result<(), Failure> {
-    let cache = Cache::create(root).map_err(|e| Failure::Cache(e.kind()))?;
-    let of = snapshot.tracks().len();
-    let converted = convert_tracks(snapshot, &cache, cancel, |track| {
-        sink(BurnEvent::Converting { track, of })
-    });
-    *slot.lock().unwrap() = Some(cache);
-    let files = converted.map_err(|stop| match stop {
-        Stop::Track(track, error) => Failure::Convert { track, error },
-        Stop::Cache(kind) => Failure::Cache(kind),
-        Stop::Cancelled => Failure::Cancelled,
-    })?;
+    let reused = slot.lock().unwrap().as_ref().and_then(|c| c.files.clone());
+    let files = match reused {
+        Some(files) => files,
+        None => convert(root, snapshot, cancel, slot, sink)?,
+    };
 
     // A stop that came after the last track converted still leaves the
     // disc alone; after this, only a cancel can stop the burn.
@@ -222,6 +269,26 @@ fn run(
     }
     sink(BurnEvent::Preparing);
     let layout = snapshot.layout();
+    let untouched = |error| {
+        Failure::Write(WriteFailure {
+            disc: DiscState::Untouched,
+            error,
+        })
+    };
+    // The disc may have changed since setup looked: check it's still blank
+    // and the project still fits.
+    report.rewritable = match drive.status() {
+        DiscStatus::Ready { rewritable } => rewritable,
+        status => return Err(untouched(status_error(status))),
+    };
+    let check = DiscCheck::read(drive).map_err(untouched)?;
+    if layout.used_sectors() > check.holds() {
+        return Err(untouched(DriveError::DoesNotFit {
+            holds: check.holds(),
+            needs: layout.used_sectors(),
+        }));
+    }
+
     let mut finishing = false;
     drive
         .write(
@@ -232,18 +299,82 @@ fn run(
                 if finishing {
                     return;
                 }
-                sink(BurnEvent::Writing {
-                    part: WritePart::at(layout, progress.last_written_lba),
-                    fraction: progress.fraction(),
-                });
+                let part = WritePart::at(layout, progress.last_written_lba);
+                let fraction = progress.fraction();
+                report.at = match part {
+                    WritePart::LeadIn => Stage::LeadIn,
+                    _ => Stage::Percent((fraction * 100.).floor() as u32),
+                };
+                sink(BurnEvent::Writing { part, fraction });
                 if progress.is_at_end() {
                     finishing = true;
+                    report.at = Stage::Finishing;
                     sink(BurnEvent::Finishing);
                 }
             },
             cancel,
         )
         .map_err(Failure::Write)
+}
+
+/// Checks there's room for the converted audio, then converts every track
+/// into a new cache, which goes in `slot` either way.
+fn convert(
+    root: &CacheRoot,
+    snapshot: &BurnSnapshot,
+    cancel: &Cancel,
+    slot: &Mutex<Option<Converted>>,
+    sink: &mut dyn FnMut(BurnEvent),
+) -> Result<Vec<PathBuf>, Failure> {
+    let needs: u64 = snapshot
+        .layout()
+        .tracks()
+        .iter()
+        .map(|track| track.sectors() * SECTOR_BYTES)
+        .sum();
+    if let Some(free) = root.free()
+        && free < needs
+    {
+        return Err(Failure::TempSpace(TempSpace {
+            volume: root.volume(),
+            needs,
+            free,
+        }));
+    }
+    let cache = Cache::create(root.path()).map_err(|e| Failure::Cache(e.kind()))?;
+    let of = snapshot.tracks().len();
+    let converted = convert_tracks(snapshot, &cache, cancel, |track| {
+        sink(BurnEvent::Converting { track, of })
+    });
+    let files = converted.as_ref().ok().cloned();
+    *slot.lock().unwrap() = Some(Converted {
+        cache,
+        files: files.clone(),
+    });
+    converted.map_err(|stop| match stop {
+        Stop::Track(track, error) => Failure::Convert {
+            track,
+            file_name: snapshot.tracks()[track - 1].file_name.clone(),
+            error,
+        },
+        Stop::Cache(kind) => Failure::Cache(kind),
+        Stop::Cancelled => Failure::Cancelled,
+    })
+}
+
+/// Why a disc that's no longer ready can't be burned, as the drive would
+/// fail it.
+fn status_error(status: DiscStatus) -> DriveError {
+    match status {
+        DiscStatus::Ready { .. } | DiscStatus::NotBlank => DriveError::NotBlank,
+        DiscStatus::NoDisc => DriveError::NoDisc,
+        DiscStatus::NotSupported(Unsupported::Drive) => DriveError::CantBurnAudio,
+        DiscStatus::NotSupported(Unsupported::Disc) => DriveError::UnsupportedDisc,
+        DiscStatus::NotSupported(Unsupported::UpsideDown) => DriveError::UpsideDown,
+        DiscStatus::NotSupported(Unsupported::WriteProtected) => DriveError::WriteProtected,
+        DiscStatus::Busy(crate::BusyReason::InUseBy(app)) => DriveError::InUseBy(app),
+        DiscStatus::Busy(crate::BusyReason::Finishing) => DriveError::Busy,
+    }
 }
 
 /// A running or finished burn. Keeps the burn's cache until dropped;
@@ -253,7 +384,9 @@ pub struct BurnHandle {
     /// Set once the drive has the disc.
     writing: Arc<Mutex<bool>>,
     thread: Option<JoinHandle<()>>,
-    cache: Arc<Mutex<Option<Cache>>>,
+    slot: Slot,
+    root: CacheRoot,
+    snapshot: BurnSnapshot,
 }
 
 impl BurnHandle {
@@ -288,17 +421,51 @@ impl BurnHandle {
 
     /// The burn's cache folder, once converting has started.
     pub fn cache_dir(&self) -> Option<PathBuf> {
-        self.cache
+        self.slot
             .lock()
             .unwrap()
             .as_ref()
-            .map(|cache| cache.dir().to_owned())
+            .map(|converted| converted.cache.dir().to_owned())
+    }
+
+    /// Whether every track is in the cache, so trying again skips
+    /// converting.
+    pub fn is_converted(&self) -> bool {
+        self.slot
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|converted| converted.files.is_some())
+    }
+
+    /// Try again: burns the same snapshot again, to `drive` (which may be
+    /// another one), once this burn has ended. A cache with every track
+    /// converted carries over, so it starts at Preparing; otherwise it
+    /// starts over from converting.
+    pub fn try_again(
+        mut self,
+        drive: Arc<dyn Drive>,
+        options: BurnOptions,
+        sink: impl FnMut(BurnEvent) + Send + 'static,
+    ) -> BurnHandle {
+        self.wait();
+        let converted = self.slot.lock().unwrap().take();
+        // A half-converted cache is no use: drop it and start over.
+        let reuse = converted.filter(|c| c.files.is_some());
+        spawn(
+            self.root.clone(),
+            reuse,
+            drive,
+            self.snapshot.clone(),
+            options,
+            sink,
+        )
     }
 }
 
 impl Drop for BurnHandle {
     fn drop(&mut self) {
         self.wait();
-        self.cache.lock().unwrap().take();
+        self.slot.lock().unwrap().take();
     }
 }

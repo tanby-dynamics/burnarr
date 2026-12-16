@@ -7,16 +7,20 @@
 //! Preparing on, Cancel asks first (the disc will be ruined), then the
 //! dialog waits in Stopping, with nothing to click, until the drive lets go
 //! and the burn fails as cancelled.
+//!
+//! Failed shows one red alert, its title naming the kind and its body what
+//! happened (the copy is `burnarr_burn::Failed`'s). Try again goes back to
+//! setup keeping the burn, so the next Burn reuses its converted cache.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use burnarr_burn::{
-    Badge, BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, Chosen, DiscCheck, DiscState,
-    DiscStatus, Done, Drive, DriveError, DriveInfo, Failure, Footer, SpeedOption, WritePart,
+    Badge, BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, Chosen, DiscCheck,
+    DiscStatus, Done, Drive, DriveError, DriveInfo, Failed, Footer, SpeedOption, WritePart,
     speed_options,
 };
-use burnarr_project::{SECTORS_PER_SECOND, time_text};
+use burnarr_project::{ReadError, SECTORS_PER_SECOND, TrackId, time_text};
 use burnarr_ui::{
     Alert, BadgeTone, BurnButton, Button, Check, Choice, Dialog, DialogTone, Icon, ModalOverlay,
     Progress, ProgressTone, ReadoutSelect, TrackedText, TypeStyle,
@@ -72,7 +76,7 @@ pub enum Phase {
         percent: u32,
     },
     Done(Done),
-    Failed(Failure),
+    Failed(Failed),
 }
 
 impl From<BurnEvent> for Phase {
@@ -137,22 +141,6 @@ fn progress_of(phase: &Phase) -> Option<(String, u32, ProgressTone)> {
     }
 }
 
-/// The Failed screen's alert: a title naming the kind, then a body saying
-/// what happened and what to do. Only a cancel has its body yet; #34 fills
-/// in the rest.
-fn failure_copy(failure: &Failure) -> (&'static str, Option<&'static str>) {
-    if failure.is_cancelled() && failure.disc() == DiscState::Ruined {
-        return (
-            "Burn cancelled · this CD-R can't be used",
-            Some("Insert a new blank CD-R to burn again."),
-        );
-    }
-    match failure.disc() {
-        DiscState::Untouched => ("Burn stopped · the disc wasn't touched", None),
-        DiscState::Ruined => ("Burn failed · this CD-R can't be used", None),
-    }
-}
-
 pub enum BurnDialogEvent {
     /// Cancel, Back to project or Escape: the main window drops the dialog.
     Closed,
@@ -185,6 +173,7 @@ pub struct BurnDialog {
     focus: FocusHandle,
     cancel_focus: FocusHandle,
     back_focus: FocusHandle,
+    try_again_focus: FocusHandle,
     _poll: Option<Task<()>>,
     _check: Option<Task<()>>,
     _events: Option<Task<()>>,
@@ -227,6 +216,7 @@ impl BurnDialog {
             focus: cx.focus_handle(),
             cancel_focus: cx.focus_handle(),
             back_focus: cx.focus_handle(),
+            try_again_focus: cx.focus_handle(),
             _poll: poll,
             _check: None,
             _events: None,
@@ -397,6 +387,17 @@ impl BurnDialog {
         self.burn.as_ref()?.cache_dir()
     }
 
+    /// The track that couldn't be converted, if that's why the burn
+    /// failed, and why: the main window shows it as an error row.
+    pub fn unreadable_track(&self) -> Option<(TrackId, ReadError)> {
+        let Phase::Failed(failed) = &self.phase else {
+            return None;
+        };
+        let (number, error) = failed.unreadable_track()?;
+        let track = self.snapshot.tracks().get(number - 1)?;
+        Some((track.id, error))
+    }
+
     /// The drive to burn to, when Burn is on.
     fn drive(&self) -> Option<Arc<dyn Drive>> {
         if self.footer().reason().is_some() {
@@ -462,6 +463,26 @@ impl BurnDialog {
         cx.notify();
     }
 
+    /// Try again: back to setup, keeping the failed burn so the next Burn
+    /// reuses its converted cache. The disc is read afresh.
+    fn try_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Phase::Failed(failed) = &self.phase else {
+            return;
+        };
+        if !failed.can_try_again() {
+            return;
+        }
+        self._events = None;
+        self.phase = Phase::Setup;
+        self.check = None;
+        self.checked = None;
+        if !self.drives.is_empty() {
+            self._poll = Some(Self::poll(cx));
+        }
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
     /// After a cancel while converting: the burn's thread ends at its next
     /// block, then its cache is deleted, off the UI thread.
     fn back_to_setup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -506,21 +527,21 @@ impl BurnDialog {
         let root = self.setup.cache_root.clone();
         #[cfg(test)]
         let observer = self.setup.observer.clone();
-        self.burn = Some(BurnJob::start_in(
-            &root,
-            drive,
-            self.snapshot.clone(),
-            options,
-            move |event| {
-                #[cfg(test)]
-                let seen = event.clone();
-                tx.unbounded_send(event).ok();
-                #[cfg(test)]
-                if let Some(observer) = &observer {
-                    observer(&seen);
-                }
-            },
-        ));
+        let sink = move |event: BurnEvent| {
+            #[cfg(test)]
+            let seen = event.clone();
+            tx.unbounded_send(event).ok();
+            #[cfg(test)]
+            if let Some(observer) = &observer {
+                observer(&seen);
+            }
+        };
+        // After Try again, the last burn's converted tracks carry over.
+        let reused = self.burn.as_ref().is_some_and(BurnHandle::is_converted);
+        self.burn = Some(match self.burn.take() {
+            Some(previous) => previous.try_again(drive, options, sink),
+            None => BurnJob::start_in(&root, drive, self.snapshot.clone(), options, sink),
+        });
         // Drained once a frame rather than awaited: progress arrives faster
         // than it's worth drawing, and nothing wakes the UI thread from the
         // burn's thread.
@@ -539,8 +560,12 @@ impl BurnDialog {
                             return;
                         };
                         this.phase = next;
-                        if matches!(this.phase, Phase::Done(_) | Phase::Failed(_)) {
-                            window.focus(&this.back_focus, cx);
+                        match &this.phase {
+                            Phase::Failed(failed) if failed.can_try_again() => {
+                                window.focus(&this.try_again_focus, cx)
+                            }
+                            Phase::Done(_) | Phase::Failed(_) => window.focus(&this.back_focus, cx),
+                            _ => {}
                         }
                         cx.notify();
                     });
@@ -554,9 +579,13 @@ impl BurnDialog {
                 cx.background_executor().timer(FRAME).await;
             }
         }));
-        self.phase = Phase::Converting {
-            track: 1,
-            of: self.snapshot.tracks().len(),
+        self.phase = if reused {
+            Phase::Preparing
+        } else {
+            Phase::Converting {
+                track: 1,
+                of: self.snapshot.tracks().len(),
+            }
         };
         window.focus(&self.focus, cx);
         cx.notify();
@@ -787,11 +816,27 @@ impl BurnDialog {
             )
     }
 
-    fn back_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        div().debug_selector(|| "burn-back".into()).child(
+    /// Back to project: primary, unless Try again is offered beside it.
+    fn back_button(&self, primary: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let button = if primary {
             Button::primary("burn-back", "Back to project")
+        } else {
+            Button::secondary("burn-back", "Back to project")
+        };
+        div().debug_selector(|| "burn-back".into()).child(
+            button
                 .focus(&self.back_focus)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.close(cx))),
+        )
+    }
+
+    fn try_again_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        div().debug_selector(|| "burn-try-again".into()).child(
+            Button::primary("burn-try-again", "Try again")
+                .focus(&self.try_again_focus)
+                .on_click(
+                    cx.listener(|this, _: &ClickEvent, window, cx| this.try_again(window, cx)),
+                ),
         )
     }
 }
@@ -845,20 +890,20 @@ impl Render for BurnDialog {
             Phase::Done(done) => {
                 dialog = dialog
                     .child(self.done_block(&done))
-                    .action(self.back_button(cx));
+                    .action(self.back_button(true, cx));
                 focus_order.push(self.back_focus.clone());
             }
-            Phase::Failed(failure) => {
-                let (title, body) = failure_copy(&failure);
-                let alert = Alert::error(title);
-                let alert = match body {
-                    Some(body) => alert.body(body),
-                    None => alert,
-                };
+            Phase::Failed(failed) => {
+                let alert = Alert::error(failed.title()).body(failed.body());
+                let try_again = failed.can_try_again();
                 dialog = dialog
                     .child(div().debug_selector(|| "burn-failed".into()).child(alert))
-                    .action(self.back_button(cx));
+                    .action(self.back_button(!try_again, cx));
                 focus_order.push(self.back_focus.clone());
+                if try_again {
+                    dialog = dialog.action(self.try_again_button(cx));
+                    focus_order.push(self.try_again_focus.clone());
+                }
             }
             burning => {
                 if let Some((label, percent, tone)) = progress_of(&burning) {
@@ -951,25 +996,16 @@ mod tests {
         };
         assert_eq!(stopping.after(writing.clone()), None);
         assert_eq!(stopping.after(BurnEvent::Finishing), None);
+        let cancelled = Failed {
+            failure: burnarr_burn::Failure::Cancelled,
+            drive: "E:".into(),
+            rewritable: false,
+            at: burnarr_burn::Stage::LeadIn,
+        };
         assert_eq!(
-            stopping.after(BurnEvent::Failed(Failure::Cancelled)),
-            Some(Phase::Failed(Failure::Cancelled))
+            stopping.after(BurnEvent::Failed(cancelled.clone())),
+            Some(Phase::Failed(cancelled))
         );
         assert!(Phase::Preparing.after(writing).is_some());
-    }
-
-    #[test]
-    fn a_cancelled_write_fails_with_the_cancelled_title_and_body() {
-        let failure = Failure::Write(burnarr_burn::WriteFailure {
-            disc: DiscState::Ruined,
-            error: burnarr_burn::DriveError::Cancelled,
-        });
-        assert_eq!(
-            failure_copy(&failure),
-            (
-                "Burn cancelled · this CD-R can't be used",
-                Some("Insert a new blank CD-R to burn again.")
-            )
-        );
     }
 }
