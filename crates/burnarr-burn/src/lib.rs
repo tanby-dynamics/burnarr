@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 mod cache;
 mod convert;
+mod desktop;
 mod drive;
 mod failed;
 mod fake;
@@ -21,13 +22,14 @@ mod snapshot;
 mod space;
 
 pub use cache::{Cache, LOCK_FILE, MARKER_FILE, Sweep, default_cache_root, sweep_stale_cache};
+pub use desktop::{Activity, Desktop, Effects, SHUTDOWN_REASON, Taskbar};
 pub use drive::{
     BusyReason, Cancel, DiscState, DiscStatus, Drive, DriveError, DriveInfo, DriveList, NoDrives,
     Unsupported, WriteFailure,
 };
 pub use failed::{Failed, Stage, TempSpace};
 pub use fake::{FakeDrive, FakeDrives, Written};
-pub use job::{BurnEvent, BurnHandle, BurnJob, BurnOptions, Done, Failure};
+pub use job::{BurnEvent, BurnHandle, BurnJob, BurnOptions, Done, Failure, SessionEnd};
 pub use progress::{Estimate, RateMeter, RawProgress, WritePart};
 pub use setup::{Badge, Chosen, DiscCheck, Footer, SpeedOption, WriteSpeed, speed_options};
 pub use snapshot::{BurnSnapshot, SnapshotTrack};

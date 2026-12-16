@@ -118,6 +118,8 @@ pub struct MainWindow {
     burn_setup: BurnSetup,
     /// The Burn dialog, while it's open. It owns the burn and its cache.
     burn_dialog: Option<gpui::Entity<crate::burn_dialog::BurnDialog>>,
+    /// The burn as Windows sees it: shutdown block, keep-awake, taskbar.
+    desktop: burnarr_burn::Desktop,
     /// Stop and close was chosen: the window closes once the drive stops.
     close_after_burn: bool,
     /// The drive of a burn the last run of burnarr was cut off in, until
@@ -162,6 +164,7 @@ impl MainWindow {
             skipped: None,
             burn_setup: BurnSetup::system(),
             burn_dialog: None,
+            desktop: burn::desktop(window),
             close_after_burn: false,
             interrupted: None,
             menu_bar: cx.new(MenuState::new),

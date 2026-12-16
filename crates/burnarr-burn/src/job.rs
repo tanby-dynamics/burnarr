@@ -1,5 +1,6 @@
 use std::io;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Instant;
@@ -221,6 +222,7 @@ fn spawn(
     BurnHandle {
         cancel,
         writing,
+        ended: Arc::default(),
         thread: Some(thread),
         slot,
         root,
@@ -421,6 +423,9 @@ pub struct BurnHandle {
     cancel: Cancel,
     /// Set once the drive has the disc.
     writing: Arc<Mutex<bool>>,
+    /// Set when Windows ends the session: the handle then lets go without
+    /// waiting for the burn.
+    ended: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
     slot: Slot,
     root: CacheRoot,
@@ -444,6 +449,15 @@ impl BurnHandle {
             self.cancel.set();
         }
         !*writing
+    }
+
+    /// What ends this burn when Windows ends the session; see
+    /// [`SessionEnd`].
+    pub fn session_end(&self) -> SessionEnd {
+        SessionEnd {
+            cancel: self.cancel.clone(),
+            ended: self.ended.clone(),
+        }
     }
 
     pub fn is_finished(&self) -> bool {
@@ -501,8 +515,37 @@ impl BurnHandle {
     }
 }
 
+/// Ends a burn because Windows is ending the session (a shutdown, restart
+/// or log-off that wasn't held off): cancels it, which ruins the disc once
+/// the drive has it, and makes its handle let go without waiting for the
+/// drive or deleting the cache. The process is about to be killed, so the
+/// interrupted-burn marker stays for the next launch to report.
+/// A default one belongs to no burn.
+#[derive(Clone, Debug, Default)]
+pub struct SessionEnd {
+    cancel: Cancel,
+    ended: Arc<AtomicBool>,
+}
+
+impl SessionEnd {
+    pub fn end(&self) {
+        self.ended.store(true, Ordering::SeqCst);
+        self.cancel.set();
+    }
+
+    pub fn is_ended(&self) -> bool {
+        self.ended.load(Ordering::SeqCst)
+    }
+}
+
 impl Drop for BurnHandle {
     fn drop(&mut self) {
+        if self.ended.load(Ordering::SeqCst) {
+            // Detached: the burn's thread shares the cache, which goes only
+            // if the burn ends before the process does.
+            self.thread.take();
+            return;
+        }
         self.wait();
         self.slot.lock().unwrap().take();
     }
