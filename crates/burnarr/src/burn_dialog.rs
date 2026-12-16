@@ -16,9 +16,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use burnarr_burn::{
-    Badge, BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, Chosen, DiscCheck,
-    DiscStatus, Done, Drive, DriveError, DriveInfo, Estimate, Failed, Footer, SpeedOption,
-    WritePart, speed_options,
+    Activity, Badge, BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, Chosen, DiscCheck,
+    DiscStatus, Done, Drive, DriveError, DriveInfo, Estimate, Failed, Footer, SessionEnd,
+    SpeedOption, WritePart, speed_options,
 };
 use burnarr_project::{ReadError, SECTORS_PER_SECOND, TrackId, time_text};
 use burnarr_ui::{
@@ -113,6 +113,25 @@ impl Phase {
             self,
             Phase::Converting { .. } | Phase::Preparing | Phase::Writing { .. } | Phase::Finishing
         )
+    }
+
+    /// What the burn is doing, for Windows' desktop (see
+    /// [`burnarr_burn::Desktop`]).
+    fn activity(&self) -> Activity {
+        match self {
+            Phase::Setup => Activity::Idle,
+            Phase::Converting { .. } => Activity::Converting,
+            Phase::Preparing => Activity::Preparing,
+            Phase::Writing { fraction, .. } => Activity::Writing {
+                fraction: *fraction,
+            },
+            Phase::Finishing => Activity::Finishing,
+            Phase::Stopping { percent } => Activity::Stopping {
+                fraction: f64::from(*percent) / 100.,
+            },
+            Phase::Done(_) => Activity::Done,
+            Phase::Failed(_) => Activity::Failed,
+        }
     }
 
     /// What the dialog shows when the burn reports `event`. Once stopping,
@@ -389,6 +408,16 @@ impl BurnDialog {
     /// Focus it when the dialog opens, so its keys work.
     pub fn focus_handle(&self) -> FocusHandle {
         self.focus.clone()
+    }
+
+    /// What the burn is doing, for Windows' desktop.
+    pub fn activity(&self) -> Activity {
+        self.phase.activity()
+    }
+
+    /// What ends the running burn if Windows ends the session.
+    pub fn session_end(&self) -> Option<SessionEnd> {
+        self.burn.as_ref().map(BurnHandle::session_end)
     }
 
     /// Whether a cancelled burn is waiting for the drive to let go.
@@ -1052,6 +1081,15 @@ mod tests {
             progress_of(&Phase::Stopping { percent: 61 }),
             Some(("Stopping".into(), 61, ProgressTone::Burn))
         );
+    }
+
+    #[test]
+    fn stopping_still_holds_the_disc_on_the_desktop_at_its_percentage() {
+        assert_eq!(
+            Phase::Stopping { percent: 40 }.activity(),
+            Activity::Stopping { fraction: 0.4 }
+        );
+        assert_eq!(Phase::Setup.activity(), Activity::Idle);
     }
 
     #[test]

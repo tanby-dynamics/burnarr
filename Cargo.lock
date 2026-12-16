@@ -633,6 +633,7 @@ dependencies = [
  "futures",
  "gpui",
  "gpui_platform",
+ "raw-window-handle",
  "rfd",
  "serde_json",
 ]

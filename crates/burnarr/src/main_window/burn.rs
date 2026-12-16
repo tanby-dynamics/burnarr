@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use burnarr_burn::{BurnSnapshot, DriveList, default_cache_root};
+use burnarr_burn::{Activity, BurnSnapshot, Desktop, DriveList, default_cache_root};
 use burnarr_project::ReadState;
 use burnarr_ui::Alert;
 use gpui::{
@@ -57,7 +57,38 @@ impl BurnSetup {
     }
 }
 
+/// The desktop integration for `window`: hooked to its native window when
+/// there is one (a Win32 `HWND`), detached otherwise (and in tests).
+pub(super) fn desktop(window: &Window) -> Desktop {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let hwnd = HasWindowHandle::window_handle(window)
+        .ok()
+        .and_then(|handle| match handle.as_raw() {
+            RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
+            _ => None,
+        });
+    Desktop::for_window(hwnd)
+}
+
 impl MainWindow {
+    #[cfg(test)]
+    pub fn desktop(&self) -> &Desktop {
+        &self.desktop
+    }
+
+    /// Shows the burn's progress on the desktop: what holds off shutdown
+    /// and sleep, and the taskbar button.
+    fn show_on_desktop(&self, window: &Window, cx: &gpui::App) {
+        let (activity, burn) = match &self.burn_dialog {
+            Some(dialog) => {
+                let dialog = dialog.read(cx);
+                (dialog.activity(), dialog.session_end())
+            }
+            None => (Activity::Idle, None),
+        };
+        self.desktop.show(activity, burn, window.is_window_active());
+    }
+
     /// Uses `setup` for burning instead of the system's drives and cache.
     #[cfg(test)]
     pub fn with_burn_setup(mut self, setup: BurnSetup) -> Self {
@@ -177,6 +208,7 @@ impl MainWindow {
                     }
                     // Dropping the dialog drops its burn, which deletes the cache.
                     this.burn_dialog = None;
+                    this.show_on_desktop(window, cx);
                     window.focus(&this.focus, cx);
                     cx.notify();
                 }
@@ -188,6 +220,11 @@ impl MainWindow {
                 }
             },
         )
+        .detach();
+        // Every change of phase or progress notifies.
+        cx.observe_in(&dialog, window, |this, _, window, cx| {
+            this.show_on_desktop(window, cx)
+        })
         .detach();
         let focus = dialog.read(cx).focus_handle();
         window.focus(&focus, cx);
@@ -204,8 +241,8 @@ mod tests {
     use std::time::Duration;
 
     use burnarr_burn::{
-        Badge, BurnEvent, BusyReason, DiscStatus, DriveError, FakeDrive, FakeDrives, Footer,
-        WriteSpeed,
+        Activity, Badge, BurnEvent, BusyReason, DiscStatus, DriveError, Effects, FakeDrive,
+        FakeDrives, Footer, Taskbar, WriteSpeed,
     };
     use burnarr_project::{GapMode, Length, ReadError, TrackInfo};
     use gpui::{
@@ -1172,5 +1209,69 @@ mod tests {
         });
         assert_eq!(state, ReadState::Error(ReadError::Missing));
         assert!(cx.debug_bounds("track-problem-1").is_some(), "an error row");
+    }
+    fn desktop(view: &gpui::Entity<MainWindow>, cx: &mut VisualTestContext) -> Effects {
+        view.read_with(cx, |this, _| this.desktop().effects())
+    }
+
+    #[gpui::test]
+    fn the_desktop_follows_the_burn_from_converting_to_the_result(cx: &mut TestAppContext) {
+        let (observer, release) = hold_at(|e| matches!(e, BurnEvent::Writing { .. }));
+        let (view, cx, _burnable) = open_with(
+            cx,
+            "desktop",
+            2,
+            vec![FakeDrive::new("E:", "Fake Writer").with_step(2_000)],
+            Some(observer),
+        );
+        cx.simulate_keystrokes("ctrl-o");
+        click(cx, "burn");
+        assert_eq!(desktop(&view, cx), Activity::Idle.effects());
+
+        click(cx, "burn-start");
+        let converting = desktop(&view, cx);
+        assert!(converting.keeps_awake && !converting.blocks_shutdown);
+        assert_eq!(converting.taskbar, Taskbar::Indeterminate);
+
+        let Phase::Writing { fraction, .. } =
+            wait_for(&view, cx, |p| matches!(p, Phase::Writing { .. }))
+        else {
+            unreachable!()
+        };
+        let writing = desktop(&view, cx);
+        assert!(writing.keeps_awake && writing.blocks_shutdown);
+        assert_eq!(writing.taskbar, Taskbar::Progress(fraction));
+
+        release.send(()).ok();
+        wait_for_result(&view, cx);
+        assert_eq!(desktop(&view, cx), Activity::Done.effects());
+
+        click(cx, "burn-back");
+        assert_eq!(desktop(&view, cx), Activity::Idle.effects());
+    }
+
+    #[gpui::test]
+    fn a_session_that_ends_mid_write_cancels_the_burn(cx: &mut TestAppContext) {
+        let (observer, release) = hold_at(|e| matches!(e, BurnEvent::Writing { .. }));
+        let (view, cx, _burnable) = open_with(
+            cx,
+            "session-end",
+            2,
+            vec![FakeDrive::new("E:", "Fake Writer").with_step(100)],
+            Some(observer),
+        );
+        cx.simulate_keystrokes("ctrl-o");
+        click(cx, "burn");
+        click(cx, "burn-start");
+        wait_for(&view, cx, |p| matches!(p, Phase::Writing { .. }));
+        assert!(!view.read_with(cx, |this, _| this.desktop().query_end_session()));
+
+        view.read_with(cx, |this, _| this.desktop().end_session(true));
+        release.send(()).ok();
+
+        let Phase::Failed(failed) = wait_for_result(&view, cx) else {
+            panic!("the burn failed");
+        };
+        assert!(failed.is_cancelled());
     }
 }

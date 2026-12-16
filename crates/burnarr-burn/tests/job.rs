@@ -908,3 +908,33 @@ fn writing_carries_the_measured_speed_and_time_left_once_measured() {
     assert!((100..=200).contains(&last.speed()), "{}", last.speed());
     assert!(last.remaining() < std::time::Duration::from_secs(1));
 }
+
+#[test]
+fn a_session_ending_mid_write_cancels_and_the_handle_lets_go_without_waiting() {
+    let dir = TempDir::new("session-end");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let drive = FakeDrive::new("E:", "Fake Writer").with_step(100);
+    let snapshot = BurnSnapshot::new(&project).unwrap();
+    let (events, held, release, sink) = holding_sink(|e| matches!(e, BurnEvent::Writing { .. }));
+    let handle = BurnJob::start_in(
+        dir.0.join("cache"),
+        Arc::new(drive.clone()),
+        snapshot,
+        BurnOptions::default(),
+        sink,
+    );
+    held.recv().unwrap();
+    let ending = handle.session_end();
+
+    ending.end();
+    // The burn's thread is still held: a handle that waited would hang here.
+    drop(handle);
+
+    release.send(()).unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !matches!(events.lock().unwrap().last(), Some(BurnEvent::Failed(_))) {
+        assert!(std::time::Instant::now() < deadline, "the burn never ended");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(failed(&events.lock().unwrap()).is_cancelled());
+}

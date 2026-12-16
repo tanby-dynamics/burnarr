@@ -13,6 +13,7 @@ burnarr-ui.workspace = true
 futures = "0.3"
 gpui.workspace = true
 gpui_platform.workspace = true
+raw-window-handle = "0.6"
 rfd = "0.15"
 
 [build-dependencies]
