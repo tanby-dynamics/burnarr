@@ -165,9 +165,11 @@ impl MainWindow {
 
     /// The window is being closed (the drawn close button, Alt+F4, the
     /// taskbar): with unsaved changes, asks first and closes only if not
-    /// cancelled. Returns whether to close now.
+    /// cancelled. A burn is dealt with before that (see `leave_burn`), and
+    /// nothing happens while a cancelled burn is stopping. Returns whether
+    /// to close now.
     pub(super) fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if window.has_active_prompt() {
+        if window.has_active_prompt() || self.is_stopping(cx) || !self.leave_burn(window, cx) {
             return false;
         }
         if !self.project.is_changed() {

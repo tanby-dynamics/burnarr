@@ -118,6 +118,11 @@ pub struct MainWindow {
     burn_setup: BurnSetup,
     /// The Burn dialog, while it's open. It owns the burn and its cache.
     burn_dialog: Option<gpui::Entity<crate::burn_dialog::BurnDialog>>,
+    /// Stop and close was chosen: the window closes once the drive stops.
+    close_after_burn: bool,
+    /// The drive of a burn the last run of burnarr was cut off in, until
+    /// its alert is dismissed.
+    interrupted: Option<SharedString>,
     /// The title bar's menus.
     menu_bar: Entity<MenuState>,
     /// The right-click menu on a track row.
@@ -157,6 +162,8 @@ impl MainWindow {
             skipped: None,
             burn_setup: BurnSetup::system(),
             burn_dialog: None,
+            close_after_burn: false,
+            interrupted: None,
             menu_bar: cx.new(MenuState::new),
             track_menu: cx.new(MenuState::new),
             about: None,
@@ -573,6 +580,7 @@ impl Render for MainWindow {
         let root = self.menu_actions(root, cx);
         let frame = WindowFrame::new()
             .document(self.title())
+            .close_disabled(self.is_stopping(cx))
             .menu_bar(self.menu_bar(window));
         let content = self
             .list_actions(root, cx)
@@ -608,6 +616,8 @@ impl Render for MainWindow {
                                             .child(Alert::error(text)),
                                     )
                                 })
+                                // Then a burn the last run was cut off in.
+                                .children(self.interrupted_alert(cx))
                                 // Then the last add's skipped files, which can
                                 // be dismissed and are replaced by the next add.
                                 .when_some(self.skipped.clone(), |el, text| {

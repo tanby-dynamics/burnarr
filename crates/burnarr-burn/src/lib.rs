@@ -18,7 +18,7 @@ mod progress;
 mod setup;
 mod snapshot;
 
-pub use cache::{Cache, LOCK_FILE, default_cache_root};
+pub use cache::{Cache, LOCK_FILE, MARKER_FILE, Sweep, default_cache_root, sweep_stale_cache};
 pub use drive::{
     BusyReason, Cancel, DiscState, DiscStatus, Drive, DriveError, DriveInfo, DriveList, NoDrives,
     Unsupported, WriteFailure,
