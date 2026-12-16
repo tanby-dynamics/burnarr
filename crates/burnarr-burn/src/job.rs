@@ -310,6 +310,11 @@ fn prepare_and_write(
             error,
         })
     };
+    // A drive unplugged while converting (or since setup looked) reads as
+    // no particular status: say what happened instead.
+    if !drive.is_connected() {
+        return Err(untouched(DriveError::Disconnected));
+    }
     report.rewritable = match drive.status() {
         DiscStatus::Ready { rewritable } => rewritable,
         status => return Err(untouched(status_error(status))),

@@ -31,7 +31,7 @@ mod window_frame;
 #[path = "../build/codegen.rs"]
 mod codegen;
 
-use gpui::{App, FontWeight, Pixels, Rgba, Styled, relative};
+use gpui::{App, BoxShadow, FontWeight, Pixels, Rgba, Styled, point, px, relative};
 
 pub use alert::{Alert, AlertKind};
 pub use assets::Assets;
@@ -121,4 +121,26 @@ pub struct Twill {
     pub width: Pixels,
     /// Distance from one line to the next, measured across the lines.
     pub period: Pixels,
+}
+
+/// A drop shadow from the design system, such as [`tokens::shadow::MENU`]:
+/// straight down by `offset_y`, blurred by `blur`, with no spread.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shadow {
+    pub color: Rgba,
+    pub offset_y: Pixels,
+    pub blur: Pixels,
+}
+
+impl Shadow {
+    /// The shadow as GPUI draws it: `element.shadow(shadow::MENU.boxes())`.
+    pub fn boxes(self) -> Vec<BoxShadow> {
+        vec![BoxShadow {
+            color: self.color.into(),
+            offset: point(px(0.), self.offset_y),
+            blur_radius: self.blur,
+            spread_radius: px(0.),
+            inset: false,
+        }]
+    }
 }

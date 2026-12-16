@@ -44,7 +44,7 @@ fn main() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(MIN_SIZE.0), px(MIN_SIZE.1))),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("burnarr".into()),
+                    title: Some("Burnarr".into()),
                     appears_transparent: true,
                     ..Default::default()
                 }),

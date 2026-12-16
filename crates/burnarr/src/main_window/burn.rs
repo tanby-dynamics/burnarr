@@ -60,14 +60,25 @@ impl BurnSetup {
 /// The desktop integration for `window`: hooked to its native window when
 /// there is one (a Win32 `HWND`), detached otherwise (and in tests).
 pub(super) fn desktop(window: &Window) -> Desktop {
+    Desktop::for_window(hwnd(window))
+}
+
+/// The window's Win32 `HWND`, if it has one.
+#[cfg(windows)]
+fn hwnd(window: &Window) -> Option<isize> {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    let hwnd = HasWindowHandle::window_handle(window)
+    HasWindowHandle::window_handle(window)
         .ok()
         .and_then(|handle| match handle.as_raw() {
             RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
             _ => None,
-        });
-    Desktop::for_window(hwnd)
+        })
+}
+
+/// Off Windows there's no `HWND`, so the desktop integration is detached.
+#[cfg(not(windows))]
+fn hwnd(_: &Window) -> Option<isize> {
+    None
 }
 
 impl MainWindow {
@@ -445,14 +456,7 @@ mod tests {
 
     /// The folders left in the cache root, waiting a while for them to go.
     fn caches_left(root: &Path) -> usize {
-        let count = || std::fs::read_dir(root).map_or(0, |dir| dir.count());
-        for _ in 0..200 {
-            if count() == 0 {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        count()
+        std::fs::read_dir(root).map_or(0, |dir| dir.count())
     }
 
     fn dialog<R>(
@@ -633,6 +637,56 @@ mod tests {
             burnable.drive.written().unwrap().speed,
             WriteSpeed::SectorsPerSecond(300)
         );
+    }
+
+    /// A key down and up: a focused control clicks on the key's release.
+    fn press(cx: &mut VisualTestContext, key: &'static str) {
+        cx.simulate_keystrokes(key);
+        cx.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse(key).unwrap(),
+        });
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn setup_works_from_the_keyboard(cx: &mut TestAppContext) {
+        let drives = vec![FakeDrive::new("E:", "One"), FakeDrive::new("F:", "Two")];
+        let (view, cx, _burnable) = open_with(cx, "keyboard", 1, drives.clone(), None);
+        cx.simulate_keystrokes("ctrl-o");
+        cx.simulate_keystrokes("ctrl-b");
+        cx.run_until_parked();
+        assert_eq!(dialog(&view, cx, |d| d.chosen()), Some(0));
+
+        // Tab reaches the chosen drive; the arrows choose another.
+        cx.simulate_keystrokes("tab down");
+        assert_eq!(dialog(&view, cx, |d| d.chosen()), Some(1));
+        cx.simulate_keystrokes("up");
+        assert_eq!(dialog(&view, cx, |d| d.chosen()), Some(0));
+        cx.run_until_parked();
+
+        // Then the write speed, where the arrows pick a speed.
+        cx.simulate_keystrokes("tab down down up");
+        assert_eq!(dialog(&view, cx, |d| d.speed()), 1);
+        // Enter opens its list and closes it again.
+        press(cx, "enter");
+        assert!(cx.debug_bounds("burn-speed-option-0").is_some(), "open");
+        press(cx, "enter");
+        assert!(cx.debug_bounds("burn-speed-option-0").is_none(), "closed");
+
+        // Then Eject when done, which Space unticks.
+        cx.simulate_keystrokes("tab");
+        press(cx, "space");
+        assert!(!dialog(&view, cx, |d| d.eject()));
+
+        // Then Cancel, then Burn, which Enter presses.
+        cx.simulate_keystrokes("tab tab");
+        press(cx, "enter");
+        wait_for_result(&view, cx);
+        assert_eq!(
+            drives[0].written().map(|w| w.speed),
+            Some(WriteSpeed::SectorsPerSecond(1800))
+        );
+        assert_eq!(drives[0].ejects(), 0);
     }
 
     #[gpui::test]
@@ -861,6 +915,11 @@ mod tests {
         );
         assert_eq!(phase(&view, cx), Some(Phase::Setup));
         release.send(()).ok();
+        view.update(cx, |this, cx| {
+            this.burn_dialog()
+                .unwrap()
+                .update(cx, |dialog, _| dialog.wait_for_cancelled_burn())
+        });
         assert_eq!(
             caches_left(&burnable.dir.0.join("cache")),
             0,

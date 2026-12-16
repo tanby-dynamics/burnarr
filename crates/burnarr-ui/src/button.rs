@@ -92,9 +92,15 @@ fn glow_shadow(color: Rgba, blur: gpui::Pixels) -> BoxShadow {
     }
 }
 
+/// Whether `handle` has focus and the keyboard put it there: when the
+/// yellow focus ring shows.
+pub(crate) fn shows_ring(handle: Option<&FocusHandle>, window: &Window) -> bool {
+    handle.is_some_and(|h| h.is_focused(window) && window.last_input_was_keyboard())
+}
+
 /// The yellow focus ring, `focus::OFFSET` outside a control with `radius`
 /// corners. GPUI has no outline, so it is a border on an absolute child.
-fn focus_ring(radius: gpui::Pixels) -> impl IntoElement {
+pub(crate) fn focus_ring(radius: gpui::Pixels) -> impl IntoElement {
     let outset = -(focus::OFFSET + focus::WIDTH);
     div()
         .absolute()
@@ -110,10 +116,7 @@ fn focus_ring(radius: gpui::Pixels) -> impl IntoElement {
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let tint = |signal: Rgba| Rgba { a: 0.12, ..signal };
-        let ring = self
-            .focus
-            .as_ref()
-            .is_some_and(|h| h.is_focused(window) && window.last_input_was_keyboard());
+        let ring = shows_ring(self.focus.as_ref(), window);
         let group = SharedString::from(format!("btn-{:?}", self.id));
         div()
             .id(self.id)

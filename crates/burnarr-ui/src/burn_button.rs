@@ -1,9 +1,10 @@
 use gpui::{
-    App, BoxShadow, ClickEvent, ElementId, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, Rgba, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    linear_gradient, point, prelude::FluentBuilder, px, svg,
+    App, BoxShadow, ClickEvent, ElementId, FocusHandle, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, RenderOnce, Rgba, SharedString, StatefulInteractiveElement, Styled,
+    Window, div, linear_gradient, point, prelude::FluentBuilder, px, svg,
 };
 
+use crate::button::{focus_ring, shows_ring};
 use crate::{
     Icon, TrackedText, TypeStyle,
     tokens::{color, font, radius, size, space},
@@ -17,6 +18,7 @@ type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 pub struct BurnButton {
     id: ElementId,
     disabled_reason: Option<SharedString>,
+    focus: Option<FocusHandle>,
     on_click: Option<ClickHandler>,
 }
 
@@ -25,6 +27,7 @@ impl BurnButton {
         Self {
             id: id.into(),
             disabled_reason: None,
+            focus: None,
             on_click: None,
         }
     }
@@ -34,6 +37,14 @@ impl BurnButton {
     /// it beside the button (design rule 8).
     pub fn disabled_because(mut self, reason: Option<impl Into<SharedString>>) -> Self {
         self.disabled_reason = reason.map(Into::into);
+        self
+    }
+
+    /// Makes the button take keyboard focus through `handle` while it's
+    /// enabled: Enter and Space press it, and the yellow focus ring shows
+    /// when the keyboard put focus there.
+    pub fn focus(mut self, handle: &FocusHandle) -> Self {
+        self.focus = Some(handle.clone());
         self
     }
 
@@ -67,8 +78,10 @@ const LABEL: TypeStyle = TypeStyle {
 };
 
 impl RenderOnce for BurnButton {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let enabled = self.disabled_reason.is_none();
+        let focus = self.focus.filter(|_| enabled);
+        let ring_shows = shows_ring(focus.as_ref(), window);
         let selector = self.id.to_string();
         let inner_glow = Rgba {
             a: 0.45,
@@ -95,6 +108,8 @@ impl RenderOnce for BurnButton {
             .when_some(self.disabled_reason, |el, reason| {
                 el.aria_description(reason)
             })
+            .when_some(focus, |el, handle| el.track_focus(&handle))
+            .relative()
             .flex()
             .flex_none()
             .items_center()
@@ -115,6 +130,7 @@ impl RenderOnce for BurnButton {
                     }),
             )
             .child(label)
+            .when(ring_shows, |el| el.child(focus_ring(radius::LG)))
             .map(|el| {
                 if enabled {
                     el.border_color(color::NEON_BURN)

@@ -4,32 +4,30 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-burnarr is a CD burner: a Rust desktop app on [GPUI](https://gpui.rs) 0.3 (crates.io). Windows is the only target for now; cross-platform is the long-term intent, so keep platform-specific code behind `cfg`. So far the main window adds tracks (Add tracks…, Ctrl+O) and shows their titles and lengths; there is no burning logic yet.
+burnarr is a CD burner: a Rust desktop app on [GPUI](https://gpui.rs) 0.3 (crates.io). Windows is the only target for now; cross-platform is the long-term intent, so keep platform-specific code behind `cfg`. The MVP (spec: GitHub issue #18) is built: a project of tracks saved as `.burn` files, a capacity meter, and a Burn dialog that converts every track and burns an audio CD disc-at-once through IMAPI2 (`docs/adr/0002-burn-disc-at-once-through-imapi2.md`).
 
 ## Commands
 
 The toolchain is pinned in `rust-toolchain.toml`. Building needs the MSVC C++ build tools and a Windows SDK (Visual Studio "MSVC x64/x86 build tools" and "Windows 11 SDK" components).
 
-- Run the app: `cargo run`
-- Build: `cargo build`
-- Format check: `cargo fmt --all --check`
-- Lint: `cargo clippy --workspace --all-targets -- -D warnings`
-- Test everything: `cargo test --workspace`
-- Run a single test: `cargo test -p burnarr-ui <name substring>`, for example `cargo test -p burnarr-ui ground::tests::stripes_are_one_line_width_thick`
-- Hardware burn checklist (manual, real drive): `docs/testing/hardware-burn-checklist.md`. Its fixtures: `cargo run --release -p burnarr-audio --example fixtures` (into the gitignored `hardware-fixtures/`); its drive readings: `cargo run -p burnarr-burn --example disc-info -- status|toc <letter>`
-- Type specimen, every tracked or glowing text role in GPUI, for comparing with `docs/design/reference.html`: `cargo run -p burnarr-ui --example specimen`
-- Check real drives by hand (Windows): what IMAPI2 reads and the status burnarr maps it to: `cargo run -p burnarr-burn --example disc-info -- status [letter]`
+- Run the app: `cargo run`. To burn without a real disc, run a debug build with `BURNARR_FAKE_DRIVE=1`: the Burn dialog then offers one fake drive, E:, that "writes" in about half a minute.
+- Before committing, all must pass: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`
+- Run a single test: `cargo test -p <crate> <name substring>`, for example `cargo test -p burnarr-ui ground::tests::stripes_are_one_line_width_thick`
+- Examples:
+  - `cargo run -p burnarr-ui --example specimen`: every tracked or glowing text role in GPUI, for comparing with `docs/design/reference.html`.
+  - `cargo run -p burnarr-burn --example disc-info -- status [letter]` or `-- toc <letter>` (Windows): what IMAPI2 reads from real drives and the status burnarr maps it to, or a burned disc's track starts.
+  - `cargo run --release -p burnarr-audio --example fixtures`: the hardware checklist's audio and projects, into the gitignored `hardware-fixtures/`.
+- Hardware burn checklist (manual, a real drive and discs): `docs/testing/hardware-burn-checklist.md`. Its smoke steps are due on any PR touching `burnarr-burn`'s `imapi` module, `burnarr-audio`'s conversion or the Burn dialog's phases.
 
 ## Architecture
 
-A Cargo workspace under `crates/`:
+A Cargo workspace under `crates/`. The engine crates (`burnarr-project`, `burnarr-audio`, `burnarr-burn`) never depend on GPUI or `burnarr-ui`, and `burnarr-ui` never depends on them; only the binary sees both sides.
 
-- `burnarr`: the binary. It opens windows and owns app state. `main_window.rs` reaches the file system only through `TrackIo` (file dialog, track reads), which `track_io.rs` implements with `rfd` and `burnarr-audio` and tests replace with fakes. Its `build.rs` (logic in `build/notices.rs`) generates the About dialog's licence notices: it runs `cargo metadata` for the shipped (normal, non-workspace) dependencies and reads each crate's licence files, plus `LICENSE` and the fonts' OFL files, so a new dependency appears there with no extra tool installed.
-- `burnarr-project`: the project model, pure and GPUI-free: tracks in order, each track's read state (Reading / Ready / Error), titles and lengths.
-- `burnarr-audio`: reads audio files (Symphonia for exact frame counts, lofty for titles) and decodes them to CD audio (`CdAudio`), GPUI-free. Its probe tests use committed fixtures made by `crates/burnarr-audio/tests/fixtures/make-fixtures.ps1` (needs ffmpeg).
-- `burnarr-burn`: burning, GPUI-free. The drive seam (`DriveList`, `Drive`), the always-compiled scriptable `FakeDrive` that records what it was asked to write, and `BurnJob::start(drive, snapshot, sink) -> BurnHandle`, which converts every track into a per-burn cache under `%TEMP%\burnarr` and then writes, on its own thread, reporting `BurnEvent`s to the sink. The handle owns the cache: dropping it waits for the burn and deletes the cache. The binary's `BurnDialog` holds the handle while it's open. Debug builds burn to a fake drive E: when run with `BURNARR_FAKE_DRIVE=1`; otherwise, on Windows, `burnarr_burn::drives()` lists real drives through IMAPI2 (`#[cfg(windows)] pub mod imapi`: status mapping in `imapi/status.rs`, every COM call on one multithreaded-apartment thread, `ComThread`). Writing through IMAPI2 is not built yet.
-- `burnarr-ui`: the design system for GPUI: tokens, fonts, icons and components (`Ground`, `TitleBar`, `WindowFrame`, `TrackedText`, `Button`, `Dialog`, `ModalOverlay`). `burnarr_ui::init` also makes every `window.prompt(..)` draw as a Burnarr dialog, so use `window.prompt` for simple questions and confirms. Use `TrackedText` for any text whose CSS has `letter-spacing` or `text-shadow` (labels, the wordmark, display titles, readouts), because GPUI's own text supports neither. It must never depend on burning or disc logic. Future engine crates must not depend on GPUI.
-
+- `burnarr`: the binary. It opens the main window (`main_window.rs`, with `project_file.rs`, `menus.rs` and `burn.rs` beside it) and the Burn dialog (`burn_dialog.rs`), and owns app state. It reaches the file system only through `TrackIo` and `ProjectIo` (file dialogs, track reads), which tests replace with fakes. Its `build.rs` (logic in `build/notices.rs`) generates the About dialog's licence notices from `cargo metadata`, so a new dependency appears there with no extra step.
+- `burnarr-project`: the project model, pure: tracks and their read state, gap mode, selection and moves, disc layout and capacity in sectors, why Burn is off, and the `.burn` file format.
+- `burnarr-audio`: reads audio files (Symphonia for exact frame counts, lofty for titles) and converts them to CD audio. Its probe tests use committed fixtures made by `crates/burnarr-audio/tests/fixtures/make-fixtures.ps1` (needs ffmpeg).
+- `burnarr-burn`: burning. The drive seam (`DriveList`, `Drive`); `FakeDrive`, always compiled, scriptable and recording what it was asked to write; `BurnJob::start(..) -> BurnHandle`, which converts every track into a per-burn cache under `%TEMP%\burnarr`, then writes, on its own thread, reporting `BurnEvent`s. The handle owns the cache: dropping it waits for the burn and deletes the cache. Setup and Failed copy are pure functions here (`setup.rs`, `failed.rs`). Windows-only code sits behind `cfg(windows)`: the `imapi` module (real drives; every COM call on a `ComThread`) and `desktop`'s Win32 side (holding off sleep and shutdown, the taskbar button), which is a no-op elsewhere.
+- `burnarr-ui`: the design system for GPUI: tokens, fonts, icons and components (`WindowFrame`, `TrackedText`, `Button`, `BurnButton`, `Dialog`, `ModalOverlay`, menus, `Choice`, `Check`, `ReadoutSelect`, `Meter` and more). `burnarr_ui::init` also makes every `window.prompt(..)` draw as a Burnarr dialog, so use `window.prompt` for simple questions and confirms. Use `TrackedText` for any text whose CSS has `letter-spacing` or `text-shadow` (labels, the wordmark, display titles, readouts), because GPUI's own text supports neither. It knows nothing of tracks, discs or burning.
 The design system lives in `docs/design/` and is the source of truth. `crates/burnarr-ui/build.rs` (logic in `build/codegen.rs`) generates `burnarr_ui::tokens` from `docs/design/tokens.json`, and `burnarr_ui::Icon` from the `<symbol>` sprite in `docs/design/reference.html`. Use tokens, never raw hex or font names; to change a value, edit `tokens.css` and `tokens.json` together, as `docs/design/README.md` says. A missing or malformed token fails the build. Fonts (Audiowide, Chakra Petch and VT323, all OFL) are bundled in `crates/burnarr-ui/assets/fonts/` and registered by `burnarr_ui::init`. Why it is built this way: `docs/adr/0001-gpui-without-component-library.md`.
 
 Burnarr draws its own title bar. Window dragging, maximising, snap layouts and the min/max/close buttons work through GPUI's `WindowControlArea`, which the Windows backend maps to native hit tests, so those buttons need no click handlers.

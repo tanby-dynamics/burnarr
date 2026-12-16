@@ -1,6 +1,6 @@
 # Screens
 
-The screens designed so far, region by region. Each follows the [window layout](patterns.md#layout) or [dialog](patterns.md#dialogs) pattern; this file records what is specific to it. The canvas source for each is in [`mockups/`](mockups/).
+The screens designed so far, region by region. Each follows the [window layout](patterns.md#layout) or [dialog](patterns.md#dialogs) pattern; this file records what is specific to it. The canvas source for each is in [`mockups/`](mockups/). [`mockups/Main.dc.html`](mockups/Main.dc.html) is not a screen: despite its name it is the **Foundations** board (colour, type, surface, space, icons). The main window's mockup, including its footer, title bar and error rows, is [`mockups/TrackList.dc.html`](mockups/TrackList.dc.html).
 
 ## Main window: track list
 
@@ -19,7 +19,7 @@ Adding tracks: **Add tracks…** and Ctrl+O open the system file dialog, picking
 
 Selecting, moving and removing: rows select as in a Windows listbox (click, Ctrl+click, Shift+click, Ctrl+A, and the keys in [Keyboard](patterns.md#keyboard)). Move up and Move down (the toolbar, Alt+↑/↓) take each selected track one place past its unselected neighbour; selected tracks never swap, and a block at the edge stays put (2, 3, 6 moving up gives 1, 2, 5). The selection follows the tracks. Rows also drag to a new place: dragging a selected row drags the whole selection, which lands as one block at the dashed cyan drop line in its list order; dragging an unselected row selects it and drags only it. The grabbed row lifts off the list under the cursor (`.is-dragging`), and says how many tracks it carries ("3 TRACKS") when it's more than one. Files dragged in from outside never show the drop line: they're added at the end. Remove (the toolbar, Delete, Backspace) is immediate and never asks, whatever the count, and leaves the files alone; afterwards the row that took the first removed row's place is selected, or the new last row. The keyboard's focused row shows the yellow focus ring. See [Selecting, moving and removing](patterns.md#selecting-moving-and-removing).
 
-Saving and opening: Ctrl+S saves the project to its `.burn` file (on an untitled project it acts as Save as), Ctrl+Shift+S is Save as (the system save dialog, filtered to `.burn`, suggesting "<name>.burn"; the name always ends in `.burn`), Ctrl+Shift+O opens a project (the system open dialog, filtered to `.burn`) and Ctrl+N starts a new, untitled one; `burnarr.exe some.burn` opens that file at launch. The File menu has each of them too. Saving clears the title bar's " •". An opened project's rows start as reading rows and are read again; missing files become "File not found" error rows. A file that can't be opened leaves the current project as it was and says why in a [prompt](components.md#prompts) titled "Couldn't open Summer mix.burn": "This project was saved by a newer Burnarr", "This file isn't a Burnarr project", or the system's reason. See [Projects](patterns.md#projects).
+Saving and opening: Ctrl+S saves the project to its `.burn` file (on an untitled project it acts as Save as), Ctrl+Shift+S is Save as (the system save dialog, filtered to `.burn`, suggesting "<name>.burn"; the name always ends in `.burn`), Ctrl+Shift+O opens a project (the system open dialog, filtered to `.burn`) and Ctrl+N starts a new, untitled one; `burnarr.exe some.burn` opens that file at launch. The File menu has each of them too. Saving clears the title bar's " •". An opened project's rows start as reading rows and are read again; missing files become "File not found" error rows. A file that can't be opened leaves the current project as it was and says why in a [prompt](components.md#prompts) titled "Couldn't open Summer mix.burn", whose body says what happened and what to do ("This project was saved by a newer Burnarr. Update Burnarr to open it.", "This file isn't a Burnarr project. Open a .burn file saved by Burnarr.", or that the file isn't there or can't be read) over the file's path, with one button, **Back to project**. A save that fails says so the same way in "Couldn't save Summer mix.burn" ("Burnarr isn't allowed to save there. Save the project somewhere else.", and so on), and the project stays unsaved. See [Projects](patterns.md#projects).
 
 Menus: the title bar's menu bar draws its own dropdowns (`.menu`), each item a verb with "…" when it opens a dialog and its shortcut right-aligned as a readout. Every app action is in a menu:
 
@@ -73,7 +73,7 @@ Footer reasons for the chosen drive (G: here), the first that applies:
 | NO DISC | Empty tray | Insert a blank CD-R in drive G: |
 | NOT BLANK | Any disc with data (a burned audio CD reads as CD-ROM) | The disc in drive G: isn't blank · insert a blank CD-R |
 | NOT SUPPORTED | Drive can't burn audio disc-at-once | Drive G: can't burn audio CDs · choose another drive |
-| NOT SUPPORTED | DVD, BD, … | Drive G: holds a disc burnarr can't burn to · insert a blank CD-R |
+| NOT SUPPORTED | DVD, BD, … | Drive G: holds a disc Burnarr can't burn to · insert a blank CD-R |
 | NOT SUPPORTED | Upside down | The disc in drive G: is upside down · turn it label side up |
 | NOT SUPPORTED | Write-protected | The disc in drive G: is write-protected · insert a blank CD-R |
 | BUSY | Another app holds it | Drive G: is in use by Windows Media Player · close it to burn here ("another app" when Windows doesn't say which) |
@@ -116,7 +116,7 @@ Phases:
    | Upside down | The disc in drive E: is upside down. Turn it label side up and try again. |
    | Write-protected | The disc in drive E: is write-protected. Insert a blank CD-R and try again. |
    | Drive can't burn audio | Drive E: can't burn audio CDs. Choose another drive and try again. |
-   | Not a CD | Drive E: holds a disc burnarr can't burn to. Insert a blank CD-R and try again. |
+   | Not a CD | Drive E: holds a disc Burnarr can't burn to. Insert a blank CD-R and try again. |
    | Misfit | This disc holds 74:00 · the project needs 78:10. Insert an 80-minute CD-R, or remove tracks to fit. |
    | Another app | Drive E: is in use by Windows Media Player. Close it and try again. ("another app" when Windows doesn't name it) |
    | Busy | Drive E: is still finishing an earlier job. Wait a moment or eject the disc, then try again. |
@@ -124,8 +124,8 @@ Phases:
    | Temp files | Burnarr couldn't write its temporary audio. Free up space and try again. |
    | Disconnected | Drive E: was disconnected. Reconnect it and try again. |
    | Track missing | Couldn't read track 4, Song.flac: the file is missing. Find it or remove the track, then burn again. |
-   | Track won't decode | Couldn't read track 4, Song.flac: the file is damaged or isn't audio burnarr can read. Replace or remove the track, then burn again. |
-   | Unknown error | The drive reported an error burnarr doesn't recognise (0xC0AA0301). Check the drive and disc, then try again. |
+   | Track won't decode | Couldn't read track 4, Song.flac: the file is damaged or isn't audio Burnarr can read. Replace or remove the track, then burn again. |
+   | Unknown error | The drive reported an error Burnarr doesn't recognise (0xC0AA0301). Check the drive and disc, then try again. |
 
    | Disc ruined | Body |
    | --- | --- |
@@ -133,9 +133,9 @@ Phases:
    | Write error (and anything else) | The drive couldn't write to the disc. Try another disc, or a slower write speed. |
    | Disconnected | Drive E: was disconnected while writing. Reconnect it and use a new blank CD-R. |
    | Cancelled | Insert a new blank CD-R to burn again. |
-   | Unknown error | The drive reported an error burnarr doesn't recognise (0xC0AA0301). Try another disc, or a slower write speed. |
+   | Unknown error | The drive reported an error Burnarr doesn't recognise (0xC0AA0301). Try another disc, or a slower write speed. |
 
-   Codes appear only for errors burnarr doesn't recognise, as `0x` and 8 uppercase hex digits.
+   Codes appear only for errors Burnarr doesn't recognise, as `0x` and 8 uppercase hex digits.
 
 The converted audio stays cached while the dialog is open, so Try again skips converting, and is deleted when it closes. Audio an earlier run left behind is deleted when burnarr starts, except a burn another running burnarr is still using.
 

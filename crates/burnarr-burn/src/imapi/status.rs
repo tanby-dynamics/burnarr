@@ -157,6 +157,15 @@ pub fn disc_status(r: &Readings) -> DiscStatus {
     }
 }
 
+/// The HRESULTs of a drive that's no longer there: unplugged, or gone from
+/// the system since it was listed.
+const DISCONNECTED: [Hresult; 3] = [E_DEV_NOT_EXIST, E_NO_SUCH_DEVICE, E_DEVICE_NOT_CONNECTED];
+
+/// Whether these readings come from a drive that has vanished.
+pub fn is_disconnected(r: &Readings) -> bool {
+    r.any_error(&DISCONNECTED)
+}
+
 /// What a failed IMAPI2 call means for burning. `owner` is the drive's
 /// `ExclusiveAccessOwner`, when it was read.
 pub fn drive_error(hr: Hresult, owner: Option<String>) -> DriveError {
@@ -174,7 +183,7 @@ pub fn drive_error(hr: Hresult, owner: Option<String>) -> DriveError {
         E_IMAPI_REQUEST_CANCELLED => DriveError::Cancelled,
         E_IMAPI_DF2RAW_RECORDER_NOT_SUPPORTED => DriveError::CantBurnAudio,
         h if WRITE_ERRORS.contains(&h) => DriveError::WriteError,
-        E_DEV_NOT_EXIST | E_NO_SUCH_DEVICE | E_DEVICE_NOT_CONNECTED => DriveError::Disconnected,
+        h if DISCONNECTED.contains(&h) => DriveError::Disconnected,
         other => DriveError::Unknown(other),
     }
 }
@@ -460,6 +469,31 @@ mod tests {
         for (hr, error) in cases {
             assert_eq!(drive_error(hr, None), error, "{hr:#010x}");
         }
+    }
+
+    #[test]
+    fn a_drive_that_vanished_reads_as_disconnected() {
+        for hr in [0x8007_0037, 0x8007_01B1, 0x8007_048F] {
+            let gone = Readings {
+                exclusive_owner: Err(hr),
+                recorder_supported: Err(hr),
+                media_type: Err(hr),
+                physically_blank: Err(hr),
+            };
+            assert!(is_disconnected(&gone), "{hr:#010x}");
+        }
+        let one_gone = Readings {
+            media_type: Err(0x8007_048F),
+            ..blank_cdr()
+        };
+        assert!(is_disconnected(&one_gone));
+        assert!(!is_disconnected(&blank_cdr()));
+        let no_disc = Readings {
+            media_type: Err(E_IMAPI_RECORDER_MEDIA_NO_MEDIA),
+            physically_blank: Err(E_IMAPI_RECORDER_MEDIA_NO_MEDIA),
+            ..blank_cdr()
+        };
+        assert!(!is_disconnected(&no_disc));
     }
 
     #[test]

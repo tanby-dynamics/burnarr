@@ -18,13 +18,13 @@ use burnarr_project::{
 use burnarr_ui::{
     Alert, BurnButton, Button, Icon, IconButton, MenuState, Meter, MeterState, Segmented,
     ToolbarGroup, TrackedText, WindowFrame,
-    tokens::{color, focus, font, radius, size, space, typography},
+    tokens::{color, focus, font, radius, shadow, size, space, typography},
 };
 use gpui::{
-    App, Bounds, BoxShadow, ClickEvent, Context, DispatchPhase, DragMoveEvent, Entity,
-    ExternalPaths, FileDropEvent, FocusHandle, Focusable, FontWeight, IntoElement, KeyBinding,
-    MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, Render, Role, ScrollHandle,
-    SharedString, Subscription, Task, Window, actions, canvas, div, prelude::*, px, relative, svg,
+    App, Bounds, ClickEvent, Context, DispatchPhase, DragMoveEvent, Entity, ExternalPaths,
+    FileDropEvent, FocusHandle, Focusable, FontWeight, IntoElement, KeyBinding, MouseButton,
+    MouseDownEvent, MouseUpEvent, Pixels, Point, Render, Role, ScrollHandle, SharedString,
+    Subscription, Task, Window, actions, canvas, div, prelude::*, px, relative, svg,
 };
 
 use crate::skipped::skipped_message;
@@ -54,25 +54,40 @@ actions!(
 /// unbound on purpose: they do nothing in the MVP.
 pub fn bind_keys(cx: &mut App) {
     let list = Some("MainWindow");
-    cx.bind_keys([
-        KeyBinding::new("ctrl-o", AddTracks, None),
+    let bindings = [
+        secondary("secondary-o", AddTracks, None, cx),
         KeyBinding::new("alt-up", MoveUp, list),
         KeyBinding::new("alt-down", MoveDown, list),
         KeyBinding::new("delete", Remove, list),
         KeyBinding::new("backspace", Remove, list),
-        KeyBinding::new("ctrl-a", SelectAll, list),
+        secondary("secondary-a", SelectAll, list, cx),
         KeyBinding::new("up", SelectPrevious, list),
         KeyBinding::new("down", SelectNext, list),
         KeyBinding::new("home", SelectFirst, list),
         KeyBinding::new("end", SelectLast, list),
         KeyBinding::new("shift-up", ExtendUp, list),
         KeyBinding::new("shift-down", ExtendDown, list),
-        KeyBinding::new("ctrl-up", FocusPrevious, list),
-        KeyBinding::new("ctrl-down", FocusNext, list),
-        KeyBinding::new("ctrl-space", ToggleFocused, list),
-    ]);
+        secondary("secondary-up", FocusPrevious, list, cx),
+        secondary("secondary-down", FocusNext, list, cx),
+        secondary("secondary-space", ToggleFocused, list, cx),
+    ];
+    cx.bind_keys(bindings);
     project_file::bind_keys(cx);
     menus::bind_keys(cx);
+}
+
+/// A binding whose `secondary-` modifier is Ctrl on Windows and Linux and
+/// Cmd on macOS, as patterns.md "Keyboard" says.
+pub(crate) fn secondary<A: gpui::Action>(
+    keys: &str,
+    action: A,
+    context: Option<&str>,
+    cx: &App,
+) -> KeyBinding {
+    let context = context.map(|context| {
+        std::rc::Rc::new(gpui::KeyBindingContextPredicate::parse(context).expect("a valid context"))
+    });
+    KeyBinding::load(keys, Box::new(action), context, false, None, cx).expect("a valid shortcut")
 }
 
 /// Opens the file dialog for Add tracks; resolves to the chosen files, or
@@ -425,19 +440,22 @@ impl MainWindow {
     }
 
     /// The mouse button came up: if files were being dragged in, they were
-    /// dropped, anywhere on the window, and are added like Add tracks.
-    fn drop_files(&mut self, cx: &mut Context<Self>) {
+    /// dropped, anywhere on the window, and are added like Add tracks. Under
+    /// a modal (a prompt, About, the Burn dialog) the project doesn't
+    /// change, so the drop is ignored.
+    fn drop_files(&mut self, window: &Window, cx: &mut Context<Self>) {
         if let Some(paths) = self.incoming.take()
-            && !self.is_locked()
+            && !self.modal_open(window)
         {
             self.add_paths(paths, cx);
             cx.notify();
         }
     }
 
-    /// Whether files from Explorer are being dragged over the window.
-    fn files_over(&self, cx: &App) -> bool {
-        self.incoming.is_some() && cx.has_active_drag() && !self.is_locked()
+    /// Whether files from Explorer are being dragged over the window, where
+    /// they can be dropped: not under a modal.
+    fn files_over(&self, window: &Window, cx: &App) -> bool {
+        self.incoming.is_some() && cx.has_active_drag() && !self.modal_open(window)
     }
 
     /// One add: searches folders among `paths` off the UI thread, then adds
@@ -546,7 +564,7 @@ impl Render for MainWindow {
         if !cx.has_active_drag() {
             self.drop_gap = None;
         }
-        let lit = self.files_over(cx);
+        let lit = self.files_over(window, cx);
         let empty = self.project.tracks().is_empty();
         let body = panel()
             .relative()
@@ -663,9 +681,9 @@ fn drop_catcher(cx: &mut Context<MainWindow>) -> impl IntoElement {
         |_, _, _| {},
         move |_, _, window, _| {
             let view = view.clone();
-            window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+            window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
                 if phase == DispatchPhase::Bubble {
-                    view.update(cx, |this, cx| this.drop_files(cx)).ok();
+                    view.update(cx, |this, cx| this.drop_files(window, cx)).ok();
                 }
             });
         },
@@ -1281,13 +1299,7 @@ impl Render for LiftedRow {
             .justify_center()
             .rounded(px(3.))
             .bg(color::DENIM_500)
-            .shadow(vec![BoxShadow {
-                color: color::SHADOW_LIFT.into(),
-                offset: gpui::point(px(0.), space::S2),
-                blur_radius: px(20.),
-                spread_radius: px(0.),
-                inset: false,
-            }])
+            .shadow(shadow::LIFT.boxes())
             .child(columns(
                 TrackedText::new(self.number.clone(), track_number_style()).color(color::NEON_CYAN),
                 true,

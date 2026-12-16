@@ -9,15 +9,15 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    Action, AnyElement, App, Bounds, BoxShadow, Context, Entity, FocusHandle, InteractiveElement,
-    IntoElement, KeyBinding, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement, Styled, Window, actions, anchored, canvas,
-    deferred, div, point, prelude::FluentBuilder, px, relative,
+    Action, AnyElement, App, Bounds, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
+    KeyBinding, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement, Styled, Window, actions, anchored, canvas, deferred,
+    div, prelude::FluentBuilder, px, relative,
 };
 
 use crate::{
     TypeStyle,
-    tokens::{color, radius, space, typography},
+    tokens::{color, radius, shadow, space, typography},
 };
 
 actions!(
@@ -435,13 +435,7 @@ fn menu_list(
         .border_1()
         .border_color(color::DENIM_400)
         .rounded(radius::MD)
-        .shadow(vec![BoxShadow {
-            color: color::SHADOW_MENU.into(),
-            offset: point(px(0.), px(12.)),
-            blur_radius: px(30.),
-            spread_radius: px(0.),
-            inset: false,
-        }])
+        .shadow(shadow::MENU.boxes())
         .children(items)
 }
 
