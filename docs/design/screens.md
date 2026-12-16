@@ -73,7 +73,7 @@ Footer reasons for the chosen drive (G: here), the first that applies:
 | NO DISC | Empty tray | Insert a blank CD-R in drive G: |
 | NOT BLANK | Any disc with data (a burned audio CD reads as CD-ROM) | The disc in drive G: isn't blank · insert a blank CD-R |
 | NOT SUPPORTED | Drive can't burn audio disc-at-once | Drive G: can't burn audio CDs · choose another drive |
-| NOT SUPPORTED | DVD, BD, … | Drive G: holds a disc burnarr can't burn to · insert a blank CD-R |
+| NOT SUPPORTED | DVD, BD, … | Drive G: holds a disc Burnarr can't burn to · insert a blank CD-R |
 | NOT SUPPORTED | Upside down | The disc in drive G: is upside down · turn it label side up |
 | NOT SUPPORTED | Write-protected | The disc in drive G: is write-protected · insert a blank CD-R |
 | BUSY | Another app holds it | Drive G: is in use by Windows Media Player · close it to burn here ("another app" when Windows doesn't say which) |
@@ -116,7 +116,7 @@ Phases:
    | Upside down | The disc in drive E: is upside down. Turn it label side up and try again. |
    | Write-protected | The disc in drive E: is write-protected. Insert a blank CD-R and try again. |
    | Drive can't burn audio | Drive E: can't burn audio CDs. Choose another drive and try again. |
-   | Not a CD | Drive E: holds a disc burnarr can't burn to. Insert a blank CD-R and try again. |
+   | Not a CD | Drive E: holds a disc Burnarr can't burn to. Insert a blank CD-R and try again. |
    | Misfit | This disc holds 74:00 · the project needs 78:10. Insert an 80-minute CD-R, or remove tracks to fit. |
    | Another app | Drive E: is in use by Windows Media Player. Close it and try again. ("another app" when Windows doesn't name it) |
    | Busy | Drive E: is still finishing an earlier job. Wait a moment or eject the disc, then try again. |
@@ -124,8 +124,8 @@ Phases:
    | Temp files | Burnarr couldn't write its temporary audio. Free up space and try again. |
    | Disconnected | Drive E: was disconnected. Reconnect it and try again. |
    | Track missing | Couldn't read track 4, Song.flac: the file is missing. Find it or remove the track, then burn again. |
-   | Track won't decode | Couldn't read track 4, Song.flac: the file is damaged or isn't audio burnarr can read. Replace or remove the track, then burn again. |
-   | Unknown error | The drive reported an error burnarr doesn't recognise (0xC0AA0301). Check the drive and disc, then try again. |
+   | Track won't decode | Couldn't read track 4, Song.flac: the file is damaged or isn't audio Burnarr can read. Replace or remove the track, then burn again. |
+   | Unknown error | The drive reported an error Burnarr doesn't recognise (0xC0AA0301). Check the drive and disc, then try again. |
 
    | Disc ruined | Body |
    | --- | --- |
@@ -133,9 +133,9 @@ Phases:
    | Write error (and anything else) | The drive couldn't write to the disc. Try another disc, or a slower write speed. |
    | Disconnected | Drive E: was disconnected while writing. Reconnect it and use a new blank CD-R. |
    | Cancelled | Insert a new blank CD-R to burn again. |
-   | Unknown error | The drive reported an error burnarr doesn't recognise (0xC0AA0301). Try another disc, or a slower write speed. |
+   | Unknown error | The drive reported an error Burnarr doesn't recognise (0xC0AA0301). Try another disc, or a slower write speed. |
 
-   Codes appear only for errors burnarr doesn't recognise, as `0x` and 8 uppercase hex digits.
+   Codes appear only for errors Burnarr doesn't recognise, as `0x` and 8 uppercase hex digits.
 
 The converted audio stays cached while the dialog is open, so Try again skips converting, and is deleted when it closes. Audio an earlier run left behind is deleted when burnarr starts, except a burn another running burnarr is still using.
 

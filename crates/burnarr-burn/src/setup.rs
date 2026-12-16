@@ -61,7 +61,7 @@ impl DiscStatus {
                 format!("Drive {g} can't burn audio CDs · choose another drive")
             }
             DiscStatus::NotSupported(Unsupported::Disc) => {
-                format!("Drive {g} holds a disc burnarr can't burn to · insert a blank CD-R")
+                format!("Drive {g} holds a disc Burnarr can't burn to · insert a blank CD-R")
             }
             DiscStatus::NotSupported(Unsupported::UpsideDown) => {
                 format!("The disc in drive {g} is upside down · turn it label side up")
@@ -317,7 +317,7 @@ mod tests {
             ),
             (
                 DiscStatus::NotSupported(Unsupported::Disc),
-                "Drive G: holds a disc burnarr can't burn to · insert a blank CD-R",
+                "Drive G: holds a disc Burnarr can't burn to · insert a blank CD-R",
             ),
             (
                 DiscStatus::NotSupported(Unsupported::UpsideDown),

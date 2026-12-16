@@ -92,7 +92,7 @@ Backs: FakeDrive `DiscStatus::NotBlank` in `each_drive_shows_its_badge_and_the_c
 
 Insert a DVD (blank or not).
 
-Expected: `status NotSupported(Disc)`, `badge NOT SUPPORTED`; the card reads "Not a CD-R or CD-RW"; the footer says "Drive H: holds a disc burnarr can't burn to · insert a blank CD-R"; Burn is off.
+Expected: `status NotSupported(Disc)`, `badge NOT SUPPORTED`; the card reads "Not a CD-R or CD-RW"; the footer says "Drive H: holds a disc Burnarr can't burn to · insert a blank CD-R"; Burn is off.
 
 Backs: FakeDrive `DiscStatus::NotSupported(Unsupported::Disc)`; `a_dvd_is_a_disc_burnarr_cant_burn_to`.
 
@@ -193,7 +193,7 @@ Erased CD-RW in. Burn, and unplug the drive's USB cable while "Converting track 
 
 Expected: converting finishes, then the Failed screen: "Burn stopped · the disc wasn't touched", "Drive H: was disconnected. Reconnect it and try again." with Try again. Reconnect: the CD-RW still reads READY "Blank CD-RW".
 
-Backs: FakeDrive `unplug` in `a_drive_unplugged_while_converting_fails_untouched_as_disconnected` and `a_drive_unplugged_while_preparing_fails_untouched_as_disconnected`; `a_drive_that_vanished_reads_as_disconnected`, `writing_to_a_drive_that_isnt_there_leaves_the_disc_untouched`, `imapi_errors_map_to_drive_errors` (`Disconnected`). If the body says "Drive H: holds a disc burnarr can't burn to" instead, the drive vanished with an HRESULT burnarr doesn't know: record the `disc-info -- status H` output while it's unplugged.
+Backs: FakeDrive `unplug` in `a_drive_unplugged_while_converting_fails_untouched_as_disconnected` and `a_drive_unplugged_while_preparing_fails_untouched_as_disconnected`; `a_drive_that_vanished_reads_as_disconnected`, `writing_to_a_drive_that_isnt_there_leaves_the_disc_untouched`, `imapi_errors_map_to_drive_errors` (`Disconnected`). If the body says "Drive H: holds a disc Burnarr can't burn to" instead, the drive vanished with an HRESULT burnarr doesn't know: record the `disc-info -- status H` output while it's unplugged.
 
 ### HW-17 Unplug while writing: the disc is ruined
 

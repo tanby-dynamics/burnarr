@@ -97,10 +97,10 @@ impl Failed {
                     "Couldn't read track {track}, {file_name}: the file is missing. \
                      Find it or remove the track, then burn again."
                 ),
-                // Damaged, or audio burnarr can't convert.
+                // Damaged, or audio Burnarr can't convert.
                 _ => format!(
                     "Couldn't read track {track}, {file_name}: the file is damaged or isn't \
-                     audio burnarr can read. Replace or remove the track, then burn again."
+                     audio Burnarr can read. Replace or remove the track, then burn again."
                 ),
             },
             Failure::TempSpace(TempSpace {
@@ -174,7 +174,7 @@ fn untouched(e: &str, error: &DriveError) -> String {
             format!("Drive {e} can't burn audio CDs. Choose another drive and try again.")
         }
         DriveError::UnsupportedDisc => format!(
-            "Drive {e} holds a disc burnarr can't burn to. Insert a blank CD-R and try again."
+            "Drive {e} holds a disc Burnarr can't burn to. Insert a blank CD-R and try again."
         ),
         DriveError::DoesNotFit { holds, needs } => format!(
             "This disc holds {} · the project needs {}. \
@@ -198,7 +198,7 @@ fn untouched(e: &str, error: &DriveError) -> String {
             "The drive couldn't start writing. Check the drive and disc, then try again.".into()
         }
         DriveError::Unknown(hresult) => format!(
-            "The drive reported an error burnarr doesn't recognise ({}). \
+            "The drive reported an error Burnarr doesn't recognise ({}). \
              Check the drive and disc, then try again.",
             code(*hresult)
         ),
@@ -216,7 +216,7 @@ fn ruined(e: &str, error: &DriveError) -> String {
         ),
         DriveError::Cancelled => "Insert a new blank CD-R to burn again.".into(),
         DriveError::Unknown(hresult) => format!(
-            "The drive reported an error burnarr doesn't recognise ({}). \
+            "The drive reported an error Burnarr doesn't recognise ({}). \
              Try another disc, or a slower write speed.",
             code(*hresult)
         ),
@@ -366,7 +366,7 @@ mod tests {
             ),
             (
                 DriveError::Unknown(0xC0AA_0301),
-                "The drive reported an error burnarr doesn't recognise (0xC0AA0301). \
+                "The drive reported an error Burnarr doesn't recognise (0xC0AA0301). \
                  Check the drive and disc, then try again.",
             ),
         ];
@@ -397,7 +397,7 @@ mod tests {
             ),
             (
                 DriveError::Unknown(0xC0AA_0204),
-                "The drive reported an error burnarr doesn't recognise (0xC0AA0204). \
+                "The drive reported an error Burnarr doesn't recognise (0xC0AA0204). \
                  Try another disc, or a slower write speed.",
             ),
         ];
@@ -453,7 +453,7 @@ mod tests {
         });
         assert_eq!(
             damaged.body(),
-            "Couldn't read track 4, Song.flac: the file is damaged or isn't audio burnarr \
+            "Couldn't read track 4, Song.flac: the file is damaged or isn't audio Burnarr \
              can read. Replace or remove the track, then burn again."
         );
         assert_eq!(damaged.unreadable_track(), Some((4, ReadError::Unreadable)));

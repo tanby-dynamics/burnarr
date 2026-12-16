@@ -736,7 +736,7 @@ fn a_drive_that_refuses_before_writing_leaves_the_disc_untouched() {
     assert_eq!(failed.title(), "Burn stopped · the disc wasn't touched");
     assert_eq!(
         failed.body(),
-        "The drive reported an error burnarr doesn't recognise (0xC0AA0301). \
+        "The drive reported an error Burnarr doesn't recognise (0xC0AA0301). \
          Check the drive and disc, then try again."
     );
 }
