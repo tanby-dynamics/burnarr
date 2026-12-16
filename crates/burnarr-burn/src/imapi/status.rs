@@ -1,0 +1,446 @@
+//! Turning what IMAPI2 says about a drive into burnarr's terms. Pure: it
+//! takes plain values and HRESULTs, so every rule is tested without a drive.
+
+use crate::drive::{BusyReason, DiscStatus, DriveError, Unsupported};
+
+/// An HRESULT, as the `u32` Windows prints it in (`0xC0AA0607`).
+pub type Hresult = u32;
+
+// IMAPI2's own errors (imapi2error.h). The `windows` crate files these under
+// `Win32::System::AddressBook`, so they're spelled out here.
+pub const E_IMAPI_RECORDER_MEDIA_NO_MEDIA: Hresult = 0xC0AA_0202;
+pub const E_IMAPI_RECORDER_MEDIA_INCOMPATIBLE: Hresult = 0xC0AA_0203;
+pub const E_IMAPI_RECORDER_MEDIA_UPSIDE_DOWN: Hresult = 0xC0AA_0204;
+pub const E_IMAPI_RECORDER_MEDIA_BECOMING_READY: Hresult = 0xC0AA_0205;
+pub const E_IMAPI_RECORDER_MEDIA_FORMAT_IN_PROGRESS: Hresult = 0xC0AA_0206;
+/// The drive is busy with a long job, such as finishing a write. The probe
+/// (#13) saw it from `IsRecorderSupported` after a killed burn.
+pub const E_IMAPI_RECORDER_MEDIA_BUSY: Hresult = 0xC0AA_0207;
+pub const E_IMAPI_RECORDER_MEDIA_WRITE_PROTECTED: Hresult = 0xC0AA_0209;
+/// Another app holds the drive for exclusive access.
+pub const E_IMAPI_RECORDER_LOCKED: Hresult = 0xC0AA_0210;
+pub const E_IMAPI_LOSS_OF_STREAMING: Hresult = 0xC0AA_0300;
+pub const E_IMAPI_DF2RAW_WRITE_IN_PROGRESS: Hresult = 0xC0AA_0600;
+pub const E_IMAPI_DF2RAW_MEDIA_IS_NOT_BLANK: Hresult = 0xC0AA_0606;
+/// "Only blank CD-R/RW media is supported": what `IsRecorderSupported`
+/// errors with for a disc that isn't blank (the probe, #13).
+pub const E_IMAPI_DF2RAW_MEDIA_IS_NOT_SUPPORTED: Hresult = 0xC0AA_0607;
+/// `HRESULT_FROM_WIN32(ERROR_DEV_NOT_EXIST)`.
+pub const E_DEV_NOT_EXIST: Hresult = 0x8007_0037;
+/// `HRESULT_FROM_WIN32(ERROR_NO_SUCH_DEVICE)`.
+pub const E_NO_SUCH_DEVICE: Hresult = 0x8007_01B1;
+/// `HRESULT_FROM_WIN32(ERROR_DEVICE_NOT_CONNECTED)`.
+pub const E_DEVICE_NOT_CONNECTED: Hresult = 0x8007_048F;
+/// `E_NOTIMPL`.
+pub const E_NOTIMPL: Hresult = 0x8000_4001;
+
+// IMAPI_MEDIA_PHYSICAL_TYPE values.
+pub const MEDIA_UNKNOWN: i32 = 0;
+pub const MEDIA_CDROM: i32 = 1;
+pub const MEDIA_CDR: i32 = 2;
+pub const MEDIA_CDRW: i32 = 3;
+
+/// What a status read got from IMAPI2, each property as its value or the
+/// HRESULT it failed with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Readings {
+    /// `IDiscRecorder2::ExclusiveAccessOwner`: the app holding the drive,
+    /// empty when none does.
+    pub exclusive_owner: Result<String, Hresult>,
+    /// `IDiscFormat2RawCD::IsRecorderSupported`: can the drive burn
+    /// disc-at-once?
+    pub recorder_supported: Result<bool, Hresult>,
+    /// `IDiscFormat2RawCD::CurrentPhysicalMediaType`.
+    pub media_type: Result<i32, Hresult>,
+    /// `IDiscFormat2RawCD::MediaPhysicallyBlank`.
+    pub physically_blank: Result<bool, Hresult>,
+}
+
+impl Readings {
+    fn errors(&self) -> impl Iterator<Item = Hresult> {
+        [
+            self.exclusive_owner.as_ref().err().copied(),
+            self.recorder_supported.err(),
+            self.media_type.err(),
+            self.physically_blank.err(),
+        ]
+        .into_iter()
+        .flatten()
+    }
+
+    fn any_error(&self, codes: &[Hresult]) -> bool {
+        self.errors().any(|e| codes.contains(&e))
+    }
+
+    /// The owner's name, when another app holds the drive and says who.
+    fn owner(&self) -> Option<String> {
+        named(self.exclusive_owner.as_ref().ok().cloned())
+    }
+}
+
+fn named(owner: Option<String>) -> Option<String> {
+    owner.map(|o| o.trim().to_owned()).filter(|o| !o.is_empty())
+}
+
+const FINISHING: [Hresult; 4] = [
+    E_IMAPI_RECORDER_MEDIA_BUSY,
+    E_IMAPI_RECORDER_MEDIA_FORMAT_IN_PROGRESS,
+    E_IMAPI_DF2RAW_WRITE_IN_PROGRESS,
+    // Seen while a disc spins up; the next poll reads it properly.
+    E_IMAPI_RECORDER_MEDIA_BECOMING_READY,
+];
+
+/// The disc status the Burn dialog shows for these readings. In order: who
+/// holds the drive, whether it's busy, whether it can burn audio at all,
+/// then what's in the tray. Only a blank CD-R or CD-RW that every reading
+/// agrees on is ready.
+pub fn disc_status(r: &Readings) -> DiscStatus {
+    if let Some(owner) = r.owner() {
+        return DiscStatus::Busy(BusyReason::InUseBy(Some(owner)));
+    }
+    if r.any_error(&[E_IMAPI_RECORDER_LOCKED]) {
+        return DiscStatus::Busy(BusyReason::InUseBy(None));
+    }
+    if r.any_error(&FINISHING) {
+        return DiscStatus::Busy(BusyReason::Finishing);
+    }
+    // Only a successful FALSE: IsRecorderSupported *errors* for a disc that
+    // isn't blank or a busy drive.
+    if r.recorder_supported == Ok(false) {
+        return DiscStatus::NotSupported(Unsupported::Drive);
+    }
+    if r.any_error(&[E_IMAPI_RECORDER_MEDIA_NO_MEDIA]) || r.media_type == Ok(MEDIA_UNKNOWN) {
+        return DiscStatus::NoDisc;
+    }
+    if r.any_error(&[E_IMAPI_RECORDER_MEDIA_UPSIDE_DOWN]) {
+        return DiscStatus::NotSupported(Unsupported::UpsideDown);
+    }
+    if r.any_error(&[E_IMAPI_RECORDER_MEDIA_WRITE_PROTECTED]) {
+        return DiscStatus::NotSupported(Unsupported::WriteProtected);
+    }
+    // A DVD or BD errors the same "only blank CD-R/RW" way as a used CD, so
+    // the disc's type comes first.
+    let not_a_cd =
+        matches!(r.media_type, Ok(t) if !matches!(t, MEDIA_CDROM | MEDIA_CDR | MEDIA_CDRW));
+    if not_a_cd || r.any_error(&[E_IMAPI_RECORDER_MEDIA_INCOMPATIBLE]) {
+        return DiscStatus::NotSupported(Unsupported::Disc);
+    }
+    if r.physically_blank == Ok(false)
+        || r.media_type == Ok(MEDIA_CDROM)
+        || r.any_error(&[
+            E_IMAPI_DF2RAW_MEDIA_IS_NOT_SUPPORTED,
+            E_IMAPI_DF2RAW_MEDIA_IS_NOT_BLANK,
+        ])
+    {
+        return DiscStatus::NotBlank;
+    }
+    match (r.recorder_supported, r.media_type, r.physically_blank) {
+        (Ok(true), Ok(t @ (MEDIA_CDR | MEDIA_CDRW)), Ok(true)) => DiscStatus::Ready {
+            rewritable: t == MEDIA_CDRW,
+        },
+        // Something IMAPI2 couldn't say: never call it ready.
+        _ => DiscStatus::NotSupported(Unsupported::Disc),
+    }
+}
+
+/// What a failed IMAPI2 call means for burning. `owner` is the drive's
+/// `ExclusiveAccessOwner`, when it was read.
+pub fn drive_error(hr: Hresult, owner: Option<String>) -> DriveError {
+    match hr {
+        E_IMAPI_RECORDER_MEDIA_NO_MEDIA => DriveError::NoDisc,
+        E_IMAPI_DF2RAW_MEDIA_IS_NOT_BLANK | E_IMAPI_DF2RAW_MEDIA_IS_NOT_SUPPORTED => {
+            DriveError::NotBlank
+        }
+        E_IMAPI_RECORDER_MEDIA_UPSIDE_DOWN => DriveError::UpsideDown,
+        E_IMAPI_RECORDER_MEDIA_WRITE_PROTECTED => DriveError::WriteProtected,
+        E_IMAPI_RECORDER_LOCKED => DriveError::InUseBy(named(owner)),
+        h if FINISHING.contains(&h) => DriveError::Busy,
+        E_IMAPI_LOSS_OF_STREAMING => DriveError::Underrun,
+        E_DEV_NOT_EXIST | E_NO_SUCH_DEVICE | E_DEVICE_NOT_CONNECTED => DriveError::Disconnected,
+        other => DriveError::Unknown(other),
+    }
+}
+
+/// The drive's name from its vendor and product ids, which IMAPI2 pads
+/// with spaces: "MATSHITA UJ240AS".
+pub fn display_name(vendor: &str, product: &str) -> String {
+    let name = [vendor.trim(), product.trim()]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if name.is_empty() {
+        "CD drive".to_owned()
+    } else {
+        name
+    }
+}
+
+/// The drive letter, with its colon, from `VolumePathNames` ("H:\"). A
+/// drive mounted only in a folder has none.
+pub fn drive_letter(paths: &[String]) -> Option<String> {
+    paths.iter().find_map(|p| {
+        let mut chars = p.chars();
+        match (chars.next(), chars.next(), chars.as_str()) {
+            (Some(l), Some(':'), "\\" | "") if l.is_ascii_alphabetic() => {
+                Some(format!("{}:", l.to_ascii_uppercase()))
+            }
+            _ => None,
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The readings of the probe's blank 80-minute CD-R
+    /// (`logs/status-blank-cdr.txt` on `probe/imapi2-real-drive`).
+    fn blank_cdr() -> Readings {
+        Readings {
+            exclusive_owner: Ok(String::new()),
+            recorder_supported: Ok(true),
+            media_type: Ok(MEDIA_CDR),
+            physically_blank: Ok(true),
+        }
+    }
+
+    #[test]
+    fn a_blank_cdr_is_ready() {
+        assert_eq!(
+            disc_status(&blank_cdr()),
+            DiscStatus::Ready { rewritable: false }
+        );
+    }
+
+    #[test]
+    fn a_blank_cdrw_is_ready_and_rewritable() {
+        let r = Readings {
+            media_type: Ok(MEDIA_CDRW),
+            ..blank_cdr()
+        };
+        assert_eq!(disc_status(&r), DiscStatus::Ready { rewritable: true });
+    }
+
+    #[test]
+    fn a_finished_audio_cd_is_not_blank() {
+        // logs/status-finished-audio-cd.txt
+        let r = Readings {
+            recorder_supported: Err(0xC0AA_0607),
+            media_type: Ok(MEDIA_CDROM),
+            physically_blank: Ok(false),
+            ..blank_cdr()
+        };
+        assert_eq!(disc_status(&r), DiscStatus::NotBlank);
+    }
+
+    #[test]
+    fn not_physically_blank_is_not_blank() {
+        let r = Readings {
+            physically_blank: Ok(false),
+            ..blank_cdr()
+        };
+        assert_eq!(disc_status(&r), DiscStatus::NotBlank);
+    }
+
+    #[test]
+    fn recorder_supported_erroring_not_supported_media_is_not_blank() {
+        let r = Readings {
+            recorder_supported: Err(0xC0AA_0607),
+            physically_blank: Err(0x8000_4005),
+            ..blank_cdr()
+        };
+        assert_eq!(disc_status(&r), DiscStatus::NotBlank);
+    }
+
+    #[test]
+    fn a_drive_still_finishing_a_killed_burn_is_busy() {
+        // logs/status-after-killed-burn.txt
+        let r = Readings {
+            recorder_supported: Err(0xC0AA_0207),
+            ..blank_cdr()
+        };
+        assert_eq!(disc_status(&r), DiscStatus::Busy(BusyReason::Finishing));
+    }
+
+    #[test]
+    fn only_a_successful_false_means_the_drive_cant_burn_audio() {
+        let r = Readings {
+            recorder_supported: Ok(false),
+            ..blank_cdr()
+        };
+        assert_eq!(
+            disc_status(&r),
+            DiscStatus::NotSupported(Unsupported::Drive)
+        );
+        let unknown = Readings {
+            recorder_supported: Err(0x8000_4005),
+            ..blank_cdr()
+        };
+        assert_ne!(
+            disc_status(&unknown),
+            DiscStatus::NotSupported(Unsupported::Drive)
+        );
+    }
+
+    #[test]
+    fn another_app_holding_the_drive_is_busy_and_named() {
+        let r = Readings {
+            exclusive_owner: Ok("Windows Media Player".into()),
+            recorder_supported: Err(0xC0AA_0210),
+            ..blank_cdr()
+        };
+        assert_eq!(
+            disc_status(&r),
+            DiscStatus::Busy(BusyReason::InUseBy(Some("Windows Media Player".into())))
+        );
+    }
+
+    #[test]
+    fn a_locked_drive_without_an_owner_name_is_in_use_by_another_app() {
+        let r = Readings {
+            exclusive_owner: Ok(String::new()),
+            recorder_supported: Err(0xC0AA_0210),
+            ..blank_cdr()
+        };
+        assert_eq!(disc_status(&r), DiscStatus::Busy(BusyReason::InUseBy(None)));
+        let unreadable_owner = Readings {
+            exclusive_owner: Err(0xC0AA_0210),
+            media_type: Err(0xC0AA_0210),
+            ..blank_cdr()
+        };
+        assert_eq!(
+            disc_status(&unreadable_owner),
+            DiscStatus::Busy(BusyReason::InUseBy(None))
+        );
+    }
+
+    #[test]
+    fn an_empty_tray_is_no_disc() {
+        let r = Readings {
+            media_type: Err(0xC0AA_0202),
+            physically_blank: Err(0xC0AA_0202),
+            ..blank_cdr()
+        };
+        assert_eq!(disc_status(&r), DiscStatus::NoDisc);
+        let unknown_type = Readings {
+            media_type: Ok(MEDIA_UNKNOWN),
+            physically_blank: Ok(false),
+            ..blank_cdr()
+        };
+        assert_eq!(disc_status(&unknown_type), DiscStatus::NoDisc);
+    }
+
+    #[test]
+    fn an_empty_tray_is_no_disc_though_the_writer_calls_it_not_blank() {
+        // `disc-info status` on the UJ240AS with its tray empty.
+        let r = Readings {
+            exclusive_owner: Ok(String::new()),
+            recorder_supported: Err(0xC0AA_0607),
+            media_type: Err(0xC0AA_0202),
+            physically_blank: Err(0xC0AA_0202),
+        };
+        assert_eq!(disc_status(&r), DiscStatus::NoDisc);
+    }
+
+    #[test]
+    fn a_dvd_is_a_disc_burnarr_cant_burn_to() {
+        // IMAPI_MEDIA_TYPE_DVDPLUSR = 6
+        let r = Readings {
+            recorder_supported: Err(0xC0AA_0607),
+            media_type: Ok(6),
+            physically_blank: Ok(true),
+            ..blank_cdr()
+        };
+        assert_eq!(disc_status(&r), DiscStatus::NotSupported(Unsupported::Disc));
+        let incompatible = Readings {
+            media_type: Err(0xC0AA_0203),
+            physically_blank: Err(0xC0AA_0203),
+            ..blank_cdr()
+        };
+        assert_eq!(
+            disc_status(&incompatible),
+            DiscStatus::NotSupported(Unsupported::Disc)
+        );
+    }
+
+    #[test]
+    fn upside_down_and_write_protected_discs_are_not_supported() {
+        let upside_down = Readings {
+            media_type: Err(0xC0AA_0204),
+            ..blank_cdr()
+        };
+        assert_eq!(
+            disc_status(&upside_down),
+            DiscStatus::NotSupported(Unsupported::UpsideDown)
+        );
+        let protected = Readings {
+            physically_blank: Err(0xC0AA_0209),
+            ..blank_cdr()
+        };
+        assert_eq!(
+            disc_status(&protected),
+            DiscStatus::NotSupported(Unsupported::WriteProtected)
+        );
+    }
+
+    #[test]
+    fn unrecognised_errors_never_read_as_ready() {
+        let r = Readings {
+            physically_blank: Err(0x8000_4005),
+            ..blank_cdr()
+        };
+        assert_eq!(disc_status(&r), DiscStatus::NotSupported(Unsupported::Disc));
+    }
+
+    #[test]
+    fn imapi_errors_map_to_drive_errors() {
+        let cases = [
+            (0xC0AA_0202, DriveError::NoDisc),
+            (0xC0AA_0606, DriveError::NotBlank),
+            (0xC0AA_0607, DriveError::NotBlank),
+            (0xC0AA_0204, DriveError::UpsideDown),
+            (0xC0AA_0209, DriveError::WriteProtected),
+            (0xC0AA_0207, DriveError::Busy),
+            (0xC0AA_0600, DriveError::Busy),
+            (0xC0AA_0300, DriveError::Underrun),
+            (0x8007_048F, DriveError::Disconnected),
+            (0x8000_4005, DriveError::Unknown(0x8000_4005)),
+        ];
+        for (hr, error) in cases {
+            assert_eq!(drive_error(hr, None), error, "{hr:#010x}");
+        }
+    }
+
+    #[test]
+    fn a_locked_drive_error_names_its_owner() {
+        assert_eq!(
+            drive_error(0xC0AA_0210, Some("Nero".into())),
+            DriveError::InUseBy(Some("Nero".into()))
+        );
+        assert_eq!(
+            drive_error(0xC0AA_0210, Some(String::new())),
+            DriveError::InUseBy(None)
+        );
+    }
+
+    #[test]
+    fn display_names_drop_imapis_padding() {
+        assert_eq!(
+            display_name("MATSHITA", "UJ240AS         "),
+            "MATSHITA UJ240AS"
+        );
+        assert_eq!(display_name("  ", "Slim Writer "), "Slim Writer");
+        assert_eq!(display_name("", ""), "CD drive");
+    }
+
+    #[test]
+    fn the_drive_letter_is_the_first_volume_path_without_its_backslash() {
+        assert_eq!(drive_letter(&[r"H:\".into()]), Some("H:".into()));
+        assert_eq!(
+            drive_letter(&[r"C:\mnt\cd\".into(), r"E:\".into()]),
+            Some("E:".into())
+        );
+        assert_eq!(drive_letter(&[]), None);
+    }
+}
