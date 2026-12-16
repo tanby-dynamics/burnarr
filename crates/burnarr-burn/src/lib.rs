@@ -11,6 +11,8 @@ mod cache;
 mod convert;
 mod drive;
 mod fake;
+#[cfg(windows)]
+pub mod imapi;
 mod job;
 mod progress;
 mod setup;
@@ -29,8 +31,8 @@ pub use snapshot::{BurnSnapshot, SnapshotTrack};
 
 /// The drives the app burns to. Debug builds run with
 /// `BURNARR_FAKE_DRIVE=1` get one fake drive, E:, that takes about half a
-/// minute to "write" a disc. Real drives come through IMAPI2 (#36); until
-/// then there are none.
+/// minute to "write" a disc. Otherwise it's the real drives: through IMAPI2
+/// on Windows, none elsewhere yet.
 pub fn drives() -> Arc<dyn DriveList> {
     let fake =
         cfg!(debug_assertions) && std::env::var_os("BURNARR_FAKE_DRIVE").is_some_and(|v| v == "1");
@@ -41,6 +43,16 @@ pub fn drives() -> Arc<dyn DriveList> {
                 .with_delay(std::time::Duration::from_millis(40)),
         ]))
     } else {
-        Arc::new(NoDrives)
+        real_drives()
     }
+}
+
+#[cfg(windows)]
+fn real_drives() -> Arc<dyn DriveList> {
+    Arc::new(imapi::ImapiDrives)
+}
+
+#[cfg(not(windows))]
+fn real_drives() -> Arc<dyn DriveList> {
+    Arc::new(NoDrives)
 }
