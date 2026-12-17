@@ -9,6 +9,7 @@ use gpui::{App, Context, Focusable, KeyBinding, Pixels, Point, Window, actions, 
 use crate::about::{self, AboutDialog};
 
 use super::project_file::{NewProject, OpenProject, SaveProject, SaveProjectAs};
+use super::settings::OpenSettings;
 use super::{AddFolder, AddTracks, MainWindow, MoveDown, MoveUp, Remove, SelectAll, secondary};
 
 actions!(
@@ -45,7 +46,10 @@ pub fn bind_keys(cx: &mut App) {
 impl MainWindow {
     /// Whether a modal is open: the menus and app shortcuts are inert.
     pub(super) fn modal_open(&self, window: &Window) -> bool {
-        window.has_active_prompt() || self.is_locked() || self.about.is_some()
+        window.has_active_prompt()
+            || self.is_locked()
+            || self.about.is_some()
+            || self.settings_dialog.is_some()
     }
 
     /// Help › About Burnarr…: opens the About dialog with Close focused.
@@ -83,6 +87,7 @@ impl MainWindow {
             .item(MenuItem::new("Add tracks…", AddTracks).shortcut("CTRL+O"))
             .item(MenuItem::new("Add folder…", AddFolder))
             .separator()
+            .item(MenuItem::new("Settings…", OpenSettings).shortcut("CTRL+,"))
             .item(MenuItem::new("Exit", Exit).shortcut("ALT+F4"));
         let edit = Menu::new("Edit")
             .item(MenuItem::new("Select all", SelectAll).shortcut("CTRL+A"))
@@ -175,6 +180,7 @@ impl MainWindow {
         // Burn… and Ctrl+B open the Burn dialog, unless Burn is off.
         .on_action(cx.listener(|this, _: &Burn, window, cx| this.open_burn_dialog(window, cx)))
         .on_action(cx.listener(|this, _: &About, window, cx| this.open_about(window, cx)))
+        .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.open_settings(window, cx)))
     }
 }
 
@@ -323,6 +329,7 @@ mod tests {
                 "Add tracks… CTRL+O",
                 "Add folder…",
                 "--",
+                "Settings… CTRL+,",
                 "Exit ALT+F4",
             ]
         );
