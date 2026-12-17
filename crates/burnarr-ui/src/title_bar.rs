@@ -130,6 +130,12 @@ impl RenderOnce for TitleBar {
     }
 }
 
+/// A window control, which the platform's hit test answers for (Windows:
+/// `HTMINBUTTON`, `HTMAXBUTTON`, `HTCLOSE`), so it needs no click handler.
+///
+/// It must occlude: GPUI reports the first control area under the mouse in
+/// paint order, and the bar's own `Drag` area is painted first, so without
+/// it every button would hit-test as the caption and only drag the window.
 fn control(id: &'static str, icon: Icon, area: WindowControlArea) -> impl IntoElement {
     div()
         .id(ElementId::Name(id.into()))
@@ -139,6 +145,7 @@ fn control(id: &'static str, icon: Icon, area: WindowControlArea) -> impl IntoEl
         .justify_center()
         .w(size::TARGET_MIN)
         .h_full()
+        .occlude()
         .window_control_area(area)
         .hover(|style| style.bg(color::DENIM_600))
         .child(
