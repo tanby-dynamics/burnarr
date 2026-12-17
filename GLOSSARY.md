@@ -51,3 +51,21 @@ _Avoid_: Write, record (in UI copy)
 **Cache**:
 The temporary folder of one **Burn's** converted audio, one file per **Track**, made before the **Disc** is touched and deleted when the Burn dialog closes.
 _Avoid_: Temp files, image (the image is what the **Drive** builds from the cache)
+
+### Keeping Burnarr up to date
+
+**Release**:
+A published version of Burnarr, with its own version number and installer.
+_Avoid_: Build, drop
+
+**Update**:
+A **Release** newer than the version of Burnarr that is running. Burnarr tells the user about an Update; the user downloads and installs it themselves.
+_Avoid_: Upgrade, patch, new version (in UI copy, say "Burnarr 0.3.0 is available")
+
+**Skipped version**:
+An **Update** the user chose not to hear about again. Burnarr stays quiet about it when it starts, until a newer **Release** comes out; checking by hand still reports it.
+_Avoid_: Ignored version, dismissed update
+
+**Settings**:
+The user's preferences for Burnarr itself, kept apart from any **Project**, such as whether to check for **Updates** when Burnarr starts.
+_Avoid_: Options, preferences, config
