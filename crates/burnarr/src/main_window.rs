@@ -16,8 +16,8 @@ use burnarr_project::{
     Problem, Project, ReadState, Selection, Track, TrackId, layout,
 };
 use burnarr_ui::{
-    Alert, BurnButton, Button, Icon, IconButton, MenuState, Meter, MeterState, Segmented,
-    ToolbarGroup, TrackedText, WindowFrame,
+    Alert, BurnButton, Button, Icon, IconButton, MenuState, Meter, MeterState, Scrollbar,
+    Segmented, ToolbarGroup, TrackedText, WindowFrame,
     tokens::{color, focus, font, radius, shadow, size, space, typography},
 };
 use gpui::{
@@ -1074,6 +1074,8 @@ impl MainWindow {
                     head_label("Length"),
                 )
                 .flex_none()
+                // Over the rows, not the scrollbar beside them.
+                .pr(space::S3 + Scrollbar::WIDTH)
                 .pt(px(6.))
                 .pb(px(10.))
                 .border_b_1()
@@ -1081,17 +1083,24 @@ impl MainWindow {
             )
             .child(
                 div()
-                    .id("tracks")
-                    .role(Role::ListBox)
-                    .aria_label("Tracks")
-                    .aria_row_count(count)
                     .flex()
-                    .flex_col()
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
-                    .children(rows),
+                    .child(
+                        div()
+                            .id("tracks")
+                            .role(Role::ListBox)
+                            .aria_label("Tracks")
+                            .aria_row_count(count)
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.scroll)
+                            .children(rows),
+                    )
+                    .child(Scrollbar::for_scroll("tracks-scrollbar", &self.scroll)),
             )
             .child(dropzone(lit))
     }

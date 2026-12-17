@@ -20,6 +20,7 @@ mod menu;
 mod meter;
 mod modal;
 mod prompt;
+mod scrollbar;
 mod segmented;
 mod select;
 mod text;
@@ -53,6 +54,7 @@ pub use modal::{
     Dismiss, FocusNextControl, FocusPreviousControl, MODAL_CONTEXT, ModalOverlay, bind_modal_keys,
 };
 pub use prompt::{AnswerStyle, Arrangement, PromptView, install_prompts};
+pub use scrollbar::Scrollbar;
 pub use segmented::Segmented;
 pub use select::ReadoutSelect;
 pub use text::{Glow, TrackedText};

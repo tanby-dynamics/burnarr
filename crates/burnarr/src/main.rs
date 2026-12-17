@@ -8,8 +8,12 @@ mod project_io;
 mod skipped;
 mod track_io;
 
-// The build script's notice generator, compiled again here so `cargo test`
-// covers it.
+// The build script's icon and notice generators, compiled again here so
+// `cargo test` covers them.
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../build/app_icon.rs"]
+mod app_icon;
 #[cfg(test)]
 #[allow(dead_code)]
 #[path = "../build/notices.rs"]
