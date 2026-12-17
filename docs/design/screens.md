@@ -25,7 +25,7 @@ Menus: the title bar's menu bar draws its own dropdowns (`.menu`), each item a v
 
 | Menu | Items (shortcut) |
 |---|---|
-| File | New project (CTRL+N), Open project… (CTRL+SHIFT+O) · Save (CTRL+S), Save as… (CTRL+SHIFT+S) · Add tracks… (CTRL+O), Add folder… · Exit (ALT+F4) |
+| File | New project (CTRL+N), Open project… (CTRL+SHIFT+O) · Save (CTRL+S), Save as… (CTRL+SHIFT+S) · Add tracks… (CTRL+O), Add folder… · Settings… (CTRL+,), Exit (ALT+F4) |
 | Edit | Select all (CTRL+A) · Move up (ALT+↑), Move down (ALT+↓) · Remove (DEL, red) |
 | Disc | Burn… (CTRL+B) |
 | Help | About Burnarr… |
@@ -157,11 +157,23 @@ The well's notices, in order: Burnarr's own licence (MIT); the SIL Open Font Lic
 
 Close or Escape closes the dialog and gives focus back to the main window.
 
+## Settings dialog
+
+File › Settings… (CTRL+,) opens a [dialog](components.md#dialog) over the main window, with the usual scrim, inertness and focus rules ([Dialogs](patterns.md#dialogs)). Settings are Burnarr's own preferences, kept apart from any project in `settings.json` (`%APPDATA%\Burnarr` on Windows).
+
+| Region | Contents |
+|---|---|
+| Header | Title "Settings", cyan, no icon. `.dialog--sm`: it holds one option. |
+| Body | One [checkbox](components.md#form-controls), "Check for updates when Burnarr starts", focused when the dialog opens. It shows the saved choice, ticked unless the user turned it off. |
+| Footer | **Cancel**, then **OK** (primary). |
+
+Changes apply on OK, which saves them and closes the dialog; Cancel or Escape closes it and drops them. If the save fails, a [prompt](components.md#prompts) titled "Couldn't save Settings" gives the reason and says Burnarr will use the new Settings until it closes, with one button, **Back to Settings**; the dialog stays open behind it, so OK can be tried again.
+
 ## Screens not designed yet
 
 When designing these, follow the [steps in the README](README.md#designing-a-new-ui) and add them here:
 
 - Track details editor (title, artist for CD-Text; F2).
-- Settings (tabs: Burning, Audio, Drives).
+- More Settings (tabs: Burning, Audio, Drives), growing the Settings dialog.
 - Erase disc confirm and progress.
 - First-run / no drives found.

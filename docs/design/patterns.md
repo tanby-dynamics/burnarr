@@ -34,6 +34,7 @@ Minimum window size is 960×640. Content regions wrap (`flex-wrap`) rather than 
 - Simple questions (save changes, confirms) are [prompts](components.md#prompts).
 - One primary action per dialog, rightmost in the footer. In the Burn dialog that action is the Burn button; everywhere else it is a primary or destructive button.
 - A dialog that only tells (About) has one action, **Close**, as its primary button, and Escape does the same. Long reference text, such as licence notices, scrolls inside a `.well` so the dialog keeps its header and footer on screen.
+- A dialog of options (Settings) changes nothing until **OK** (primary); **Cancel** and Escape drop the changes. If OK can't save them, a prompt says why and the dialog stays open, so OK can be tried again.
 - The footer's left side states the current situation or why the primary action is disabled.
 - A dialog may change body content through phases (setup → in progress → done) instead of opening another dialog; keep the header and footer in place and change their text.
 
