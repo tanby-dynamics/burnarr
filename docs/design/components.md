@@ -208,7 +208,7 @@ A prompt is a `.dialog--sm` for one short question with two or three answers: "S
 - Header: the level's icon (info, warning, or error in red for a critical prompt) and the question as the title. No close button; Escape and Cancel close it.
 - Body: the detail, if any, in `type-body` `text-body`. With no detail there is no body, and the footer has no top border.
 - Footer: the answers, right-aligned in the order given, with the main answer (the prompt's OK) last as a primary button. In a critical prompt that can be cancelled (a destructive confirm) that answer is a danger button and Cancel takes the first focus; otherwise the main answer does.
-- Keys: Tab and Shift+Tab go round the answers and never leave the prompt; Enter or Space presses the focused one; Escape is Cancel. A prompt with a single answer ("OK") takes Escape as that answer.
+- Keys: Tab and Shift+Tab go round the answers and never leave the prompt; Enter or Space presses the focused one; Escape is Cancel. A prompt with a single answer ("Close") takes Escape as that answer.
 
 ## Empty state
 

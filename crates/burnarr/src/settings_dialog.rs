@@ -1,4 +1,4 @@
-//! File › Settings…: Burnarr's own Settings, changed on OK.
+//! File › Settings…: Burnarr's own Settings, changed on Save.
 
 use burnarr_ui::{Button, Check, Dialog, ModalOverlay};
 use gpui::{
@@ -10,7 +10,7 @@ use crate::settings::Settings;
 
 /// What the Settings dialog asks of its owner.
 pub enum SettingsEvent {
-    /// OK: save these Settings. The owner closes the dialog once they're
+    /// Save: save these Settings. The owner closes the dialog once they're
     /// saved, and leaves it open if the save failed.
     Confirm(Settings),
     /// Cancel or Escape: the changes go.
@@ -30,7 +30,7 @@ pub struct SettingsDialog {
     check_focus: FocusHandle,
     check_now_focus: FocusHandle,
     cancel_focus: FocusHandle,
-    ok_focus: FocusHandle,
+    save_focus: FocusHandle,
 }
 
 impl SettingsDialog {
@@ -41,7 +41,7 @@ impl SettingsDialog {
             check_focus: cx.focus_handle(),
             check_now_focus: cx.focus_handle(),
             cancel_focus: cx.focus_handle(),
-            ok_focus: cx.focus_handle(),
+            save_focus: cx.focus_handle(),
         }
     }
 
@@ -63,7 +63,7 @@ impl SettingsDialog {
         cx.notify();
     }
 
-    fn ok(&mut self, cx: &mut Context<Self>) {
+    fn save(&mut self, cx: &mut Context<Self>) {
         cx.emit(SettingsEvent::Confirm(self.settings.clone()));
     }
 
@@ -130,11 +130,11 @@ impl Render for SettingsDialog {
                 ),
             )
             .action(
-                div().debug_selector(|| "settings-ok".into()).child(
-                    Button::primary("settings-ok", "OK")
-                        .focus(&self.ok_focus)
+                div().debug_selector(|| "settings-save".into()).child(
+                    Button::primary("settings-save", "Save")
+                        .focus(&self.save_focus)
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.ok(cx);
+                            this.save(cx);
                             cx.stop_propagation();
                         })),
                 ),
@@ -150,7 +150,7 @@ impl Render for SettingsDialog {
                         self.check_focus.clone(),
                         self.check_now_focus.clone(),
                         self.cancel_focus.clone(),
-                        self.ok_focus.clone(),
+                        self.save_focus.clone(),
                     ])
                     .on_dismiss(move |_, cx| {
                         view.update(cx, |this, cx| this.cancel(cx)).ok();

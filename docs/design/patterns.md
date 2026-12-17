@@ -34,7 +34,8 @@ Minimum window size is 960×640. Content regions wrap (`flex-wrap`) rather than 
 - Simple questions (save changes, confirms) are [prompts](components.md#prompts).
 - One primary action per dialog, rightmost in the footer. In the Burn dialog that action is the Burn button; everywhere else it is a primary or destructive button.
 - A dialog that only tells (About) has one action, **Close**, as its primary button, and Escape does the same. Long reference text, such as licence notices, scrolls inside a `.well` so the dialog keeps its header and footer on screen.
-- A dialog of options (Settings) changes nothing until **OK** (primary); **Cancel** and Escape drop the changes. If OK can't save them, a prompt says why and the dialog stays open, so OK can be tried again.
+- A dialog of options (Settings) changes nothing until **Save** (primary); **Cancel** and Escape drop the changes. If Save fails, a prompt says why and the dialog stays open, so Save can be tried again.
+- A prompt that only tells (a result, an error with nothing to retry) closes with **Close**, as About does.
 - The footer's left side states the current situation or why the primary action is disabled.
 - A dialog may change body content through phases (setup → in progress → done) instead of opening another dialog; keep the header and footer in place and change their text.
 
@@ -209,9 +210,9 @@ Check every new UI against all of these.
 
 Burnarr talks like a good tape deck manual: short, plain, a little warm. The retro is in the look, not in jokes.
 
-- **Sentence case** everywhere, except `.label` text (uppercase via CSS, written in sentence case in the source), badges, and "BURN".
-- **Buttons are verbs**: "Add tracks", "Erase disc", "Back to project". Not "OK", "Yes", "Submit".
-- **Errors** say what happened and what to do, as a title and a body: "Burn failed at 61% · this CD-R can't be used" over "The drive ran out of audio to write (buffer underrun). Try a slower write speed or another disc." No blame, no codes unless there's nothing else (then `0xC0AA0301`: `0x` and 8 uppercase hex digits).
+- **Sentence case** everywhere, except `.label` text (uppercase via CSS, written in sentence case in the source), badges, and "BURN". Glossary terms the docs capitalise (Settings, Update, Release) are lowercase in UI copy like any other word: "Couldn't save settings", "Check for updates". Only the start of a title, label or menu item is capitalised, so the dialog's title and its menu item read "Settings" and "Settings…"; Burnarr is always capitalised.
+- **Buttons are verbs**: "Add tracks", "Erase disc", "Back to project", "Save", "Close". Not "OK", "Yes", "Submit", "Not now".
+- **Errors** say what happened and what to do, as a title and a body: "Burn failed at 61% · this CD-R can't be used" over "The drive ran out of audio to write (buffer underrun). Try a slower write speed or another disc." No blame, no codes unless there's nothing else (then `0xC0AA0301`: `0x` and 8 uppercase hex digits). Never show an error's raw text (an OS message, an HTTP status, a library's wording): map it to a sentence, and send the raw text to stderr.
 - **Disabled reasons** say what will make it work: "Insert a blank CD-R in drive E:".
 - **Numbers**: times as `mm:ss` with leading zeros (`04:17`, `61:24`; hours as `h:mm:ss`); speeds as `48×`; sizes in MB; percentages without decimals.
 - **Separators**: a middle dot with spaces (` · `) between facts on one line.

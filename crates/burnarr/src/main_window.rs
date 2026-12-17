@@ -7,6 +7,8 @@ mod burn;
 mod menus;
 mod project_file;
 mod settings;
+#[cfg(test)]
+mod test_support;
 mod update;
 
 pub use burn::BurnSetup;

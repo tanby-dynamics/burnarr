@@ -14,20 +14,45 @@ pub struct Release {
     pub url: String,
 }
 
-/// Why the latest Release couldn't be found: whole sentences for the
-/// user, saying what to do next, shown under "Couldn't check for updates".
+/// Why the latest Release couldn't be found.
+///
+/// [`message`](Self::message) is for the user: whole sentences saying what
+/// happened and what to do next, shown under "Couldn't check for updates",
+/// with no codes or library text. `Display` adds the raw detail (an HTTP
+/// status, a network error) for stderr.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CheckError(String);
+pub struct CheckError {
+    message: String,
+    detail: Option<String>,
+}
 
 impl CheckError {
     pub fn new(message: impl Into<String>) -> Self {
-        Self(message.into())
+        Self {
+            message: message.into(),
+            detail: None,
+        }
+    }
+
+    /// Keeps `detail`, the raw cause, for stderr only.
+    pub fn with_detail(mut self, detail: impl fmt::Display) -> Self {
+        self.detail = Some(detail.to_string());
+        self
+    }
+
+    /// What to show the user.
+    pub fn message(&self) -> &str {
+        &self.message
     }
 }
 
 impl fmt::Display for CheckError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(&self.message)?;
+        if let Some(detail) = &self.detail {
+            write!(f, " ({detail})")?;
+        }
+        Ok(())
     }
 }
 
@@ -79,14 +104,16 @@ impl ReleaseSource for GitHubReleases {
             .header("User-Agent", &self.user_agent)
             .header("Accept", "application/vnd.github+json")
             .call()
-            .map_err(|e| CheckError::new(format!(
-                    "Burnarr couldn't reach GitHub ({e}). Check your internet connection, then try again."
-                )))?;
+            .map_err(|e| {
+                CheckError::new(
+                    "Burnarr couldn't reach GitHub. \
+                     Check your internet connection, then try again.",
+                )
+                .with_detail(e)
+            })?;
         let status = response.status().as_u16();
         let body = response.body_mut().read_to_string().map_err(|e| {
-            CheckError::new(format!(
-                "GitHub's answer couldn't be read ({e}). Try again later."
-            ))
+            CheckError::new("GitHub's answer was cut off. Try again later.").with_detail(e)
         })?;
         read_response(status, &body)
     }
@@ -100,18 +127,18 @@ pub fn read_response(status: u16, body: &str) -> Result<Option<Release>, CheckEr
         404 => Ok(None),
         403 | 429 => Err(CheckError::new(
             "GitHub is limiting how often it can be asked. Try again in an hour.",
-        )),
-        status => Err(CheckError::new(format!(
-            "GitHub answered with HTTP status {status}. Try again later."
-        ))),
+        )
+        .with_detail(format_args!("HTTP status {status}"))),
+        status => Err(
+            CheckError::new("GitHub couldn't answer just now. Try again later.")
+                .with_detail(format_args!("HTTP status {status}")),
+        ),
     }
 }
 
 fn parse_release(body: &str) -> Result<Release, CheckError> {
     let not_understood = |why: &str| {
-        CheckError::new(format!(
-            "GitHub's answer wasn't understood ({why}). Try again later."
-        ))
+        CheckError::new("GitHub's answer wasn't understood. Try again later.").with_detail(why)
     };
     let json: Value = serde_json::from_str(body).map_err(|e| not_understood(&e.to_string()))?;
     let tag = json["tag_name"]
@@ -200,16 +227,20 @@ mod tests {
     #[test]
     fn a_rate_limit_is_an_error() {
         let error = read_response(403, r#"{"message":"API rate limit exceeded"}"#).unwrap_err();
-        assert!(
-            error.to_string().contains("Try again in an hour"),
-            "{error}"
+        assert_eq!(
+            error.message(),
+            "GitHub is limiting how often it can be asked. Try again in an hour."
         );
     }
 
     #[test]
-    fn other_statuses_are_errors() {
+    fn other_statuses_are_errors_whose_code_is_kept_off_the_message() {
         let error = read_response(502, "").unwrap_err();
-        assert!(error.to_string().contains("502"), "{error}");
+        assert_eq!(
+            error.message(),
+            "GitHub couldn't answer just now. Try again later."
+        );
+        assert!(error.to_string().contains("502"), "for stderr: {error}");
     }
 
     #[test]
@@ -221,12 +252,12 @@ mod tests {
             r#"{"tag_name":"v1.0.0"}"#,
         ] {
             let error = read_response(200, body).unwrap_err();
-            assert!(
-                error
-                    .to_string()
-                    .starts_with("GitHub's answer wasn't understood"),
-                "{body}: {error}"
+            assert_eq!(
+                error.message(),
+                "GitHub's answer wasn't understood. Try again later.",
+                "{body}"
             );
+            assert!(error.to_string().len() > error.message().len(), "{error}");
         }
     }
 }

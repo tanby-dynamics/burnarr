@@ -3,12 +3,12 @@
 
 mod about;
 mod burn_dialog;
+mod installer_commands;
 mod main_window;
 mod project_io;
 mod settings;
 mod settings_dialog;
 mod settings_io;
-mod setup;
 mod skipped;
 mod track_io;
 
@@ -47,7 +47,7 @@ fn main() {
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    if let Some(code) = setup::run(&args, &settings_io::settings_io()) {
+    if let Some(code) = installer_commands::run(&args, &settings_io::settings_io()) {
         std::process::exit(code);
     }
 

@@ -53,7 +53,7 @@ It lands in `target\installer\`. (A machine-wide Inno Setup is under `${env:Prog
 
 It installs per-user to `%LOCALAPPDATA%\Programs\Burnarr` with no admin prompt, and offers Inno's "Install for all users". It adds a Start menu shortcut, an optional desktop shortcut, the `.burn` association and an Add/Remove Programs entry. Uninstalling removes all of that and leaves `%APPDATA%\Burnarr` alone.
 
-Its "Check for updates when Burnarr starts" box appears only while `settings.json` holds no `check_for_updates` key, so an upgrade doesn't ask again. Setup runs Burnarr itself to read and write that key (`burnarr.exe --setup-asks-check-for-updates` and `--setup-check-for-updates on|off`, in `crates/burnarr/src/setup.rs`), so the installer and the app share one reading of the file.
+Its "Check for updates when Burnarr starts" box appears only while `settings.json` holds no `check_for_updates` key, so an upgrade doesn't ask again. Setup runs Burnarr itself to read and write that key (`burnarr.exe --setup-asks-check-for-updates` and `--setup-check-for-updates on|off`, in `crates/burnarr/src/installer_commands.rs`), so the installer and the app share one reading of the file.
 
 The script's `AppId` must never change: a new one makes the next installer install a second Burnarr beside the old one instead of upgrading it.
 

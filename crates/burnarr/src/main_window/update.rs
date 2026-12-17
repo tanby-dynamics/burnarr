@@ -73,13 +73,13 @@ impl MainWindow {
     fn run_check(
         &self,
         kind: Check,
-        skipped: Option<String>,
+        skipped: Option<Version>,
         cx: &mut Context<Self>,
     ) -> Task<Result<Outcome, CheckError>> {
         let source = self.updates.source.clone();
         let running = self.updates.running.clone();
         cx.background_spawn(async move {
-            burnarr_update::check(&*source, &running, skipped.as_deref(), kind)
+            burnarr_update::check(&*source, &running, skipped.as_ref(), kind)
         })
     }
 
@@ -116,30 +116,25 @@ impl MainWindow {
         let Some(release) = self.pending_update.take() else {
             return;
         };
-        let (title, detail) = available(&release, &self.updates.running);
-        let answer = window.prompt(
-            PromptLevel::Info,
-            &title,
-            Some(&detail),
-            &[
-                PromptButton::new(SKIP),
-                PromptButton::cancel("Not now"),
-                PromptButton::ok(DOWNLOAD),
-            ],
+        let answer = ask_about(
+            &release,
+            &self.updates.running,
+            Answer::AT_STARTUP,
+            window,
             cx,
         );
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(answer) = answer.await else {
+            let Some(answer) = answer.await else {
                 return;
             };
             this.update_in(cx, |this, window, cx| match answer {
-                0 => {
+                Answer::Skip => {
                     let mut settings = this.settings().clone();
-                    settings.skipped_version = Some(release.version.to_string());
-                    this.save_settings_or_say(settings, "OK", window, cx);
+                    settings.skipped_version = Some(release.version.clone());
+                    this.save_settings_or_say(settings, CLOSE, window, cx);
                 }
-                2 => cx.open_url(&release.url),
-                _ => {}
+                Answer::Download => cx.open_url(&release.url),
+                Answer::Later | Answer::Close => {}
             })
             .ok();
         })
@@ -179,16 +174,10 @@ impl MainWindow {
     ) {
         match outcome {
             Ok(Outcome::Update(release)) => {
-                let (title, detail) = available(&release, &self.updates.running);
-                let answer = window.prompt(
-                    PromptLevel::Info,
-                    &title,
-                    Some(&detail),
-                    &[PromptButton::cancel("Close"), PromptButton::ok(DOWNLOAD)],
-                    cx,
-                );
+                let answer =
+                    ask_about(&release, &self.updates.running, Answer::BY_HAND, window, cx);
                 cx.spawn(async move |_, cx| {
-                    if answer.await == Ok(1) {
+                    if answer.await == Some(Answer::Download) {
                         cx.update(|cx| cx.open_url(&release.url));
                     }
                 })
@@ -196,14 +185,15 @@ impl MainWindow {
             }
             Ok(Outcome::UpToDate) => {
                 let title = format!("Burnarr {} is the latest version", self.updates.running);
-                drop(window.prompt(PromptLevel::Info, &title, None, &["OK"], cx));
+                drop(window.prompt(PromptLevel::Info, &title, None, &[CLOSE], cx));
             }
             Err(error) => {
+                eprintln!("burnarr: couldn't check for updates: {error}");
                 drop(window.prompt(
                     PromptLevel::Warning,
                     "Couldn't check for updates",
-                    Some(&error.to_string()),
-                    &["OK"],
+                    Some(error.message()),
+                    &[CLOSE],
                     cx,
                 ));
             }
@@ -211,17 +201,59 @@ impl MainWindow {
     }
 }
 
-const DOWNLOAD: &str = "Download";
-const SKIP: &str = "Skip this version";
+/// The answers to the Update prompt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Answer {
+    /// Saves the Skipped version.
+    Skip,
+    /// Closes the prompt; the next start asks again.
+    Later,
+    /// Closes the prompt (Check now's, where there's nothing to skip).
+    Close,
+    /// Opens the Release's page.
+    Download,
+}
 
+impl Answer {
+    /// The startup prompt's buttons, in order.
+    const AT_STARTUP: &[Self] = &[Self::Skip, Self::Later, Self::Download];
+    /// Check now's buttons, in order.
+    const BY_HAND: &[Self] = &[Self::Close, Self::Download];
+
+    fn button(self) -> PromptButton {
+        match self {
+            Self::Skip => PromptButton::new("Skip this version"),
+            Self::Later => PromptButton::cancel("Remind me later"),
+            Self::Close => PromptButton::cancel(CLOSE),
+            Self::Download => PromptButton::ok("Download"),
+        }
+    }
+}
+
+/// Shows the Update prompt for `release` with `answers` as its buttons,
+/// resolving to the one chosen.
+fn ask_about(
+    release: &Release,
+    running: &Version,
+    answers: &'static [Answer],
+    window: &mut Window,
+    cx: &mut Context<MainWindow>,
+) -> impl Future<Output = Option<Answer>> + use<> {
+    let (title, detail) = available(release, running);
+    let buttons: Vec<PromptButton> = answers.iter().map(|answer| answer.button()).collect();
+    let chosen = window.prompt(PromptLevel::Info, &title, Some(&detail), &buttons, cx);
+    async move { answers.get(chosen.await.ok()?).copied() }
+}
+
+/// The button that only closes a prompt.
+const CLOSE: &str = "Close";
 #[cfg(test)]
 mod tests {
-    use std::rc::Rc;
+    use burnarr_update::{CheckError, FakeReleaseSource, Release, ReleaseSource, Version};
+    use gpui::{Entity, PromptLevel, TestAppContext, VisualTestContext};
 
-    use burnarr_update::FakeReleaseSource;
-    use gpui::{Entity, Modifiers, PromptLevel, Task, TestAppContext, VisualTestContext};
-
-    use super::super::{MainWindow, TrackIo};
+    use super::super::MainWindow;
+    use super::super::test_support::{click, prompting, shown};
     use crate::settings::fake::FakeSettingsFile;
 
     const PAGE: &str = "https://github.com/tanby-dynamics/burnarr/releases/tag/v0.3.0";
@@ -230,32 +262,12 @@ mod tests {
     fn open_window<'a>(
         cx: &'a mut TestAppContext,
         file: &FakeSettingsFile,
-        source: FakeReleaseSource,
+        source: impl ReleaseSource + 'static,
     ) -> (Entity<MainWindow>, &'a mut VisualTestContext) {
-        cx.update(|cx| {
-            super::super::bind_keys(cx);
-            burnarr_ui::bind_modal_keys(cx);
-            burnarr_ui::bind_menu_keys(cx);
-            burnarr_ui::install_prompts(cx);
-        });
-        let io = TrackIo {
-            pick_tracks: Rc::new(|_, _| Task::ready(None)),
-            pick_folder: Rc::new(|_, _| Task::ready(None)),
-            read_track: Rc::new(|_, cx| cx.background_executor().spawn(std::future::pending())),
-        };
-        let settings_io = file.io();
-        let (view, cx) = cx.add_window_view(|window, cx| {
-            MainWindow::new(io, window, cx)
-                .with_settings_io(settings_io)
-                .with_updates(source, "0.2.0")
-        });
-        cx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(800.)));
-        cx.update(|window, cx| {
-            let focus = view.read(cx).focus.clone();
-            window.focus(&focus, cx);
-        });
-        cx.run_until_parked();
-        (view, cx)
+        let io = file.io();
+        super::super::test_support::open_window(cx, |window| {
+            window.with_settings_io(io).with_updates(source, "0.2.0")
+        })
     }
 
     fn start(view: &Entity<MainWindow>, cx: &mut VisualTestContext) {
@@ -263,35 +275,6 @@ mod tests {
             view.update(cx, |this, cx| this.check_for_updates_at_startup(window, cx))
         });
         cx.run_until_parked();
-    }
-
-    fn leak(name: String) -> &'static str {
-        Box::leak(name.into_boxed_str())
-    }
-
-    fn shown(cx: &mut VisualTestContext, selector: &str) -> bool {
-        cx.run_until_parked();
-        cx.debug_bounds(leak(selector.to_owned())).is_some()
-    }
-
-    fn prompting(cx: &mut VisualTestContext) -> bool {
-        cx.run_until_parked();
-        cx.update(|window, _| window.has_active_prompt())
-    }
-
-    fn click(cx: &mut VisualTestContext, selector: &str) {
-        let bounds = cx
-            .debug_bounds(leak(selector.to_owned()))
-            .unwrap_or_else(|| panic!("no {selector}"));
-        cx.simulate_click(bounds.center(), Modifiers::none());
-        cx.run_until_parked();
-    }
-
-    fn saved(file: &FakeSettingsFile) -> Option<serde_json::Value> {
-        file.text
-            .borrow()
-            .as_deref()
-            .map(|text| serde_json::from_str(text).unwrap())
     }
 
     #[gpui::test]
@@ -304,7 +287,7 @@ mod tests {
         assert!(shown(cx, "prompt-detail: You have 0.2.0."));
         assert!(shown(cx, "prompt-Download"));
         assert!(shown(cx, "prompt-Skip this version"));
-        assert!(shown(cx, "prompt-Not now"));
+        assert!(shown(cx, "prompt-Remind me later"));
     }
 
     #[gpui::test]
@@ -321,14 +304,14 @@ mod tests {
     }
 
     #[gpui::test]
-    fn not_now_closes_and_remembers_nothing(cx: &mut TestAppContext) {
+    fn remind_me_later_closes_and_remembers_nothing(cx: &mut TestAppContext) {
         let file = FakeSettingsFile::missing();
         let (view, cx) = open_window(cx, &file, FakeReleaseSource::release("0.3.0"));
         start(&view, cx);
-        click(cx, "prompt-Not now");
+        click(cx, "prompt-Remind me later");
         assert!(!prompting(cx));
         assert_eq!(cx.opened_url(), None);
-        assert_eq!(saved(&file), None);
+        assert_eq!(file.saved(), None);
     }
 
     #[gpui::test]
@@ -339,7 +322,7 @@ mod tests {
         click(cx, "prompt-Skip this version");
         assert!(!prompting(cx));
         assert_eq!(
-            saved(&file),
+            file.saved(),
             Some(serde_json::json!({
                 "check_for_updates": true,
                 "skipped_version": "0.3.0",
@@ -347,7 +330,7 @@ mod tests {
             }))
         );
         let skipped = view.read_with(cx, |this, _| this.settings().skipped_version.clone());
-        assert_eq!(skipped.as_deref(), Some("0.3.0"));
+        assert_eq!(skipped, Some(Version::new(0, 3, 0)));
 
         // The next start stays quiet about it.
         start(&view, cx);
@@ -361,10 +344,10 @@ mod tests {
         let (view, cx) = open_window(cx, &file, FakeReleaseSource::release("0.3.0"));
         start(&view, cx);
         click(cx, "prompt-Skip this version");
-        assert!(shown(cx, "prompt: Couldn't save Settings"));
-        click(cx, "prompt-OK");
+        assert!(shown(cx, "prompt: Couldn't save settings"));
+        click(cx, "prompt-Close");
         assert!(!prompting(cx));
-        assert_eq!(saved(&file), None);
+        assert_eq!(file.saved(), None);
     }
 
     #[gpui::test]
@@ -428,13 +411,13 @@ mod tests {
             FakeReleaseSource::release("0.3.0"),
         );
         cx.update(|window, cx| {
-            drop(window.prompt(PromptLevel::Info, "Hello", None, &["OK"], cx));
+            drop(window.prompt(PromptLevel::Info, "Hello", None, &["Close"], cx));
         });
         start(&view, cx);
         assert!(shown(cx, "prompt: Hello"));
-        click(cx, "prompt-OK");
+        click(cx, "prompt-Close");
         assert!(shown(cx, "prompt: Burnarr 0.3.0 is available"));
-        click(cx, "prompt-Not now");
+        click(cx, "prompt-Remind me later");
 
         click(cx, "menu-Help");
         click(cx, "menu-item-About Burnarr…");
@@ -458,7 +441,7 @@ mod tests {
         assert!(shown(cx, "prompt: Burnarr 0.3.0 is available"));
         assert!(shown(cx, "prompt-detail: You have 0.2.0."));
         assert!(!shown(cx, "prompt-Skip this version"));
-        assert!(!shown(cx, "prompt-Not now"));
+        assert!(!shown(cx, "prompt-Remind me later"));
         click(cx, "prompt-Close");
         assert!(!prompting(cx));
         assert!(shown(cx, "settings-dialog"), "Settings stays open");
@@ -478,23 +461,29 @@ mod tests {
             let (_view, cx) = open_window(cx, &FakeSettingsFile::missing(), source);
             check_now(cx);
             assert!(shown(cx, "prompt: Burnarr 0.2.0 is the latest version"));
-            click(cx, "prompt-OK");
+            click(cx, "prompt-Close");
             assert!(!prompting(cx));
             assert!(shown(cx, "settings-dialog"));
         }
     }
 
+    /// A check that fails with a raw cause behind its message.
+    struct Unreachable;
+
+    impl ReleaseSource for Unreachable {
+        fn latest(&self) -> Result<Option<Release>, CheckError> {
+            Err(CheckError::new("Burnarr couldn't reach GitHub.")
+                .with_detail("io: Connection refused (os error 10061)"))
+        }
+    }
+
     #[gpui::test]
-    fn check_now_says_when_the_check_failed(cx: &mut TestAppContext) {
-        let (_view, cx) = open_window(
-            cx,
-            &FakeSettingsFile::missing(),
-            FakeReleaseSource::failing("Burnarr couldn't reach GitHub."),
-        );
+    fn check_now_says_when_the_check_failed_without_its_raw_cause(cx: &mut TestAppContext) {
+        let (_view, cx) = open_window(cx, &FakeSettingsFile::missing(), Unreachable);
         check_now(cx);
         assert!(shown(cx, "prompt: Couldn't check for updates"));
         assert!(shown(cx, "prompt-detail: Burnarr couldn't reach GitHub."));
-        click(cx, "prompt-OK");
+        click(cx, "prompt-Close");
         assert!(shown(cx, "settings-dialog"));
     }
 }

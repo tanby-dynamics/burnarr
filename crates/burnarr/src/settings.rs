@@ -4,6 +4,7 @@
 use std::io;
 use std::rc::Rc;
 
+use burnarr_update::Version;
 use serde_json::{Map, Value};
 
 /// The file's keys, a contract with the installer, which writes the first
@@ -38,8 +39,9 @@ pub struct Settings {
     /// says `false`. A missing file or key, or a malformed file, means on.
     pub check_for_updates: bool,
     /// The Skipped version: the Update the user chose not to hear about
-    /// again when Burnarr starts, as written (`"0.3.0"`).
-    pub skipped_version: Option<String>,
+    /// again when Burnarr starts. The file holds it as a string
+    /// (`"0.3.0"`); one that isn't a version is ignored.
+    pub skipped_version: Option<Version>,
     /// The file's other keys, written back as they were.
     other: Map<String, Value>,
 }
@@ -68,14 +70,17 @@ impl Settings {
         let skipped = file.remove(SKIPPED_VERSION);
         Self {
             check_for_updates: check != Some(Value::Bool(false)),
-            skipped_version: skipped.and_then(|v| v.as_str().map(str::to_owned)),
+            skipped_version: skipped
+                .as_ref()
+                .and_then(Value::as_str)
+                .and_then(|text| Version::parse(text).ok()),
             other: file,
         }
     }
 
     /// Whether the file through `io` holds a `check_for_updates` key, of any
     /// value: whether the user's choice about Updates is already written.
-    pub fn hold_update_choice(io: &SettingsIo) -> bool {
+    pub fn holds_update_choice(io: &SettingsIo) -> bool {
         let Ok(text) = (io.read)() else {
             return false;
         };
@@ -90,10 +95,41 @@ impl Settings {
         let mut file = self.other.clone();
         file.insert(CHECK_FOR_UPDATES.into(), self.check_for_updates.into());
         if let Some(version) = &self.skipped_version {
-            file.insert(SKIPPED_VERSION.into(), version.as_str().into());
+            file.insert(SKIPPED_VERSION.into(), version.to_string().into());
         }
         let text = serde_json::to_string_pretty(&Value::Object(file)).map_err(io::Error::other)?;
         (io.write)(&format!("{text}\n"))
+    }
+}
+
+/// The body of the "Couldn't save settings" prompt: what happened, that the
+/// new settings hold until Burnarr closes, and what to do. It never shows
+/// `error`'s own text, which goes to stderr instead.
+pub fn save_failed_detail(error: &io::Error) -> String {
+    let (what, todo) = match error.kind() {
+        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => (
+            "Burnarr isn't allowed to write to its settings folder.",
+            Some("Check that the folder isn't read-only, then try again."),
+        ),
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => (
+            "The drive with Burnarr's settings folder is full.",
+            Some("Free up some space, then try again."),
+        ),
+        // The platform doesn't say where its config folder is: trying
+        // again won't help.
+        io::ErrorKind::NotFound => (
+            "Burnarr couldn't find a folder to keep its settings in.",
+            None,
+        ),
+        _ => (
+            "Burnarr couldn't write its settings file.",
+            Some("Try again in a moment."),
+        ),
+    };
+    let held = "It will use your new settings until it closes.";
+    match todo {
+        Some(todo) => format!("{what} {held} {todo}"),
+        None => format!("{what} {held}"),
     }
 }
 
@@ -140,6 +176,14 @@ pub mod fake {
                 Ok(())
             });
             SettingsIo { read, write }
+        }
+
+        /// The file's JSON, or `None` while there's no file.
+        pub fn saved(&self) -> Option<Value> {
+            self.text
+                .borrow()
+                .as_deref()
+                .map(|text| serde_json::from_str(text).expect("JSON"))
         }
     }
 }
@@ -191,11 +235,48 @@ mod tests {
         let fake =
             FakeSettingsFile::with(r#"{ "check_for_updates": true, "skipped_version": "0.3.0" }"#);
         let settings = Settings::load(&fake.io());
-        assert_eq!(settings.skipped_version.as_deref(), Some("0.3.0"));
+        assert_eq!(settings.skipped_version, Some(Version::new(0, 3, 0)));
     }
 
-    fn saved(fake: &FakeSettingsFile) -> Value {
-        serde_json::from_str(fake.text.borrow().as_deref().expect("a file")).unwrap()
+    #[test]
+    fn a_failed_save_says_what_happened_and_what_to_do_without_the_raw_error() {
+        let raw = "Access is denied. (os error 5)";
+        for (kind, expected) in [
+            (
+                io::ErrorKind::PermissionDenied,
+                "Burnarr isn't allowed to write to its settings folder. \
+                 It will use your new settings until it closes. \
+                 Check that the folder isn't read-only, then try again.",
+            ),
+            (
+                io::ErrorKind::StorageFull,
+                "The drive with Burnarr's settings folder is full. \
+                 It will use your new settings until it closes. \
+                 Free up some space, then try again.",
+            ),
+            (
+                io::ErrorKind::NotFound,
+                "Burnarr couldn't find a folder to keep its settings in. \
+                 It will use your new settings until it closes.",
+            ),
+            (
+                io::ErrorKind::Other,
+                "Burnarr couldn't write its settings file. \
+                 It will use your new settings until it closes. \
+                 Try again in a moment.",
+            ),
+        ] {
+            let error = io::Error::new(kind, raw);
+            assert_eq!(save_failed_detail(&error), expected, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_skipped_version_that_isnt_a_version_is_ignored() {
+        for value in ["\"soon\"", "\"\"", "3", "null"] {
+            let fake = FakeSettingsFile::with(&format!(r#"{{ "skipped_version": {value} }}"#));
+            assert_eq!(Settings::load(&fake.io()).skipped_version, None, "{value}");
+        }
     }
 
     #[test]
@@ -203,11 +284,11 @@ mod tests {
         let fake = FakeSettingsFile::missing();
         let mut settings = Settings::load(&fake.io());
         settings.check_for_updates = false;
-        settings.skipped_version = Some("0.3.0".into());
+        settings.skipped_version = Some(Version::new(0, 3, 0));
         settings.save(&fake.io()).unwrap();
         assert_eq!(
-            saved(&fake),
-            serde_json::json!({ "check_for_updates": false, "skipped_version": "0.3.0" })
+            fake.saved(),
+            Some(serde_json::json!({ "check_for_updates": false, "skipped_version": "0.3.0" }))
         );
         assert_eq!(Settings::load(&fake.io()), settings);
     }
@@ -219,8 +300,8 @@ mod tests {
         settings.skipped_version = None;
         settings.save(&fake.io()).unwrap();
         assert_eq!(
-            saved(&fake),
-            serde_json::json!({ "check_for_updates": true })
+            fake.saved(),
+            Some(serde_json::json!({ "check_for_updates": true }))
         );
     }
 
@@ -233,12 +314,12 @@ mod tests {
         settings.check_for_updates = false;
         settings.save(&fake.io()).unwrap();
         assert_eq!(
-            saved(&fake),
-            serde_json::json!({
+            fake.saved(),
+            Some(serde_json::json!({
                 "check_for_updates": false,
                 "window": { "width": 1280 },
                 "theme": "night",
-            })
+            }))
         );
     }
 
@@ -247,8 +328,8 @@ mod tests {
         let fake = FakeSettingsFile::with("{ not json");
         Settings::load(&fake.io()).save(&fake.io()).unwrap();
         assert_eq!(
-            saved(&fake),
-            serde_json::json!({ "check_for_updates": true })
+            fake.saved(),
+            Some(serde_json::json!({ "check_for_updates": true }))
         );
     }
 }

@@ -13,15 +13,18 @@ pub enum Check {
 }
 
 /// Whether `latest`, the newest Release, is an Update worth showing to
-/// someone running `running`. `skipped` is the Skipped version as Settings
-/// hold it; one that isn't a version is ignored.
-pub fn is_update(running: &Version, latest: &Version, skipped: Option<&str>, check: Check) -> bool {
+/// someone running `running`. `skipped` is the Skipped version, if any.
+pub fn is_update(
+    running: &Version,
+    latest: &Version,
+    skipped: Option<&Version>,
+    check: Check,
+) -> bool {
     if latest <= running {
         return false;
     }
-    let skipped = skipped.and_then(|text| Version::parse(text).ok());
     match (check, skipped) {
-        (Check::Startup, Some(skipped)) => latest > &skipped,
+        (Check::Startup, Some(skipped)) => latest > skipped,
         _ => true,
     }
 }
@@ -35,11 +38,13 @@ mod tests {
     }
 
     fn startup(running: &str, latest: &str, skipped: Option<&str>) -> bool {
-        is_update(&v(running), &v(latest), skipped, Check::Startup)
+        let skipped = skipped.map(v);
+        is_update(&v(running), &v(latest), skipped.as_ref(), Check::Startup)
     }
 
     fn manual(running: &str, latest: &str, skipped: Option<&str>) -> bool {
-        is_update(&v(running), &v(latest), skipped, Check::Manual)
+        let skipped = skipped.map(v);
+        is_update(&v(running), &v(latest), skipped.as_ref(), Check::Manual)
     }
 
     #[test]
@@ -88,11 +93,5 @@ mod tests {
         assert!(manual("0.2.0", "0.3.0", Some("0.3.0")));
         assert!(manual("0.2.0", "0.3.0", Some("0.4.0")));
         assert!(!manual("0.3.0", "0.3.0", Some("0.2.0")));
-    }
-
-    #[test]
-    fn a_skipped_version_that_isnt_a_version_is_ignored() {
-        assert!(startup("0.2.0", "0.3.0", Some("soon")));
-        assert!(startup("0.2.0", "0.3.0", Some("")));
     }
 }
