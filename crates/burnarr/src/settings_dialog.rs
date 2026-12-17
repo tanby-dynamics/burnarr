@@ -15,6 +15,9 @@ pub enum SettingsEvent {
     Confirm(Settings),
     /// Cancel or Escape: the changes go.
     Cancel,
+    /// Check now: check for an Update by hand. The owner says when it's
+    /// done through [`SettingsDialog::set_checking`].
+    CheckNow,
 }
 
 /// The Settings dialog: edits a copy of the Settings, which its owner keeps
@@ -22,7 +25,10 @@ pub enum SettingsEvent {
 /// content, as with the About dialog.
 pub struct SettingsDialog {
     settings: Settings,
+    /// Check now has been asked and hasn't answered yet.
+    checking: bool,
     check_focus: FocusHandle,
+    check_now_focus: FocusHandle,
     cancel_focus: FocusHandle,
     ok_focus: FocusHandle,
 }
@@ -31,9 +37,24 @@ impl SettingsDialog {
     pub fn new(settings: Settings, cx: &mut Context<Self>) -> Self {
         Self {
             settings,
+            checking: false,
             check_focus: cx.focus_handle(),
+            check_now_focus: cx.focus_handle(),
             cancel_focus: cx.focus_handle(),
             ok_focus: cx.focus_handle(),
+        }
+    }
+
+    /// Whether Check now is running: while it is, the button says
+    /// "Checking…" and does nothing.
+    pub fn set_checking(&mut self, checking: bool, cx: &mut Context<Self>) {
+        self.checking = checking;
+        cx.notify();
+    }
+
+    fn check_now(&mut self, cx: &mut Context<Self>) {
+        if !self.checking {
+            cx.emit(SettingsEvent::CheckNow);
         }
     }
 
@@ -79,10 +100,25 @@ impl Render for SettingsDialog {
                     cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_check_for_updates(cx)),
                 ),
             );
+        let check_now_label = if self.checking {
+            "Checking…"
+        } else {
+            "Check now"
+        };
         let dialog = Dialog::new("Settings")
             .small()
             .title_selector("settings-title")
             .child(check)
+            .action(
+                div().debug_selector(|| "settings-check-now".into()).child(
+                    Button::secondary("settings-check-now", check_now_label)
+                        .focus(&self.check_now_focus)
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.check_now(cx);
+                            cx.stop_propagation();
+                        })),
+                ),
+            )
             .action(
                 div().debug_selector(|| "settings-cancel".into()).child(
                     Button::secondary("settings-cancel", "Cancel")
@@ -112,6 +148,7 @@ impl Render for SettingsDialog {
                 ModalOverlay::new("settings")
                     .focus_order(vec![
                         self.check_focus.clone(),
+                        self.check_now_focus.clone(),
                         self.cancel_focus.clone(),
                         self.ok_focus.clone(),
                     ])

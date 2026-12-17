@@ -165,9 +165,23 @@ File › Settings… (CTRL+,) opens a [dialog](components.md#dialog) over the ma
 |---|---|
 | Header | Title "Settings", cyan, no icon. `.dialog--sm`: it holds one option. |
 | Body | One [checkbox](components.md#form-controls), "Check for updates when Burnarr starts", focused when the dialog opens. It shows the saved choice, ticked unless the user turned it off. |
-| Footer | **Cancel**, then **OK** (primary). |
+| Footer | **Check now**, **Cancel**, then **OK** (primary). |
 
 Changes apply on OK, which saves them and closes the dialog; Cancel or Escape closes it and drops them. If the save fails, a [prompt](components.md#prompts) titled "Couldn't save Settings" gives the reason and says Burnarr will use the new Settings until it closes, with one button, **Back to Settings**; the dialog stays open behind it, so OK can be tried again.
+
+**Check now** checks for an Update by hand, whatever the checkbox says and even for the Skipped version. While it runs, the button reads "Checking…" and does nothing. Its answer is a prompt over the dialog, which stays open: the Update prompt with **Close** and **Download** only; "Burnarr 0.2.0 is the latest version" with **OK** when there's nothing newer (or no Release yet); or "Couldn't check for updates", with the reason and what to do next, and **OK**.
+
+## Update prompt
+
+When Burnarr starts, it checks for an Update in the background (if Settings allow it) and, when one is found, says so in a [prompt](components.md#prompts). It waits while a modal is open (the Burn dialog, About, Settings or another prompt), so it never interrupts a Burn. A failed check says nothing.
+
+| Region | Contents |
+|---|---|
+| Header | "Burnarr 0.3.0 is available", info icon. |
+| Body | "You have 0.2.0." |
+| Footer | **Skip this version**, **Not now** (Escape), then **Download** (primary). |
+
+Download opens the Release's page in the browser; Burnarr downloads and installs nothing itself. Skip this version saves the Skipped version, so later starts stay quiet until a newer Release comes out; a failed save shows the "Couldn't save Settings" prompt, with **OK**. Not now closes the prompt.
 
 ## Screens not designed yet
 

@@ -14,8 +14,8 @@ pub struct Release {
     pub url: String,
 }
 
-/// Why the latest Release couldn't be found, worded to follow
-/// "Couldn't check for updates: ".
+/// Why the latest Release couldn't be found: whole sentences for the
+/// user, saying what to do next, shown under "Couldn't check for updates".
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CheckError(String);
 
@@ -79,12 +79,15 @@ impl ReleaseSource for GitHubReleases {
             .header("User-Agent", &self.user_agent)
             .header("Accept", "application/vnd.github+json")
             .call()
-            .map_err(|e| CheckError::new(format!("couldn't reach GitHub ({e})")))?;
+            .map_err(|e| CheckError::new(format!(
+                    "Burnarr couldn't reach GitHub ({e}). Check your internet connection, then try again."
+                )))?;
         let status = response.status().as_u16();
-        let body = response
-            .body_mut()
-            .read_to_string()
-            .map_err(|e| CheckError::new(format!("couldn't read GitHub's answer ({e})")))?;
+        let body = response.body_mut().read_to_string().map_err(|e| {
+            CheckError::new(format!(
+                "GitHub's answer couldn't be read ({e}). Try again later."
+            ))
+        })?;
         read_response(status, &body)
     }
 }
@@ -96,17 +99,20 @@ pub fn read_response(status: u16, body: &str) -> Result<Option<Release>, CheckEr
         200 => parse_release(body).map(Some),
         404 => Ok(None),
         403 | 429 => Err(CheckError::new(
-            "GitHub is limiting how often it can be asked; try again in an hour",
+            "GitHub is limiting how often it can be asked. Try again in an hour.",
         )),
         status => Err(CheckError::new(format!(
-            "GitHub answered with HTTP status {status}"
+            "GitHub answered with HTTP status {status}. Try again later."
         ))),
     }
 }
 
 fn parse_release(body: &str) -> Result<Release, CheckError> {
-    let not_understood =
-        |why: &str| CheckError::new(format!("GitHub's answer wasn't understood ({why})"));
+    let not_understood = |why: &str| {
+        CheckError::new(format!(
+            "GitHub's answer wasn't understood ({why}). Try again later."
+        ))
+    };
     let json: Value = serde_json::from_str(body).map_err(|e| not_understood(&e.to_string()))?;
     let tag = json["tag_name"]
         .as_str()
@@ -194,7 +200,10 @@ mod tests {
     #[test]
     fn a_rate_limit_is_an_error() {
         let error = read_response(403, r#"{"message":"API rate limit exceeded"}"#).unwrap_err();
-        assert!(error.to_string().contains("try again"), "{error}");
+        assert!(
+            error.to_string().contains("Try again in an hour"),
+            "{error}"
+        );
     }
 
     #[test]

@@ -636,6 +636,7 @@ dependencies = [
  "burnarr-burn",
  "burnarr-project",
  "burnarr-ui",
+ "burnarr-update",
  "embed-resource",
  "futures",
  "gpui",

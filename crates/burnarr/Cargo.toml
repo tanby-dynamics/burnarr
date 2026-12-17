@@ -10,6 +10,7 @@ burnarr-audio.workspace = true
 burnarr-burn.workspace = true
 burnarr-project.workspace = true
 burnarr-ui.workspace = true
+burnarr-update.workspace = true
 futures = "0.3"
 gpui.workspace = true
 gpui_platform.workspace = true
