@@ -82,7 +82,7 @@ Filename: "{app}\burnarr.exe"; Description: "{cm:LaunchProgram,Burnarr}"; Flags:
 var
   Asks: Boolean;
 
-// Burnarr itself reads and writes settings.json (crates/burnarr/src/setup.rs),
+// Burnarr itself reads and writes settings.json (crates/burnarr/src/installer_commands.rs),
 // so the installer and the app share one reading of the file. Both runs are
 // as the user who started Setup, whose %APPDATA% it is, even when an
 // all-users install has elevated.

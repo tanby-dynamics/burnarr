@@ -3,7 +3,7 @@
 
 use gpui::{App, Context, Focusable, PromptLevel, Window, actions, prelude::*};
 
-use crate::settings::Settings;
+use crate::settings::{Settings, save_failed_detail};
 use crate::settings_dialog::{SettingsDialog, SettingsEvent};
 
 use super::{MainWindow, secondary};
@@ -64,14 +64,11 @@ impl MainWindow {
         match self.settings.save(&self.settings_io) {
             Ok(()) => true,
             Err(error) => {
-                let body = format!(
-                    "{error}\nBurnarr will use your Settings until it closes. \
-                     Check that it can write to its settings folder, then try again."
-                );
+                eprintln!("burnarr: couldn't save settings.json: {error}");
                 drop(window.prompt(
                     PromptLevel::Critical,
-                    "Couldn't save Settings",
-                    Some(&body),
+                    "Couldn't save settings",
+                    Some(&save_failed_detail(&error)),
                     &[answer],
                     cx,
                 ));
@@ -112,63 +109,24 @@ impl MainWindow {
     }
 }
 
-/// The one answer to a failed save.
-const BACK_TO_SETTINGS: &str = "Back to Settings";
+/// The one answer to a failed save from the Settings dialog.
+const BACK_TO_SETTINGS: &str = "Back to settings";
 
 #[cfg(test)]
 mod tests {
-    use std::rc::Rc;
+    use gpui::{Entity, TestAppContext, VisualTestContext};
 
-    use gpui::{Entity, Modifiers, Task, TestAppContext, VisualTestContext};
-
-    use super::super::{MainWindow, TrackIo};
+    use super::super::MainWindow;
+    use super::super::test_support::{click, prompting, shown};
     use crate::settings::fake::FakeSettingsFile;
 
-    /// Opens the window on `file`, the way the app sets up its keys and
-    /// prompts.
+    /// Opens the window with `file` as its `settings.json`.
     fn open_window<'a>(
         cx: &'a mut TestAppContext,
         file: &FakeSettingsFile,
     ) -> (Entity<MainWindow>, &'a mut VisualTestContext) {
-        cx.update(|cx| {
-            super::super::bind_keys(cx);
-            burnarr_ui::bind_modal_keys(cx);
-            burnarr_ui::bind_menu_keys(cx);
-            burnarr_ui::install_prompts(cx);
-        });
-        let io = TrackIo {
-            pick_tracks: Rc::new(|_, _| Task::ready(None)),
-            pick_folder: Rc::new(|_, _| Task::ready(None)),
-            read_track: Rc::new(|_, cx| cx.background_executor().spawn(std::future::pending())),
-        };
-        let settings_io = file.io();
-        let (view, cx) = cx.add_window_view(|window, cx| {
-            MainWindow::new(io, window, cx).with_settings_io(settings_io)
-        });
-        cx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(800.)));
-        cx.update(|window, cx| {
-            let focus = view.read(cx).focus.clone();
-            window.focus(&focus, cx);
-        });
-        cx.run_until_parked();
-        (view, cx)
-    }
-
-    fn leak(name: String) -> &'static str {
-        Box::leak(name.into_boxed_str())
-    }
-
-    fn shown(cx: &mut VisualTestContext, selector: &str) -> bool {
-        cx.run_until_parked();
-        cx.debug_bounds(leak(selector.to_owned())).is_some()
-    }
-
-    fn click(cx: &mut VisualTestContext, selector: &str) {
-        let bounds = cx
-            .debug_bounds(leak(selector.to_owned()))
-            .unwrap_or_else(|| panic!("no {selector}"));
-        cx.simulate_click(bounds.center(), Modifiers::none());
-        cx.run_until_parked();
+        let io = file.io();
+        super::super::test_support::open_window(cx, |window| window.with_settings_io(io))
     }
 
     fn open_settings(cx: &mut VisualTestContext) {
@@ -198,26 +156,24 @@ mod tests {
     }
 
     #[gpui::test]
-    fn ok_saves_the_change_and_closes(cx: &mut TestAppContext) {
+    fn save_saves_the_change_and_closes(cx: &mut TestAppContext) {
         let file = FakeSettingsFile::with(r#"{ "theme": "night" }"#);
         let (view, cx) = open_window(cx, &file);
         open_settings(cx);
         click(cx, "settings-check-for-updates");
         assert!(shown(cx, "settings-check-for-updates: off"));
-        assert!(checking(&view, cx), "nothing applies before OK");
+        assert!(checking(&view, cx), "nothing applies before Save");
         assert_eq!(
             file.text.borrow().as_deref(),
             Some(r#"{ "theme": "night" }"#)
         );
 
-        click(cx, "settings-ok");
+        click(cx, "settings-save");
         assert!(!shown(cx, "settings-dialog"));
         assert!(!checking(&view, cx));
-        let saved: serde_json::Value =
-            serde_json::from_str(file.text.borrow().as_deref().unwrap()).unwrap();
         assert_eq!(
-            saved,
-            serde_json::json!({ "check_for_updates": false, "theme": "night" })
+            file.saved(),
+            Some(serde_json::json!({ "check_for_updates": false, "theme": "night" }))
         );
     }
 
@@ -252,12 +208,18 @@ mod tests {
         let (view, cx) = open_window(cx, &file);
         open_settings(cx);
         click(cx, "settings-check-for-updates");
-        click(cx, "settings-ok");
+        click(cx, "settings-save");
 
-        assert!(cx.update(|window, _| window.has_active_prompt()));
-        assert!(shown(cx, "prompt: Couldn't save Settings"));
-        click(cx, "prompt-Back to Settings");
-        assert!(!cx.update(|window, _| window.has_active_prompt()));
+        assert!(prompting(cx));
+        assert!(shown(cx, "prompt: Couldn't save settings"));
+        assert!(shown(
+            cx,
+            "prompt-detail: Burnarr isn't allowed to write to its settings folder. \
+             It will use your new settings until it closes. \
+             Check that the folder isn't read-only, then try again."
+        ));
+        click(cx, "prompt-Back to settings");
+        assert!(!prompting(cx));
         assert!(shown(cx, "settings-dialog"), "the dialog stays open");
         assert!(shown(cx, "settings-check-for-updates: off"));
         assert!(!checking(&view, cx), "the choice holds for the session");
@@ -265,7 +227,7 @@ mod tests {
 
         // Saving works again once the folder can be written to.
         file.read_only.set(false);
-        click(cx, "settings-ok");
+        click(cx, "settings-save");
         assert!(!shown(cx, "settings-dialog"));
         assert!(file.text.borrow().is_some());
     }
@@ -276,14 +238,13 @@ mod tests {
         file.read_only.set(true);
         let (view, cx) = open_window(cx, &file);
         cx.simulate_keystrokes("ctrl-,");
-        click(cx, "settings-ok");
+        click(cx, "settings-save");
         // A focused button clicks on the key's release.
         cx.simulate_keystrokes("enter");
         cx.simulate_event(gpui::KeyUpEvent {
             keystroke: gpui::Keystroke::parse("enter").unwrap(),
         });
-        cx.run_until_parked();
-        assert!(!cx.update(|window, _| window.has_active_prompt()));
+        assert!(!prompting(cx));
         assert!(shown(cx, "settings-dialog"));
 
         cx.simulate_keystrokes("escape");

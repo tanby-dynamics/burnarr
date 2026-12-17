@@ -26,7 +26,7 @@ pub enum Outcome {
 pub fn check(
     source: &dyn ReleaseSource,
     running: &Version,
-    skipped: Option<&str>,
+    skipped: Option<&Version>,
     kind: Check,
 ) -> Result<Outcome, CheckError> {
     Ok(match source.latest()? {
@@ -66,7 +66,8 @@ mod tests {
     #[test]
     fn the_skipped_version_is_up_to_date_at_startup_only() {
         let source = FakeReleaseSource::release("0.3.0");
-        let at = |kind| check(&source, &running(), Some("0.3.0"), kind);
+        let skipped = Version::new(0, 3, 0);
+        let at = |kind| check(&source, &running(), Some(&skipped), kind);
         assert_eq!(at(Check::Startup), Ok(Outcome::UpToDate));
         assert!(matches!(at(Check::Manual), Ok(Outcome::Update(_))));
     }

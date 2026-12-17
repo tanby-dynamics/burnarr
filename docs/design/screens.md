@@ -165,11 +165,11 @@ File › Settings… (CTRL+,) opens a [dialog](components.md#dialog) over the ma
 |---|---|
 | Header | Title "Settings", cyan, no icon. `.dialog--sm`: it holds one option. |
 | Body | One [checkbox](components.md#form-controls), "Check for updates when Burnarr starts", focused when the dialog opens. It shows the saved choice, ticked unless the user turned it off. |
-| Footer | **Check now**, **Cancel**, then **OK** (primary). |
+| Footer | **Check now**, **Cancel**, then **Save** (primary). |
 
-Changes apply on OK, which saves them and closes the dialog; Cancel or Escape closes it and drops them. If the save fails, a [prompt](components.md#prompts) titled "Couldn't save Settings" gives the reason and says Burnarr will use the new Settings until it closes, with one button, **Back to Settings**; the dialog stays open behind it, so OK can be tried again.
+Changes apply on Save, which saves them and closes the dialog; Cancel or Escape closes it and drops them. If the save fails, a [prompt](components.md#prompts) titled "Couldn't save settings" says what went wrong in plain words (for example "Burnarr isn't allowed to write to its settings folder."), that Burnarr will use the new settings until it closes, and what to do ("Check that the folder isn't read-only, then try again."), with one button, **Back to settings**; the dialog stays open behind it, so Save can be tried again. The raw error goes to stderr only.
 
-**Check now** checks for an Update by hand, whatever the checkbox says and even for the Skipped version. While it runs, the button reads "Checking…" and does nothing. Its answer is a prompt over the dialog, which stays open: the Update prompt with **Close** and **Download** only; "Burnarr 0.2.0 is the latest version" with **OK** when there's nothing newer (or no Release yet); or "Couldn't check for updates", with the reason and what to do next, and **OK**.
+**Check now** checks for an Update by hand, whatever the checkbox says and even for the Skipped version. While it runs, the button reads "Checking…" and does nothing. Its answer is a prompt over the dialog, which stays open: the Update prompt with **Close** and **Download** only; "Burnarr 0.2.0 is the latest version" with **Close** when there's nothing newer (or no Release yet); or "Couldn't check for updates", with what went wrong and what to do next ("Burnarr couldn't reach GitHub. Check your internet connection, then try again."), and **Close**. No HTTP status or network error text is shown; those go to stderr.
 
 ## Update prompt
 
@@ -179,9 +179,9 @@ When Burnarr starts, it checks for an Update in the background (if Settings allo
 |---|---|
 | Header | "Burnarr 0.3.0 is available", info icon. |
 | Body | "You have 0.2.0." |
-| Footer | **Skip this version**, **Not now** (Escape), then **Download** (primary). |
+| Footer | **Skip this version**, **Remind me later** (Escape), then **Download** (primary). |
 
-Download opens the Release's page in the browser; Burnarr downloads and installs nothing itself. Skip this version saves the Skipped version, so later starts stay quiet until a newer Release comes out; a failed save shows the "Couldn't save Settings" prompt, with **OK**. Not now closes the prompt.
+Download opens the Release's page in the browser; Burnarr downloads and installs nothing itself. Skip this version saves the Skipped version, so later starts stay quiet until a newer Release comes out; a failed save shows the "Couldn't save settings" prompt, with **Close**. Remind me later closes the prompt and saves nothing, so the next start tells again.
 
 ## Screens not designed yet
 

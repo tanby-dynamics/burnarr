@@ -192,6 +192,7 @@ mod tests {
     use burnarr_ui::MenuEntry;
     use gpui::{Entity, Modifiers, MouseButton, Task, TestAppContext, VisualTestContext};
 
+    use super::super::test_support::{click, leak, open_window_with, shown};
     use super::super::{ReadTrack, TrackIo};
     use super::*;
 
@@ -201,12 +202,6 @@ mod tests {
         cx: &mut TestAppContext,
         n: usize,
     ) -> (Entity<MainWindow>, &mut VisualTestContext) {
-        cx.update(|cx| {
-            super::super::bind_keys(cx);
-            burnarr_ui::bind_modal_keys(cx);
-            burnarr_ui::bind_menu_keys(cx);
-            burnarr_ui::install_prompts(cx);
-        });
         let paths: Vec<PathBuf> = (1..=n)
             .map(|i| PathBuf::from(format!("D:/{i}.wav")))
             .collect();
@@ -217,12 +212,7 @@ mod tests {
             pick_folder: Rc::new(|_, _| Task::ready(None)),
             read_track: never,
         };
-        let (view, cx) = cx.add_window_view(|window, cx| MainWindow::new(io, window, cx));
-        cx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(800.)));
-        cx.update(|window, cx| {
-            let focus = view.read(cx).focus.clone();
-            window.focus(&focus, cx);
-        });
+        let (view, cx) = open_window_with(cx, io, |window| window);
         if n > 0 {
             cx.simulate_keystrokes("ctrl-o");
         }
@@ -249,23 +239,6 @@ mod tests {
                 .map(|t| t.file_name().to_owned())
                 .collect()
         })
-    }
-
-    fn leak(name: String) -> &'static str {
-        Box::leak(name.into_boxed_str())
-    }
-
-    fn shown(cx: &mut VisualTestContext, selector: String) -> bool {
-        cx.run_until_parked();
-        cx.debug_bounds(leak(selector)).is_some()
-    }
-
-    fn click(cx: &mut VisualTestContext, selector: String) {
-        let bounds = cx
-            .debug_bounds(leak(selector.clone()))
-            .unwrap_or_else(|| panic!("no {selector}"));
-        cx.simulate_click(bounds.center(), Modifiers::none());
-        cx.run_until_parked();
     }
 
     fn right_click_row(cx: &mut VisualTestContext, ix: usize) {
@@ -371,9 +344,9 @@ mod tests {
         assert_eq!(reason(&view, cx, "Edit", "Select all"), None);
 
         cx.simulate_keystrokes("alt-e");
-        assert!(shown(cx, "menu-reason-Move up".into()));
-        assert!(shown(cx, "menu-reason-Remove".into()));
-        assert!(!shown(cx, "menu-reason-Select all".into()));
+        assert!(shown(cx, "menu-reason-Move up"));
+        assert!(shown(cx, "menu-reason-Remove"));
+        assert!(!shown(cx, "menu-reason-Select all"));
     }
 
     #[gpui::test]
@@ -413,7 +386,7 @@ mod tests {
         cx.simulate_keystrokes("alt-e enter");
         cx.run_until_parked();
         assert_eq!(selected(&view, cx), [1, 2, 3]);
-        assert!(!shown(cx, "menu-open-Edit".into()));
+        assert!(!shown(cx, "menu-open-Edit"));
         // Focus is back on the list, so its keys work again.
         cx.simulate_keystrokes("home");
         assert_eq!(selected(&view, cx), [1]);
@@ -423,21 +396,21 @@ mod tests {
     fn f10_focuses_file_and_the_arrows_move_between_menus(cx: &mut TestAppContext) {
         let (_view, cx) = with_tracks(cx, 0);
         cx.simulate_keystrokes("f10");
-        assert!(!shown(cx, "menu-open-File".into()));
+        assert!(!shown(cx, "menu-open-File"));
         cx.simulate_keystrokes("enter");
-        assert!(shown(cx, "menu-open-File".into()));
+        assert!(shown(cx, "menu-open-File"));
         cx.simulate_keystrokes("right");
-        assert!(shown(cx, "menu-open-Edit".into()));
+        assert!(shown(cx, "menu-open-Edit"));
         cx.simulate_keystrokes("left left");
-        assert!(shown(cx, "menu-open-Help".into()));
+        assert!(shown(cx, "menu-open-Help"));
     }
 
     #[gpui::test]
     fn clicking_an_item_runs_it(cx: &mut TestAppContext) {
         let (view, cx) = with_tracks(cx, 3);
         cx.simulate_keystrokes("end");
-        click(cx, "menu-Edit".into());
-        click(cx, "menu-item-Move up".into());
+        click(cx, "menu-Edit");
+        click(cx, "menu-item-Move up");
         assert_eq!(files(&view, cx), ["1.wav", "3.wav", "2.wav"]);
     }
 
@@ -448,14 +421,14 @@ mod tests {
         let (view, cx) = with_tracks(cx, 4);
         assert_eq!(selected(&view, cx), [1, 2, 3, 4]);
         right_click_row(cx, 1);
-        assert!(shown(cx, "menu-open-Track".into()), "the track menu opens");
+        assert!(shown(cx, "menu-open-Track"), "the track menu opens");
         assert_eq!(
             selected(&view, cx),
             [1, 2, 3, 4],
             "a selected row keeps the selection"
         );
         cx.simulate_keystrokes("escape");
-        assert!(!shown(cx, "menu-open-Track".into()));
+        assert!(!shown(cx, "menu-open-Track"));
 
         cx.simulate_keystrokes("home");
         right_click_row(cx, 2);
@@ -470,40 +443,40 @@ mod tests {
             ["Move up ALT+↑", "Move down ALT+↓", "--", "Remove DEL"]
         );
 
-        click(cx, "menu-item-Remove".into());
+        click(cx, "menu-item-Remove");
         assert_eq!(files(&view, cx), ["1.wav", "2.wav", "4.wav"]);
-        assert!(!shown(cx, "menu-open-Track".into()));
+        assert!(!shown(cx, "menu-open-Track"));
     }
 
     #[gpui::test]
     fn exit_asks_to_save_changes_first(cx: &mut TestAppContext) {
         let (_view, cx) = with_tracks(cx, 1);
-        click(cx, "menu-File".into());
-        click(cx, "menu-item-Exit".into());
+        click(cx, "menu-File");
+        click(cx, "menu-item-Exit");
         assert!(cx.update(|window, _| window.has_active_prompt()));
-        assert!(shown(cx, "prompt: Save changes to Untitled?".into()));
+        assert!(shown(cx, "prompt: Save changes to Untitled?"));
     }
 
     fn open_about(cx: &mut VisualTestContext) {
-        click(cx, "menu-Help".into());
-        click(cx, "menu-item-About Burnarr…".into());
+        click(cx, "menu-Help");
+        click(cx, "menu-item-About Burnarr…");
     }
 
     #[gpui::test]
     fn help_about_shows_the_wordmark_version_and_notices_until_close(cx: &mut TestAppContext) {
         let (view, cx) = with_tracks(cx, 2);
         open_about(cx);
-        assert!(shown(cx, "about-dialog".into()));
-        assert!(shown(cx, "about-wordmark".into()));
+        assert!(shown(cx, "about-dialog"));
+        assert!(shown(cx, "about-wordmark"));
         assert!(shown(
             cx,
             format!("about-version: Version {}", env!("CARGO_PKG_VERSION"))
         ));
         // The well starts with Burnarr's own licence.
-        assert!(shown(cx, "about-notice: Burnarr".into()));
+        assert!(shown(cx, "about-notice: Burnarr"));
 
-        click(cx, "about-close".into());
-        assert!(!shown(cx, "about-dialog".into()));
+        click(cx, "about-close");
+        assert!(!shown(cx, "about-dialog"));
         // Focus is back on the list.
         cx.simulate_keystrokes("home");
         assert_eq!(selected(&view, cx), [1]);
@@ -513,9 +486,9 @@ mod tests {
     fn escape_closes_about(cx: &mut TestAppContext) {
         let (_view, cx) = with_tracks(cx, 0);
         cx.simulate_keystrokes("alt-h enter");
-        assert!(shown(cx, "about-dialog".into()));
+        assert!(shown(cx, "about-dialog"));
         cx.simulate_keystrokes("escape");
-        assert!(!shown(cx, "about-dialog".into()));
+        assert!(!shown(cx, "about-dialog"));
     }
 
     #[gpui::test]
@@ -524,12 +497,12 @@ mod tests {
         cx.simulate_keystrokes("home");
         open_about(cx);
         cx.simulate_keystrokes("alt-f");
-        assert!(!shown(cx, "menu-open-File".into()));
-        click(cx, "menu-Edit".into());
-        assert!(!shown(cx, "menu-open-Edit".into()));
+        assert!(!shown(cx, "menu-open-File"));
+        click(cx, "menu-Edit");
+        assert!(!shown(cx, "menu-open-Edit"));
         cx.simulate_keystrokes("ctrl-a");
         assert_eq!(selected(&view, cx), [1]);
-        assert!(shown(cx, "about-dialog".into()));
+        assert!(shown(cx, "about-dialog"));
     }
 
     #[gpui::test]
@@ -540,9 +513,9 @@ mod tests {
         assert!(cx.update(|window, _| window.has_active_prompt()));
 
         cx.simulate_keystrokes("alt-f");
-        assert!(!shown(cx, "menu-open-File".into()));
-        click(cx, "menu-Edit".into());
-        assert!(!shown(cx, "menu-open-Edit".into()));
+        assert!(!shown(cx, "menu-open-File"));
+        click(cx, "menu-Edit");
+        assert!(!shown(cx, "menu-open-Edit"));
         cx.simulate_keystrokes("ctrl-a");
         assert_eq!(selected(&view, cx), [1]);
     }
@@ -555,7 +528,7 @@ mod tests {
             position,
             paths: gpui::ExternalPaths([PathBuf::from("D:/dropped.wav")].into_iter().collect()),
         });
-        let lit = shown(cx, "dropzone-lit".into());
+        let lit = shown(cx, "dropzone-lit");
         cx.simulate_event(gpui::FileDropEvent::Submit { position });
         cx.run_until_parked();
         lit
@@ -569,7 +542,7 @@ mod tests {
         assert!(!drag_and_drop_a_file(cx), "the dropzone stays dark");
 
         assert_eq!(files(&view, cx), ["1.wav"]);
-        assert!(shown(cx, "about-dialog".into()));
+        assert!(shown(cx, "about-dialog"));
     }
 
     #[gpui::test]
