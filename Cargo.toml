@@ -16,6 +16,7 @@ burnarr-audio = { path = "crates/burnarr-audio" }
 burnarr-burn = { path = "crates/burnarr-burn" }
 burnarr-project = { path = "crates/burnarr-project" }
 burnarr-ui = { path = "crates/burnarr-ui" }
+burnarr-update = { path = "crates/burnarr-update" }
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
