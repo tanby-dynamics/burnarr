@@ -44,6 +44,19 @@ body {
   border-radius: var(--radius-md);
   padding: var(--space-3) var(--space-4);
 }
+/* A well whose content scrolls, such as the About dialog's licence notices:
+   a slim pill thumb, no track fill, brighter while it is hovered or dragged. */
+.well--scroll { overflow-y: auto; padding-right: var(--space-1); scrollbar-color: var(--denim-400) transparent; }
+.well--scroll::-webkit-scrollbar { width: var(--space-3); }
+.well--scroll::-webkit-scrollbar-track { background: transparent; }
+.well--scroll::-webkit-scrollbar-thumb {
+  background: var(--denim-400);
+  border: 3px solid transparent; background-clip: padding-box;
+  border-radius: var(--radius-pill);
+  min-height: 24px;
+}
+.well--scroll::-webkit-scrollbar-thumb:hover,
+.well--scroll::-webkit-scrollbar-thumb:active { background-color: var(--text-dim); }
 
 /* ---------- Window shell ---------- */
 

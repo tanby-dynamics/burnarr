@@ -2,11 +2,23 @@
 //! a new dependency shows up there without anyone editing a list. It asks
 //! cargo itself (`cargo metadata`), so no extra tool needs installing. See
 //! `build/notices.rs`.
+//!
+//! On Windows it also draws the application icon from the title bar's logo
+//! and links it into the exe with a version resource. See `build/app_icon.rs`
+//! and `build/version_info.rs`.
 
+#[path = "build/app_icon.rs"]
+mod app_icon;
 #[path = "build/notices.rs"]
 mod notices;
+#[path = "build/version_info.rs"]
+mod version_info;
 
-use std::{env, fs, path::PathBuf, process::Command};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 use notices::Notice;
 
@@ -72,9 +84,60 @@ fn main() {
     }
     all.extend(dependencies);
     fs::write(out.join("notices.rs"), notices::notices_rs(&all)).unwrap();
+
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        embed_resources(&root, &out, &licence);
+    }
 }
 
-fn read(path: &std::path::Path) -> String {
+/// Writes the application icon (see `build/app_icon.rs`) and links it into
+/// the exe as icon resource 1, the one GPUI's Windows backend gives every
+/// window and so the taskbar, beside the version resource (see
+/// `build/version_info.rs`).
+fn embed_resources(root: &Path, out: &Path, licence: &Path) {
+    let reference = root.join("docs/design/reference.html");
+    let tokens = root.join("docs/design/tokens.json");
+    for path in [&reference, &tokens] {
+        println!("cargo::rerun-if-changed={}", path.display());
+    }
+    println!("cargo::rerun-if-changed=build/app_icon.rs");
+    println!("cargo::rerun-if-changed=build/version_info.rs");
+
+    let logo = app_icon::logo(&read(&reference)).unwrap_or_else(|e| fail_icon(&e));
+    let tokens = read(&tokens);
+    let colour = |path: &[&str]| app_icon::colour(&tokens, path).unwrap_or_else(|e| fail_icon(&e));
+    let (tile, ink) = (colour(&["denim", "900"]), colour(&["neon", "cyan"]));
+    let images: Vec<(u32, Vec<u8>)> = app_icon::SIZES
+        .iter()
+        .map(|&size| (size, app_icon::render(&logo, size, tile, ink)))
+        .collect();
+    let ico = out.join("burnarr.ico");
+    fs::write(&ico, app_icon::ico(&images)).unwrap();
+
+    let licence = read(licence);
+    let copyright = version_info::copyright(&licence).unwrap_or_else(|e| fail_version(&e));
+    let version = env::var("CARGO_PKG_VERSION").unwrap();
+    let version = version_info::rc(&version, copyright).unwrap_or_else(|e| fail_version(&e));
+
+    let rc = out.join("burnarr.rc");
+    let ico = ico.display().to_string().replace('\\', "/");
+    fs::write(&rc, format!("1 ICON \"{ico}\"\n\n{version}")).unwrap();
+    embed_resource::compile(&rc, embed_resource::NONE)
+        .manifest_optional()
+        .unwrap_or_else(|e| fail_icon(&e.to_string()));
+}
+
+fn fail_icon(message: &str) -> ! {
+    eprintln!("application icon failed: {message}");
+    std::process::exit(1);
+}
+
+fn fail_version(message: &str) -> ! {
+    eprintln!("version resource failed: {message}");
+    std::process::exit(1);
+}
+
+fn read(path: &Path) -> String {
     fs::read_to_string(path)
         .unwrap_or_else(|e| fail(&format!("reading {}: {e}", path.display())))
         .replace("\r\n", "\n")

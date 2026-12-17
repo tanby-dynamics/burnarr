@@ -121,6 +121,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 **Classes:** `.track-list`, `.track-list__head`, `.track-row` (+ `__num`, `__grip`, `__title`, `__artist`, `__file`, `__reason`, `__len`, `--error`), `.track-list__drop-line`, `.preview-btn`, `.dropzone`.
 
 - Columns: number (VT323 24px) · grip · title over artist · file name · length (Chakra 500 15px, `tabular-nums`) · preview button. Narrow windows scroll the list horizontally inside its panel (min width 640px).
+- Rows that don't fit scroll under the column header, with the [scrolling well's](#scrolling-well) scrollbar beside them. The header keeps the scrollbar's 12px clear on its right so its labels stay over their columns.
 - `role="listbox"` with rows as `role="option"`; multi-select allowed.
 
 | State | How to show it |
@@ -168,6 +169,15 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 **Classes:** `.panel`, `.well`, `.window`, `.titlebar`, `.wordmark`, `.menubar`, `.window__header`, `.window__body`, `.footerbar`.
 
 See [Surfaces](foundations.md#surfaces) for which to use, and [Layout](patterns.md#layout) for how they combine into a window.
+
+### Scrolling well
+
+`.well--scroll` is a well whose content scrolls, for long reference text inside a dialog (the About dialog's licence notices). Give it a fixed height.
+
+- **Scrollbar:** a 12px track at the well's right edge, inside its border, with no fill. The thumb is a pill 6px wide (3px clear of each side) in `denim-400`, at least 24px long, and as long as the share of the content in view. It shows only when the content overflows.
+- **States:** hovering the scrollbar or dragging the thumb turns the thumb `text-dim`. No glow: it is chrome, like the window controls.
+- **Behaviour:** the wheel scrolls; dragging the thumb scrolls in proportion; pressing the track brings the thumb's middle to the pointer and keeps dragging from there.
+- In GPUI: a `list` with `ListState::measure_all()`, then `Scrollbar::new(id, &list_state)` after it in a row.
 
 ### Window controls
 

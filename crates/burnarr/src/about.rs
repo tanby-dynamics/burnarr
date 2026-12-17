@@ -2,7 +2,7 @@
 //! notices of everything compiled into the app.
 
 use burnarr_ui::{
-    Button, Dialog, Icon, ModalOverlay, TrackedText,
+    Button, Dialog, Icon, ModalOverlay, Scrollbar, TrackedText,
     tokens::{color, glow, radius, space, typography},
 };
 use gpui::{
@@ -25,7 +25,9 @@ impl AboutDialog {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
             close: cx.focus_handle(),
-            notices: ListState::new(NOTICES.len(), ListAlignment::Top, px(400.)),
+            // Measured up front, so the scrollbar's thumb is the right
+            // length from the first frame.
+            notices: ListState::new(NOTICES.len(), ListAlignment::Top, px(400.)).measure_all(),
         }
     }
 
@@ -93,16 +95,27 @@ impl Render for AboutDialog {
             .gap(space::S2)
             .child(TrackedText::new("Licence notices", typography::LABEL).color(color::TEXT_MUTED))
             .child(
-                // `.well`, scrolling. Only the notices in view are laid out.
+                // `.well--scroll`. Only the notices in view are painted.
                 div()
+                    .flex()
+                    .gap(space::S2)
                     .h(well_height(window))
                     .bg(color::DENIM_900)
                     .border_1()
                     .border_color(color::DENIM_500)
                     .rounded(radius::MD)
                     .py(space::S3)
-                    .px(space::S4)
-                    .child(list(self.notices.clone(), |ix, _, _| notice(&NOTICES[ix])).size_full()),
+                    .pl(space::S4)
+                    .pr(space::S1)
+                    .child(
+                        list(self.notices.clone(), |ix, _, _| notice(&NOTICES[ix]))
+                            .flex_1()
+                            .h_full(),
+                    )
+                    .child(Scrollbar::for_list(
+                        "about-notices-scrollbar",
+                        &self.notices,
+                    )),
             );
         let dialog = Dialog::new("About Burnarr")
             .title_selector("about-title")
