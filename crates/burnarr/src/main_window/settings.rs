@@ -35,8 +35,6 @@ impl MainWindow {
 
     /// The Settings in use: as read at startup, then as last changed, even
     /// when saving them failed.
-    // Read by the tests until the Update check reads it at startup.
-    #[cfg_attr(not(test), expect(dead_code))]
     pub fn settings(&self) -> &Settings {
         &self.settings
     }
@@ -47,6 +45,17 @@ impl MainWindow {
     pub fn save_settings(
         &mut self,
         settings: Settings,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        self.save_settings_or_say(settings, BACK_TO_SETTINGS, window, cx)
+    }
+
+    /// [`Self::save_settings`], with `answer` on the failed save's prompt.
+    pub(super) fn save_settings_or_say(
+        &mut self,
+        settings: Settings,
+        answer: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
@@ -63,7 +72,7 @@ impl MainWindow {
                     PromptLevel::Critical,
                     "Couldn't save Settings",
                     Some(&body),
-                    &[BACK_TO_SETTINGS],
+                    &[answer],
                     cx,
                 ));
                 false
@@ -79,12 +88,16 @@ impl MainWindow {
         }
         let settings = self.settings.clone();
         let dialog = cx.new(|cx| SettingsDialog::new(settings, cx));
-        cx.subscribe_in(&dialog, window, |this, _, event, window, cx| {
+        cx.subscribe_in(&dialog, window, |this, dialog, event, window, cx| {
             let close = match event {
                 SettingsEvent::Confirm(settings) => {
                     this.save_settings(settings.clone(), window, cx)
                 }
                 SettingsEvent::Cancel => true,
+                SettingsEvent::CheckNow => {
+                    this.check_now(dialog.clone(), window, cx);
+                    false
+                }
             };
             if close {
                 this.settings_dialog = None;
