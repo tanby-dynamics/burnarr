@@ -73,6 +73,18 @@ impl Settings {
         }
     }
 
+    /// Whether the file through `io` holds a `check_for_updates` key, of any
+    /// value: whether the user's choice about Updates is already written.
+    pub fn hold_update_choice(io: &SettingsIo) -> bool {
+        let Ok(text) = (io.read)() else {
+            return false;
+        };
+        matches!(
+            serde_json::from_str::<Value>(&text),
+            Ok(Value::Object(file)) if file.contains_key(CHECK_FOR_UPDATES)
+        )
+    }
+
     /// Writes the Settings through `io`, replacing the whole file.
     pub fn save(&self, io: &SettingsIo) -> io::Result<()> {
         let mut file = self.other.clone();

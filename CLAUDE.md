@@ -19,7 +19,7 @@ The toolchain is pinned in `rust-toolchain.toml`. Building needs the MSVC C++ bu
   - `cargo run -p burnarr-update --example latest -- [running version]`: asks the real GitHub API, as Check now does, and prints what Burnarr would say.
   - `cargo run --release -p burnarr-audio --example fixtures`: the hardware checklist's audio and projects, into the gitignored `hardware-fixtures/`.
 - Hardware burn checklist (manual, a real drive and discs): `docs/testing/hardware-burn-checklist.md`. Its smoke steps are due on any PR touching `burnarr-burn`'s `imapi` module, `burnarr-audio`'s conversion or the Burn dialog's phases.
-- Versioning and releases: one SemVer version in the root `Cargo.toml`'s `[workspace.package]`, inherited by every crate, and a `vX.Y.Z` tag on `main` per release. See `docs/releasing.md`.
+- Versioning and releases: one SemVer version in the root `Cargo.toml`'s `[workspace.package]`, inherited by every crate, and a `vX.Y.Z` tag on `main` per release. Pushing the tag runs `.github/workflows/release.yml`, which checks the tag against the version, builds the Inno Setup installer from `installer/burnarr.iss` and attaches it to a draft GitHub Release. The installer reads and writes `settings.json` by running `burnarr.exe` with the flags in `crates/burnarr/src/setup.rs`. See `docs/releasing.md`.
 
 ## Architecture
 
