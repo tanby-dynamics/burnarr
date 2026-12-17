@@ -18,6 +18,10 @@ mod app_icon;
 #[allow(dead_code)]
 #[path = "../build/notices.rs"]
 mod notices;
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../build/version_info.rs"]
+mod version_info;
 
 use std::path::PathBuf;
 
