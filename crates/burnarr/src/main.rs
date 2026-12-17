@@ -3,8 +3,12 @@
 
 mod about;
 mod burn_dialog;
+mod installer_commands;
 mod main_window;
 mod project_io;
+mod settings;
+mod settings_dialog;
+mod settings_io;
 mod skipped;
 mod track_io;
 
@@ -37,6 +41,16 @@ const DEFAULT_SIZE: (f32, f32) = (1280., 800.);
 const MIN_SIZE: (f32, f32) = (960., 640.);
 
 fn main() {
+    // The installer runs the exe to read and write the Updates checkbox's
+    // choice; those runs open no window.
+    let args: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    if let Some(code) = installer_commands::run(&args, &settings_io::settings_io()) {
+        std::process::exit(code);
+    }
+
     gpui_platform::application()
         .with_assets(Assets)
         .run(|cx: &mut App| {
@@ -85,6 +99,11 @@ fn main() {
                             .update(cx, |view, window, cx| view.open_file(file, window, cx))
                             .ok();
                     }
+                    handle
+                        .update(cx, |view, window, cx| {
+                            view.check_for_updates_at_startup(window, cx)
+                        })
+                        .ok();
                     if let Some(letter) = swept.await.interrupted {
                         handle
                             .update(cx, |view, _, cx| {

@@ -1,0 +1,97 @@
+# Builds the installer for a version tag and attaches it to a draft GitHub
+# Release, for a person to review and publish. See docs/releasing.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+# One release run per tag; a second push of the same tag waits.
+concurrency:
+  group: release-${{ github.ref }}
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Build the installer and draft the Release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Before anything slow: the tag must be `v` + the workspace version.
+      - name: Check the tag matches Cargo.toml
+        id: version
+        shell: pwsh
+        run: |
+          $toml = Get-Content Cargo.toml -Raw
+          if ($toml -notmatch '(?ms)^\[workspace\.package\][^\[]*?^version\s*=\s*"([^"]+)"') {
+            Write-Output "::error::No version under [workspace.package] in Cargo.toml"
+            exit 1
+          }
+          $version = $Matches[1]
+          $tag = "${{ github.ref_name }}"
+          if ($tag -cne "v$version") {
+            Write-Output "::error::Tag $tag doesn't match the version in Cargo.toml ($version): expected v$version"
+            exit 1
+          }
+          # A pre-release part (0.3.0-beta.1) makes a GitHub pre-release.
+          $prerelease = if ($version.Contains('-')) { 'true' } else { 'false' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "prerelease=$prerelease" >> $env:GITHUB_OUTPUT
+          Write-Output "Releasing Burnarr $version (pre-release: $prerelease)"
+
+      # rustup reads rust-toolchain.toml, as in ci.yml.
+      - name: Install the pinned toolchain
+        run: |
+          rustup toolchain install
+          rustc --version
+          cargo --version
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build burnarr.exe
+        run: cargo build --release -p burnarr
+
+      # Nothing is signed yet, so Windows SmartScreen warns about an "unknown
+      # publisher". With a certificate, sign the exe here, before it goes into
+      # the installer, and the installer in the step after it is compiled,
+      # for example:
+      #
+      # - name: Sign burnarr.exe
+      #   shell: pwsh
+      #   env:
+      #     CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+      #     CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+      #   run: |
+      #     signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 `
+      #       /f certificate.pfx /p $env:CERTIFICATE_PASSWORD target\release\burnarr.exe
+
+      # The runner image ships Inno Setup 6; install it only if it's gone.
+      - name: Compile the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --yes --no-progress
+          }
+          & $iscc /DAppVersion=${{ steps.version.outputs.version }} installer\burnarr.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # - name: Sign the installer
+      #   run: signtool sign ... target\installer\Burnarr-${{ steps.version.outputs.version }}-setup.exe
+
+      - name: Create the draft Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $flags = @('--draft', '--verify-tag', '--generate-notes', '--title', "Burnarr $version")
+          if ("${{ steps.version.outputs.prerelease }}" -eq 'true') { $flags += '--prerelease' }
+          gh release create "${{ github.ref_name }}" @flags "target\installer\Burnarr-$version-setup.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

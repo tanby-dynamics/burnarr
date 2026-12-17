@@ -6,6 +6,10 @@ use std::rc::Rc;
 mod burn;
 mod menus;
 mod project_file;
+mod settings;
+#[cfg(test)]
+mod test_support;
+mod update;
 
 pub use burn::BurnSetup;
 pub use project_file::ProjectIo;
@@ -73,6 +77,7 @@ pub fn bind_keys(cx: &mut App) {
     ];
     cx.bind_keys(bindings);
     project_file::bind_keys(cx);
+    settings::bind_keys(cx);
     menus::bind_keys(cx);
 }
 
@@ -146,6 +151,14 @@ pub struct MainWindow {
     track_menu: Entity<MenuState>,
     /// The About dialog, while it's open.
     about: Option<Entity<crate::about::AboutDialog>>,
+    /// The user's Settings, read at startup.
+    settings: crate::settings::Settings,
+    settings_io: crate::settings::SettingsIo,
+    /// The Settings dialog, while it's open.
+    settings_dialog: Option<Entity<crate::settings_dialog::SettingsDialog>>,
+    updates: update::UpdateChecks,
+    /// An Update found at startup, waiting for the open modal to close.
+    pending_update: Option<burnarr_update::Release>,
     _activation: Subscription,
 }
 
@@ -159,6 +172,7 @@ impl MainWindow {
             }
         });
         // Every way of closing the window asks about unsaved changes first.
+        let settings_io = crate::settings_io::settings_io();
         let view = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
             view.update(cx, |this, cx| this.should_close(window, cx))
@@ -185,6 +199,11 @@ impl MainWindow {
             menu_bar: cx.new(MenuState::new),
             track_menu: cx.new(MenuState::new),
             about: None,
+            settings: crate::settings::Settings::load(&settings_io),
+            settings_io,
+            settings_dialog: None,
+            updates: update::UpdateChecks::system(),
+            pending_update: None,
             _activation: activation,
         }
     }
@@ -564,6 +583,10 @@ impl Render for MainWindow {
         if !cx.has_active_drag() {
             self.drop_gap = None;
         }
+        // An Update found while a modal was open shows once it closes.
+        if self.pending_update.is_some() && !self.modal_open(window) {
+            cx.defer_in(window, Self::show_pending_update);
+        }
         let lit = self.files_over(window, cx);
         let empty = self.project.tracks().is_empty();
         let body = panel()
@@ -664,6 +687,7 @@ impl Render for MainWindow {
             .size_full()
             .child(content)
             .children(self.about.clone())
+            .children(self.settings_dialog.clone())
             .children(self.burn_dialog.clone())
     }
 }

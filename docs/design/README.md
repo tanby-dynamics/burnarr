@@ -14,6 +14,7 @@ Burnarr is a desktop CD burner for Windows, macOS and Linux. It looks like an ea
 | [`components.md`](components.md) | Each component: when to use it, anatomy, states, behaviour. | Placing or building any control. |
 | [`patterns.md`](patterns.md) | Layout, dialogs, feedback, empty/error/progress states, keyboard, accessibility, copy. | Designing a screen or flow, or writing any UI text. |
 | [`screens.md`](screens.md) | The existing screens: main window and Burn dialog, region by region. | Changing those screens, or matching a new one to them. |
+| [`logo/`](logo/) | Exported logo for outside use: `burnarr-logo.svg` and a 1024px PNG (the `i-logo` symbol in `neon-cyan` on a rounded `denim-900` tile, as the app icon draws it), and `burnarr-social-preview.png` (1280×640, GitHub's social preview). Not generated: redraw them if `i-logo` or those colours change. | Using the logo in the README, on GitHub or elsewhere. |
 | [`mockups/`](mockups/) | Design-canvas source for the boards: `Main.dc.html` is the Foundations board (not the main window, which is `TrackList.dc.html`), then `Components`, `TrackList` and `BurnDialog`. Runs only on the canvas (<https://claude.ai/artifact/2vy1ypMtnh2z5PUBaUhauw>). | Updating the canvas; otherwise prefer `reference.html`. |
 
 ## Vocabulary
