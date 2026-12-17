@@ -1,6 +1,6 @@
 # Screens
 
-The screens designed so far, region by region. Each follows the [window layout](patterns.md#layout) or [dialog](patterns.md#dialogs) pattern; this file records what is specific to it. The canvas source for each is in [`mockups/`](mockups/).
+The screens designed so far, region by region. Each follows the [window layout](patterns.md#layout) or [dialog](patterns.md#dialogs) pattern; this file records what is specific to it. The canvas source for each is in [`mockups/`](mockups/). [`mockups/Main.dc.html`](mockups/Main.dc.html) is not a screen: despite its name it is the **Foundations** board (colour, type, surface, space, icons). The main window's mockup, including its footer, title bar and error rows, is [`mockups/TrackList.dc.html`](mockups/TrackList.dc.html).
 
 ## Main window: track list
 
@@ -10,38 +10,152 @@ The window the user spends their time in: build the project's track list, previe
 
 | Region | Contents |
 |---|---|
-| Title bar | Logo, "BURNARR" wordmark, "— <project>.burn" in muted text; menus File, Edit, Disc, Help. |
-| Header | Label "AUDIO CD PROJECT" over the project name (`type-title`). Right: **Add tracks** (primary, add icon), then a toolbar group: move up, move down, remove (red). The toolbar acts on the selected rows. |
-| Body | A panel holding the [track list](components.md#track-list-and-rows): column headers `#`, Title, File, Length, Play; one row per track; the dropzone ("Drop audio files here · WAV, FLAC, MP3, OGG, AIFF") after the last row. |
-| Footer bar | Left: the [preview deck](components.md#preview-deck). Middle: the [capacity meter](components.md#capacity-meter) with "N TRACKS · 80 MIN CD-R" and "used / 80:00". Right: the [Burn button](components.md#the-burn-button), which opens the Burn dialog. |
+| Title bar | Logo, "BURNARR" wordmark, "— Summer mix.burn" (the project's file name, or "— Untitled" before the first save) in muted text, followed by " •" while the project has unsaved changes ("— Summer mix.burn •"). Right: the [menu bar](components.md#menus) (File, Edit, Disc, Help), then the window controls. |
+| Header | Label "AUDIO CD PROJECT" over the project name (`type-title`): the file's name without `.burn` ("Summer mix"), or "Untitled" until saved. Right: **Add tracks…** (primary, add icon), **Add folder…** (secondary, folder icon), then a toolbar group: move up, move down, remove (red). The toolbar acts on the selected rows. When a move is off, its reason sits beside the group in `type-small` muted text: "Select tracks to move", "Already at the top", "Already at the bottom" (both, joined with " · ", when neither way works). |
+| Body | Above the panel, the interrupted-burn warning once after a burn was cut off, then the skipped-files warning when the last add skipped files (dismissable [alerts](components.md#alerts), below any error alert). A panel holding the [track list](components.md#track-list-and-rows): column headers `#`, Title, File, Length, Play; one row per track; the dropzone ("Drop audio files here · WAV, FLAC, MP3, OGG, AIFF") after the last row. The title is the file's tag title, else its filename; the length is `mm:ss`, rounded down. |
+| Footer bar | Left: the [preview deck](components.md#preview-deck) (not in the MVP). Then the gap mode, a [segmented control](components.md#form-controls) **Gapless** \| **2-second gaps** (Gapless for a new project), next to the [capacity meter](components.md#capacity-meter) with "N TRACKS · 80 MIN CD-R" and "used / 80:00", tick at 74:00. Right: the [Burn button](components.md#the-burn-button), which opens the Burn dialog; when it's off, its reason sits just before it in `type-small` `neon-warn` text (see [When Burn is off](patterns.md#when-burn-is-off)). |
+
+Adding tracks: **Add tracks…** and Ctrl+O open the system file dialog, picking several files, filtered to audio (`.wav .flac .mp3 .ogg .aif .aiff`). The chosen files go to the end of the list, sorted among themselves by path in natural order ("2 - x" before "10 - y"); the same file may be added twice. The added rows become the selection and scroll into view. **Add folder…** opens the system folder dialog and adds the audio files found in the chosen folder, searched recursively. Files and folders dropped anywhere on the window are added the same way. See [Adding tracks](patterns.md#adding-tracks).
+
+Selecting, moving and removing: rows select as in a Windows listbox (click, Ctrl+click, Shift+click, Ctrl+A, and the keys in [Keyboard](patterns.md#keyboard)). Move up and Move down (the toolbar, Alt+↑/↓) take each selected track one place past its unselected neighbour; selected tracks never swap, and a block at the edge stays put (2, 3, 6 moving up gives 1, 2, 5). The selection follows the tracks. Rows also drag to a new place: dragging a selected row drags the whole selection, which lands as one block at the dashed cyan drop line in its list order; dragging an unselected row selects it and drags only it. The grabbed row lifts off the list under the cursor (`.is-dragging`), and says how many tracks it carries ("3 TRACKS") when it's more than one. Files dragged in from outside never show the drop line: they're added at the end. Remove (the toolbar, Delete, Backspace) is immediate and never asks, whatever the count, and leaves the files alone; afterwards the row that took the first removed row's place is selected, or the new last row. The keyboard's focused row shows the yellow focus ring. See [Selecting, moving and removing](patterns.md#selecting-moving-and-removing).
+
+Saving and opening: Ctrl+S saves the project to its `.burn` file (on an untitled project it acts as Save as), Ctrl+Shift+S is Save as (the system save dialog, filtered to `.burn`, suggesting "<name>.burn"; the name always ends in `.burn`), Ctrl+Shift+O opens a project (the system open dialog, filtered to `.burn`) and Ctrl+N starts a new, untitled one; `burnarr.exe some.burn` opens that file at launch. The File menu has each of them too. Saving clears the title bar's " •". An opened project's rows start as reading rows and are read again; missing files become "File not found" error rows. A file that can't be opened leaves the current project as it was and says why in a [prompt](components.md#prompts) titled "Couldn't open Summer mix.burn", whose body says what happened and what to do ("This project was saved by a newer Burnarr. Update Burnarr to open it.", "This file isn't a Burnarr project. Open a .burn file saved by Burnarr.", or that the file isn't there or can't be read) over the file's path, with one button, **Back to project**. A save that fails says so the same way in "Couldn't save Summer mix.burn" ("Burnarr isn't allowed to save there. Save the project somewhere else.", and so on), and the project stays unsaved. See [Projects](patterns.md#projects).
+
+Menus: the title bar's menu bar draws its own dropdowns (`.menu`), each item a verb with "…" when it opens a dialog and its shortcut right-aligned as a readout. Every app action is in a menu:
+
+| Menu | Items (shortcut) |
+|---|---|
+| File | New project (CTRL+N), Open project… (CTRL+SHIFT+O) · Save (CTRL+S), Save as… (CTRL+SHIFT+S) · Add tracks… (CTRL+O), Add folder… · Exit (ALT+F4) |
+| Edit | Select all (CTRL+A) · Move up (ALT+↑), Move down (ALT+↓) · Remove (DEL, red) |
+| Disc | Burn… (CTRL+B) |
+| Help | About Burnarr… |
+
+(· is a separator.) An item that's off is dimmed (`text-dim`) with its reason as a second line in `type-small` `neon-warn` text, the same words as the control it shares an action with: Move up/down "Select tracks to move", "Already at the top", "Already at the bottom"; Remove "Select tracks to remove"; Burn… the [one-reason rule](patterns.md#when-burn-is-off) ("Add tracks to burn"). Clicking it, Enter on it, or its shortcut does nothing. Exit closes the window like the close button, so it asks to save changes first. Save is always on (it acts as Save as on an untitled project). Alt+F, Alt+E, Alt+D and Alt+H open the menus with their first item highlighted; F10 highlights File without opening it; ←/→ move between menus, ↑/↓ between items (separators are skipped), Enter runs, Escape closes and gives focus back. Clicking a header opens its menu and clicking it again closes it; with a menu open, pointing at another header opens that one; clicking anywhere else closes it.
+
+Track context menu: right-clicking a row opens Move up, Move down, a separator and Remove (red) at the pointer, with the Edit menu's shortcuts and reasons. Right-clicking an unselected row first selects only that row; right-clicking a selected row keeps the selection.
+Unsaved changes: New (Ctrl+N), Open (Ctrl+Shift+O) and closing the window (the drawn close button, Alt+F4, File › Exit) first ask "Save changes to Summer mix?" ("Untitled" before the first save) in a [prompt](components.md#prompts) over the window: a warning icon and the question as a cyan title, then **Don't save**, **Cancel** and **Save** (primary, focused) at the bottom right. Save saves (Save as for an untitled project) and carries on; Don't save carries on; Cancel or Escape leaves everything as it was, as does cancelling Save as's dialog. Open's file dialog comes after the prompt. While the prompt is open, the scrim covers everything below the title bar, the menu bar and the app's shortcuts do nothing, and the title bar still drags, minimises and maximises the window.
 
 States:
 
-- **Empty project:** the panel shows the empty state ("No tracks yet", Add tracks). Burn is disabled: "Add tracks to burn".
+- **Empty project:** the panel shows the empty state ("No tracks yet", Add tracks…); the toolbar is off with "Select tracks to move". Burn is disabled: "Add tracks to burn".
+- **Dragging files over the window:** the dropzone lights cyan wherever the cursor is; with no tracks, the empty state's panel lights instead.
+- **Skipped files:** "5 files skipped: not audio (cover.jpg, notes.txt, scan.pdf and 2 more)." in a yellow warning at the top of the body, below the error alert if there is one, with a dismiss button; above the empty state if nothing was added.
+- **Reading:** a row whose file is still being read shows the filename as its title and "--:--" as its length, both in `text-dim`. When the read finishes it switches to the tag title and length. A reading row can be selected like any other. Burn is disabled: "Reading track lengths…".
+- **Interrupted burn:** when burnarr starts and finds that its last burn was cut off while the drive had the disc (a crash, a forced shutdown), a dismissable yellow warning in title-plus-body form sits at the top of the body, below the error alert if there is one: "The last burn was interrupted · that CD-R can't be used" over "If drive E: stays busy, eject the disc." It shows once: that burn's leftover audio is deleted as it's found.
+- **Tracks that can't be burned:** each shows as an error row: red track number, the error icon before the title, and the red reason in place of the file name ("File not found · <path>", "Can't read this file", "Shorter than 4 seconds, too short to burn", "5.1 audio isn't supported, only mono and stereo"). No red fill. The length column shows the real length for too-short and 5.1 tracks, "--:--" otherwise. A non-dismissable error alert sits at the top of the body, above the panel and any skipped-files warning: "2 tracks can't be burned. Remove them, or fix their files." Missing and unreadable files are read again when the window gets focus back. Burn is disabled, naming the problem when all the error rows share it ("2 tracks are missing, remove or restore them"). See [Tracks that can't be burned](patterns.md#tracks-that-cant-be-burned).
 - **Previewing:** the playing row and the deck are magenta; only one track plays.
-- **Over capacity:** meter and readout red, Burn disabled with the overage as its reason.
+Gap mode and capacity: the gap mode belongs to the project and is set only here; changing it marks the project changed. The meter counts only tracks whose length is known, so it rises as reads finish, and counts the 2-second gaps when that mode is on. An empty project reads "00:00 / 80:00". See [Capacity](patterns.md#capacity).
+
+- **Over capacity:** meter and readout red, the label's "80 MIN CD-R" becomes "OVER BY 04:02" in red, and Burn is disabled with the overage as its reason: "Over by 04:02, remove tracks to fit".
+- **Over 99 tracks:** more can be added, but "N TRACKS" turns red and Burn is disabled: "Over the 99-track limit, remove 3 tracks".
 - **No drive with a blank disc:** Burn stays enabled; the Burn dialog explains which drive needs what.
 
 ## Burn dialog
 
 Source: [`mockups/BurnDialog.dc.html`](mockups/BurnDialog.dc.html)
 
-Opened by the Burn button. Picks the drive and settings, then writes the disc, all in one dialog that changes phase.
+Opened by the Burn button or Ctrl+B (only when Burn is on). Picks the drive and settings, then writes the disc, all in one in-window modal that changes phase. The project can't change while it is open: the main window's shortcuts, clicks and file drops do nothing until it closes.
 
 | Region | Contents |
 |---|---|
 | Header | Flame icon and "Burn disc" (`.dialog__title--burn`); close button. |
-| Summary well | Project name and "N TRK · mm:ss · AUDIO CD" as readouts. |
-| Drive picker | Legend "Choose a drive with a blank disc", then one [choice card](components.md#choice-cards) per drive: letter, drive name, disc detail ("Blank CD-R · 80 min · 700 MB"), badge (READY, NEEDS ERASE, NO DISC, DISC FULL). The first ready drive is preselected. A rewritable disc with data reveals "Erase this CD-RW before burning (everything on it is lost)" (`.check--warn`). |
-| Options | Write speed (readout select: MAX, 24×, 16×, 8× · safest) and Track gaps (Gapless (disc-at-once), 2 second gaps) side by side; checkboxes Verify after burning, Write CD-Text, Eject when done. |
-| Footer | Left: the situation ("33:32 fits on this disc · 46:28 spare") or the reason Burn is off ("Insert a blank CD-R in drive G:", "Tick “Erase” to reuse this CD-RW") in yellow. Right: Cancel, then Burn (compact). |
+| Summary well | Project name and "N TRK · mm:ss · GAPLESS" (or "· 2-SECOND GAPS") as readouts; the time is the project's used capacity. |
+| Drive picker | Legend "Choose a drive with a blank disc", then one [choice card](components.md#choice-cards) per drive: letter, drive name, disc detail ("Blank CD-R · 79:59" once the chosen disc has been read, "Tray empty", "Disc has data"…), [badge](components.md#badges): READY (lime), NO DISC (muted), NOT BLANK (yellow), NOT SUPPORTED (red), BUSY (yellow). Each drive's status is polled about every 2 s while setup shows, and only then. The first ready drive is chosen until the user picks one; an unready drive can still be picked, to see why. NEEDS ERASE, DISC FULL and the Erase checkbox are not in the MVP. |
+| Options | Write speed (readout select: MAX, the default, then each speed the drive reports for the disc, fastest first, as "24×", the slowest marked "4× · safest"; choosing another drive goes back to MAX) beside the Eject when done checkbox (ticked each time the dialog opens, never saved; it ejects only after a successful burn). Not in the MVP: Track gaps (set in the main window's footer), Verify after burning, Write CD-Text. |
+| Footer | Left: the situation in muted text ("33:32 fits on this disc · 46:28 spare") or, in yellow, the reason Burn is off (see the table below). Right: Cancel, then Burn (compact). Burn is off while a reason shows. |
 
+Footer reasons for the chosen drive (G: here), the first that applies:
+
+| Badge | Case | Footer reason |
+|---|---|---|
+| (none) | No drives | Connect a drive that can burn CDs |
+| (none yet) | Status not read yet | Checking drive G:… |
+| NO DISC | Empty tray | Insert a blank CD-R in drive G: |
+| NOT BLANK | Any disc with data (a burned audio CD reads as CD-ROM) | The disc in drive G: isn't blank · insert a blank CD-R |
+| NOT SUPPORTED | Drive can't burn audio disc-at-once | Drive G: can't burn audio CDs · choose another drive |
+| NOT SUPPORTED | DVD, BD, … | Drive G: holds a disc Burnarr can't burn to · insert a blank CD-R |
+| NOT SUPPORTED | Upside down | The disc in drive G: is upside down · turn it label side up |
+| NOT SUPPORTED | Write-protected | The disc in drive G: is write-protected · insert a blank CD-R |
+| BUSY | Another app holds it | Drive G: is in use by Windows Media Player · close it to burn here ("another app" when Windows doesn't say which) |
+| BUSY | Still finishing an earlier job | Drive G: is still finishing an earlier job · if it stays busy, eject the disc |
+| READY | Reading the disc | Checking the disc in drive G:… |
+| READY | The project doesn't fit | This disc holds 74:00 · the project needs 78:10 |
+| READY | Reading the disc failed | Couldn't read the disc in drive G: · eject it and insert it again |
+
+Choosing a ready drive reads what its disc really holds (its last possible lead-out start, plus track 1's 2-second pregap), which replaces the nominal 80:00: "holds" rounds down, "needs" and the used time round up, and spare rounds down.
 Phases:
 
-1. **Setup:** as above.
-2. **Burning:** the body becomes the [burn progress](patterns.md#burning): phase label ("PREPARING · WRITING LEAD-IN", "WRITING TRACK 4 OF 8", "VERIFYING"), large orange percentage, progress bar, current track readout, "Keep the computer awake and the drive closed. Cancelling now leaves an unusable CD-R." The Burn button is gone; Cancel asks for confirmation.
-3. **Done:** lime check-circle, "Disc ready", "8 tracks written and verified on drive E:." The footer button becomes "Back to project".
-4. **Failed:** red alert with the cause and a suggestion; footer offers "Try again" (primary) and "Back to project".
+1. **Setup:** as above. With no drive at all, the picker reads "No drive that can burn CDs" and the footer says "Connect a drive that can burn CDs". Cancel and Escape close the dialog.
+2. **Burning:** the body becomes the [burn progress](patterns.md#burning), and the Burn button is gone. It runs through these phases, each with its `.label`:
+   - **Converting** (cyan `.progress--convert`, "CONVERTING TRACK 3 OF 8", percentage by tracks converted): every track is decoded into a temporary cache. The disc isn't touched yet.
+   - **Preparing** (orange from here, "PREPARING", 0%): the drive readies the disc, until its first progress.
+   - **Writing** ("WRITING LEAD-IN", "WRITING TRACK 4 OF 8", "WRITING LEAD-OUT"): the percentage of the whole job, lead-in and lead-out included; while a track is written, the current track readout ("04 · DENIM HEART") sits under the bar. A 2-second gap counts as part of the track after it.
+   - **Finishing** ("FINISHING", 100%): the drive is closing the disc.
+
+   From Preparing on, "Keep the computer awake and the drive closed. Cancelling now leaves an unusable CD-R." sits under the bar. The footer holds only Cancel (secondary); while Writing, once about a second of writing has been measured, its left side reads "Writing at 8× · about 2 min left" ("less than a minute left" under a minute) in muted text. The speed and time come from how fast the written LBA has moved over the last few seconds, never from the speed asked for or IMAPI's own time fields. Escape does nothing while burning; Cancel and its confirmation are described in [Burning](patterns.md#burning).
+   - **Stopping** (after Cancel burn is confirmed): the bar and percentage hold, the label reads "STOPPING" and the line under the bar reads "Stopping… the drive may take a few minutes". The footer is empty and the window's close button is off until the drive lets go; then Failed.
+3. **Done:** lime check-circle, "Disc ready", "8 tracks written on drive E:." The footer button becomes "Back to project", which closes the dialog. No verify in the MVP.
+4. **Failed:** one red alert (title-plus-body form): the title names the kind, the body says what happened, then what to do. The footer offers **Back to project** (secondary) and **Try again** (primary, focused), which goes back to setup with the drives polled and the disc read afresh; the next Burn reuses the converted cache, so it starts at Preparing. A track that couldn't be converted offers only **Back to project** (primary), and that track is an error row once the dialog closes.
+
+   The kind is decided by whether the drive had started writing: before that the disc is untouched, after it the disc is ruined. Free temp space (every track's sectors × 2,352 bytes, in MB of 1,000,000) is checked before converting, and the disc's status and fit are checked again in Preparing, so a disc swapped since setup fails untouched.
+
+   | Kind | Title |
+   | --- | --- |
+   | Disc untouched | Burn stopped · the disc wasn't touched |
+   | Ruined in the tracks or lead-out | Burn failed at 61% · this CD-R can't be used (the percentage last shown) |
+   | Ruined in the lead-in | Burn failed while writing the lead-in · this CD-R can't be used |
+   | Ruined while finishing | Burn failed while finishing · this CD-R can't be used |
+   | Cancelled | Burn cancelled · this CD-R can't be used |
+
+   On a CD-RW, the ruined titles end "· this CD-RW needs erasing before it can be reused".
+
+   | Disc untouched | Body |
+   | --- | --- |
+   | No disc | There's no disc in drive E:. Insert a blank CD-R and try again. |
+   | Not blank | The disc in drive E: isn't blank. Insert a blank CD-R and try again. |
+   | Upside down | The disc in drive E: is upside down. Turn it label side up and try again. |
+   | Write-protected | The disc in drive E: is write-protected. Insert a blank CD-R and try again. |
+   | Drive can't burn audio | Drive E: can't burn audio CDs. Choose another drive and try again. |
+   | Not a CD | Drive E: holds a disc Burnarr can't burn to. Insert a blank CD-R and try again. |
+   | Misfit | This disc holds 74:00 · the project needs 78:10. Insert an 80-minute CD-R, or remove tracks to fit. |
+   | Another app | Drive E: is in use by Windows Media Player. Close it and try again. ("another app" when Windows doesn't name it) |
+   | Busy | Drive E: is still finishing an earlier job. Wait a moment or eject the disc, then try again. |
+   | Temp space | Burning needs 847 MB free on C: for temporary audio · 312 MB free. Free up space and try again. |
+   | Temp files | Burnarr couldn't write its temporary audio. Free up space and try again. |
+   | Disconnected | Drive E: was disconnected. Reconnect it and try again. |
+   | Track missing | Couldn't read track 4, Song.flac: the file is missing. Find it or remove the track, then burn again. |
+   | Track won't decode | Couldn't read track 4, Song.flac: the file is damaged or isn't audio Burnarr can read. Replace or remove the track, then burn again. |
+   | Unknown error | The drive reported an error Burnarr doesn't recognise (0xC0AA0301). Check the drive and disc, then try again. |
+
+   | Disc ruined | Body |
+   | --- | --- |
+   | Buffer underrun | The drive ran out of audio to write (buffer underrun). Try a slower write speed or another disc. |
+   | Write error (and anything else) | The drive couldn't write to the disc. Try another disc, or a slower write speed. |
+   | Disconnected | Drive E: was disconnected while writing. Reconnect it and use a new blank CD-R. |
+   | Cancelled | Insert a new blank CD-R to burn again. |
+   | Unknown error | The drive reported an error Burnarr doesn't recognise (0xC0AA0301). Try another disc, or a slower write speed. |
+
+   Codes appear only for errors Burnarr doesn't recognise, as `0x` and 8 uppercase hex digits.
+
+The converted audio stays cached while the dialog is open, so Try again skips converting, and is deleted when it closes. Audio an earlier run left behind is deleted when burnarr starts, except a burn another running burnarr is still using.
+
+Closing the window while the dialog is open: in setup, Done or Failed it closes as usual (asking to save changes first). While converting it cancels the burn without asking, as Cancel does, then closes as usual. From Preparing on it asks first with a danger prompt, "Stop burning and close?" · "This CD-R will be unusable.", **Keep burning** (focused) and **Stop and close** (danger). Stop and close shows Stopping; the window closes once the drive lets go, after the save prompt if there are unsaved changes (Cancel there leaves the window open on Failed). See [Burning](patterns.md#burning).
+
+## About dialog
+
+Source: [`mockups/TrackList.dc.html`](mockups/TrackList.dc.html) (Help › About Burnarr…)
+
+Help › About Burnarr… opens a [dialog](components.md#dialog) over the main window, with the usual scrim, inertness and focus rules ([Dialogs](patterns.md#dialogs)).
+
+| Region | Contents |
+|---|---|
+| Header | Title "About Burnarr", cyan, no icon. |
+| Body | The logo and the "BURNARR" wordmark at `type-display-xl` in `neon-cyan` with its soft glow, then "Version 0.1.0" (the app's version) in `type-small` muted text. Below, the label "LICENCE NOTICES" over a scrolling `.well` that fills the height the window leaves (160 to 440px). |
+| Footer | **Close** (primary, focused when the dialog opens). |
+
+The well's notices, in order: Burnarr's own licence (MIT); the SIL Open Font License for each bundled font (Audiowide, Chakra Petch, VT323); Symphonia's MPL-2.0, with a "Source code for symphonia-core 0.6.1: https://github.com/pdeljanov/Symphonia, and https://crates.io/crates/symphonia-core/0.6.1" line per crate; then every other dependency. Each notice is the crates it covers ("anyhow 1.0.100, gpui 0.3.0, …", `type-row-title`), their licence expressions (`type-small`, cyan), any source line (`type-small`, `text-body`) and the licence text (`type-small`, muted). Crates that ship the same licence text share one notice. The list is generated when the app is built, from the dependency tree, so a new dependency appears without anyone editing it.
+
+Close or Escape closes the dialog and gives focus back to the main window.
 
 ## Screens not designed yet
 
@@ -50,5 +164,4 @@ When designing these, follow the [steps in the README](README.md#designing-a-new
 - Track details editor (title, artist for CD-Text; F2).
 - Settings (tabs: Burning, Audio, Drives).
 - Erase disc confirm and progress.
-- About window.
 - First-run / no drives found.

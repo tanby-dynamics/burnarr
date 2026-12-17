@@ -1,24 +1,32 @@
 // No console window behind the app in release builds on Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-use burnarr_ui::{Assets, WindowFrame};
+mod about;
+mod burn_dialog;
+mod main_window;
+mod project_io;
+mod skipped;
+mod track_io;
+
+// The build script's notice generator, compiled again here so `cargo test`
+// covers it.
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../build/notices.rs"]
+mod notices;
+
+use std::path::PathBuf;
+
+use burnarr_ui::Assets;
 use gpui::{
-    App, Bounds, Context, IntoElement, Render, TitlebarOptions, Window, WindowBounds,
-    WindowOptions, prelude::*, px, size,
+    App, Bounds, Focusable, TitlebarOptions, WindowBounds, WindowOptions, prelude::*, px, size,
 };
+use main_window::MainWindow;
 
 /// Default and minimum window sizes, from "The window" in
 /// `docs/design/patterns.md`.
 const DEFAULT_SIZE: (f32, f32) = (1280., 800.);
 const MIN_SIZE: (f32, f32) = (960., 640.);
-
-struct MainWindow;
-
-impl Render for MainWindow {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        WindowFrame::new()
-    }
-}
 
 fn main() {
     gpui_platform::application()
@@ -29,13 +37,14 @@ fn main() {
                 cx.quit();
                 return;
             }
+            main_window::bind_keys(cx);
 
             let bounds = Bounds::centered(None, size(px(DEFAULT_SIZE.0), px(DEFAULT_SIZE.1)), cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(MIN_SIZE.0), px(MIN_SIZE.1))),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("burnarr".into()),
+                    title: Some("Burnarr".into()),
                     appears_transparent: true,
                     ..Default::default()
                 }),
@@ -43,15 +52,40 @@ fn main() {
                 ..Default::default()
             };
             let opened = cx.open_window(options, |window, cx| {
-                cx.new(|cx| {
+                let view = cx.new(|cx| {
                     // Swap the maximise and restore icons as the window changes.
                     cx.observe_window_bounds(window, |_, _, cx| cx.notify())
                         .detach();
-                    MainWindow
-                })
+                    MainWindow::new(track_io::track_io(), window, cx)
+                });
+                let focus = view.read(cx).focus_handle(cx);
+                window.focus(&focus, cx);
+                view
             });
-            cx.spawn(async move |cx| {
-                if let Err(error) = opened.await {
+            // Caches earlier runs left behind go, except those another
+            // running burnarr is burning from; one cut off mid-write is
+            // reported once.
+            let swept = cx.background_spawn(async {
+                burnarr_burn::sweep_stale_cache(&burnarr_burn::default_cache_root())
+            });
+            // `burnarr.exe some.burn` opens that project.
+            let project_file = std::env::args_os().nth(1).map(PathBuf::from);
+            cx.spawn(async move |cx| match opened.await {
+                Ok(handle) => {
+                    if let Some(file) = project_file {
+                        handle
+                            .update(cx, |view, window, cx| view.open_file(file, window, cx))
+                            .ok();
+                    }
+                    if let Some(letter) = swept.await.interrupted {
+                        handle
+                            .update(cx, |view, _, cx| {
+                                view.report_interrupted_burn(letter.into(), cx)
+                            })
+                            .ok();
+                    }
+                }
+                Err(error) => {
                     eprintln!("burnarr: could not open the main window: {error:#}");
                     cx.update(|cx| cx.quit());
                 }

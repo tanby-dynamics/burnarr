@@ -17,16 +17,24 @@ button:focus-visible,a:focus-visible{outline:2px solid #FFE14D;outline-offset:3p
 a{color:#2EF2FF}a:hover{color:#B9FBFF}
 </style>
 </helmet>
-<div class="denim" style="width:100%; min-height:800px; box-sizing:border-box; color:#E6EEFF; font-family:'Chakra Petch',sans-serif; display:flex; flex-direction:column">
+<div class="denim" style="position:relative; width:100%; min-height:800px; box-sizing:border-box; color:#E6EEFF; font-family:'Chakra Petch',sans-serif; display:flex; flex-direction:column">
 
-<div style="display:flex; align-items:center; justify-content:space-between; gap:16px; padding:10px 20px; background:#081226; border-bottom:1px solid #1B3468">
+<div style="position:relative; z-index:4; display:flex; align-items:center; justify-content:space-between; gap:16px; padding:10px 20px; background:#081226; border-bottom:1px solid #1B3468">
 <div style="display:flex; align-items:center; gap:10px">
 <svg width="22" height="22" viewBox="0 0 76 76" fill="none" stroke="#2EF2FF" stroke-width="5" aria-hidden="true"><circle cx="38" cy="38" r="34"></circle><circle cx="38" cy="38" r="9"></circle></svg>
 <span style="font-family:Audiowide,sans-serif; font-size:18px; color:#2EF2FF; text-shadow:0 0 8px rgba(46,242,255,.6)">BURNARR</span>
-<span style="font-size:14px; color:#9DB0D8">— Summer Drive Mix.burn</span>
+<span style="font-size:14px; color:#9DB0D8">— Summer Drive Mix.burn •</span>
 </div>
-<div style="display:flex; gap:18px; font-size:14px; color:#9DB0D8"><span>File</span><span>Edit</span><span>Disc</span><span>Help</span></div>
+<!-- The menu bar: click a header (or right-click a row) to see its menu. Items that are off are dimmed with their reason under them. -->
+<div role="menubar" style="position:relative; display:flex; gap:2px">
+<button type="button" role="menuitem" aria-expanded="{{fileOpen}}" onClick="{{openFile}}" style="{{fileCss}}">File</button><button type="button" role="menuitem" aria-expanded="{{editOpen}}" onClick="{{openEdit}}" style="{{editCss}}">Edit</button><button type="button" role="menuitem" aria-expanded="{{discOpen}}" onClick="{{openDisc}}" style="{{discCss}}">Disc</button><button type="button" role="menuitem" aria-expanded="{{helpOpen}}" onClick="{{openHelp}}" style="{{helpCss}}">Help</button>
+<div role="menu" aria-label="{{menuTitle}}" style="display:{{dropDisplay}}; position:absolute; top:calc(100% + 10px); right:0; flex-direction:column; min-width:220px; padding:6px; background:#0C1A36; border:1px solid #2A4A88; border-radius:4px; box-shadow:0 12px 30px rgba(0,0,0,.5); text-align:left">
+<sc-for list="{{menuItems}}" as="m">
+<div role="separator" style="display:{{m.sepDisplay}}; height:1px; margin:6px 4px; background:#1B3468"></div>
+<button type="button" role="menuitem" aria-disabled="{{m.off}}" onClick="{{m.run}}" style="display:{{m.itemDisplay}}; flex-direction:column; justify-content:center; min-height:36px; padding:4px 10px; border:0; border-radius:2px; background:transparent; text-align:left; cursor:{{m.cursor}}"><span style="display:flex; justify-content:space-between; align-items:center; gap:24px; width:100%"><span style="font-size:15px; color:{{m.color}}">{{m.label}}</span><span style="font-family:VT323,monospace; font-size:18px; color:#7A8FBF">{{m.shortcut}}</span></span><span style="display:{{m.reasonDisplay}}; font-size:13px; color:#FFE14D">{{m.reason}}</span></button>
+</sc-for>
 </div>
+</div></div>
 
 <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; padding:20px 28px">
 <div style="display:flex; flex-direction:column; gap:4px">
@@ -34,32 +42,41 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <h1 style="margin:0; font-size:28px; font-weight:600">Summer Drive Mix</h1>
 </div>
 <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center">
-<button type="button" style="height:44px; padding:0 20px; border-radius:4px; border:2px solid #2EF2FF; background:#081226; color:#2EF2FF; font-weight:600; font-size:15px; box-shadow:0 0 8px rgba(46,242,255,.45); display:flex; align-items:center; gap:8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add tracks</button>
+<button type="button" style="height:44px; padding:0 20px; border-radius:4px; border:2px solid #2EF2FF; background:#081226; color:#2EF2FF; font-weight:600; font-size:15px; box-shadow:0 0 8px rgba(46,242,255,.45); display:flex; align-items:center; gap:8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add tracks…</button>
+<button type="button" style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #1B3468; background:#0C1A36; color:#E6EEFF; font-weight:600; font-size:15px; display:flex; align-items:center; gap:8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>Add folder…</button>
 <div style="display:flex; border:1px solid #1B3468; border-radius:4px; background:#0C1A36">
-<button type="button" aria-label="Move selected track up" onClick="{{moveUp}}" style="width:44px; height:44px; border:0; border-right:1px solid #1B3468; background:transparent; color:#2EF2FF"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
-<button type="button" aria-label="Move selected track down" onClick="{{moveDown}}" style="width:44px; height:44px; border:0; border-right:1px solid #1B3468; background:transparent; color:#2EF2FF"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button>
-<button type="button" aria-label="Remove selected track" onClick="{{remove}}" style="width:44px; height:44px; border:0; background:transparent; color:#FF4A5C"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg></button>
+<button type="button" aria-label="Move selected tracks up" aria-disabled="{{upOff}}" aria-describedby="move-reason" onClick="{{moveUp}}" style="width:44px; height:44px; border:0; border-right:1px solid #1B3468; background:transparent; color:{{upColor}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
+<button type="button" aria-label="Move selected tracks down" aria-disabled="{{downOff}}" aria-describedby="move-reason" onClick="{{moveDown}}" style="width:44px; height:44px; border:0; border-right:1px solid #1B3468; background:transparent; color:{{downColor}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button>
+<button type="button" aria-label="Remove selected tracks" aria-disabled="{{removeOff}}" onClick="{{remove}}" style="width:44px; height:44px; border:0; background:transparent; color:{{removeColor}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg></button>
 </div>
+<span id="move-reason" style="font-size:13px; color:#9DB0D8; white-space:nowrap">{{moveReason}}</span>
 </div>
 </div>
 
-<div style="flex:1; padding:0 28px; display:flex; flex-direction:column">
+<div style="flex:1; padding:0 28px; display:flex; flex-direction:column; gap:12px">
 <div style="flex:1; background:#0C1A36; border:1px solid #1B3468; border-radius:4px; padding:14px; overflow-x:auto">
 <div style="min-width:640px">
+<!-- Shown once when burnarr starts after a burn was cut off mid-write (a crash, a forced shutdown). -->
+<div role="status" style="display:{{interruptedDisplay}}; gap:12px; align-items:flex-start; margin-bottom:12px; padding:12px 16px; border:1px solid #FFE14D; border-radius:4px; background:#081226; color:#FFE14D; font-size:15px; line-height:1.5"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true" style="flex:none; margin-top:1px"><path d="M12 3l10 18H2z"></path><path d="M12 10v5M12 18h.01"></path></svg><span style="flex:1; min-width:0; color:#E6EEFF"><span style="display:block; font-weight:600">The last burn was interrupted · that CD-R can't be used</span><span style="display:block; margin-top:4px; color:#C9D6F2">If drive E: stays busy, eject the disc.</span></span><button type="button" aria-label="Dismiss" onClick="{{dismissInterrupted}}" style="flex:none; width:44px; height:44px; margin:-12px -8px -12px 0; border:0; border-radius:4px; background:transparent; color:#9DB0D8; display:flex; align-items:center; justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<div role="status" style="display:{{warnDisplay}}; gap:12px; align-items:flex-start; margin-bottom:12px; padding:12px 16px; border:1px solid #FFE14D; border-radius:4px; background:#081226; color:#FFE14D; font-size:15px; line-height:1.5"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true" style="flex:none; margin-top:1px"><path d="M12 3l10 18H2z"></path><path d="M12 10v5M12 18h.01"></path></svg><span style="flex:1; min-width:0; color:#E6EEFF">5 files skipped: not audio (cover.jpg, notes.txt, scan.pdf and 2 more).</span><button type="button" aria-label="Dismiss" onClick="{{dismiss}}" style="flex:none; width:44px; height:44px; margin:-12px -8px -12px 0; border:0; border-radius:4px; background:transparent; color:#9DB0D8; display:flex; align-items:center; justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
 <div style="display:grid; grid-template-columns:48px 28px minmax(0,1fr) minmax(0,220px) 80px 52px; gap:12px; padding:6px 12px 10px; font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#7A8FBF; border-bottom:1px solid #1B3468">
 <span>#</span><span></span><span>Title</span><span>File</span><span>Length</span><span>Play</span>
 </div>
+<div role="listbox" aria-multiselectable="true" aria-label="Tracks">
 <sc-for list="{{tracks}}" as="t" hint-placeholder-count="8">
-<div style="display:grid; grid-template-columns:48px 28px minmax(0,1fr) minmax(0,220px) 80px 52px; gap:12px; align-items:center; min-height:54px; padding:0 12px; border-radius:3px; {{t.css}}">
+<div role="option" aria-selected="{{t.selected}}" onContextMenu="{{t.context}}" draggable="true" onDragStart="{{t.dragStart}}" onDragOver="{{t.dragOver}}" onDrop="{{drop}}" onDragEnd="{{dragEnd}}" style="position:relative; display:grid; grid-template-columns:48px 28px minmax(0,1fr) minmax(0,220px) 80px 52px; gap:12px; align-items:center; min-height:54px; padding:0 12px; border-radius:3px; {{t.css}}">
+<div aria-hidden="true" style="display:{{t.lineTop}}; position:absolute; left:12px; right:12px; top:0; height:0; border-bottom:2px dashed #2EF2FF"></div>
+<div aria-hidden="true" style="display:{{t.lineBottom}}; position:absolute; left:12px; right:12px; bottom:0; height:0; border-bottom:2px dashed #2EF2FF"></div>
 <span style="font-family:VT323,monospace; font-size:24px; color:{{t.accent}}">{{t.n}}</span>
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7A8FBF" stroke-width="3" stroke-linecap="round" aria-hidden="true" style="cursor:grab"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"></path></svg>
-<button type="button" onClick="{{t.select}}" style="display:flex; flex-direction:column; align-items:flex-start; min-width:0; min-height:44px; justify-content:center; padding:0; border:0; background:transparent; color:inherit; text-align:left"><span style="max-width:100%; font-weight:600; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:{{t.titleColor}}">{{t.title}}</span><span style="font-size:13px; color:#9DB0D8">{{t.artist}}</span></button>
-<span style="font-size:13px; color:#9DB0D8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{t.file}}</span>
-<span style="font-size:15px; font-weight:500; font-variant-numeric:tabular-nums">{{t.len}}</span>
+<button type="button" onClick="{{t.select}}" style="display:flex; flex-direction:column; align-items:flex-start; min-width:0; min-height:44px; justify-content:center; padding:0; border:0; background:transparent; color:inherit; text-align:left"><span style="display:flex; align-items:center; gap:8px; max-width:100%"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF4A5C" stroke-width="1.75" aria-hidden="true" style="flex:none; display:{{t.iconDisplay}}"><circle cx="12" cy="12" r="9"></circle><path d="M9 9l6 6M15 9l-6 6"></path></svg><span style="min-width:0; font-weight:600; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:{{t.titleColor}}">{{t.title}}</span></span><span style="font-size:13px; color:#9DB0D8">{{t.artist}}</span></button>
+<span title="{{t.fileText}}" style="font-size:13px; color:{{t.fileColor}}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{t.fileText}}</span>
+<span style="font-size:15px; font-weight:500; font-variant-numeric:tabular-nums; color:{{t.lenColor}}">{{t.len}}</span>
 <button type="button" aria-label="{{t.playLabel}}" onClick="{{t.toggle}}" style="width:40px; height:40px; border-radius:999px; border:2px solid {{t.btn}}; background:transparent; color:{{t.btn}}; box-shadow:{{t.btnGlow}}; display:flex; align-items:center; justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{t.icon}}"></path></svg></button>
 </div>
 </sc-for>
-<div style="margin-top:10px; padding:16px; border:1px dashed #1B3468; border-radius:4px; text-align:center; font-size:14px; color:#7A8FBF">Drop audio files here · WAV, FLAC, MP3, OGG, AIFF</div>
+</div>
+<div onClick="{{toggleOver}}" title="Click to preview the lit state shown while files are dragged over the window" style="margin-top:10px; padding:16px; border:1px dashed {{dropBorder}}; border-radius:4px; background:{{dropBg}}; text-align:center; font-size:14px; color:{{dropColor}}">Drop audio files here · WAV, FLAC, MP3, OGG, AIFF</div>
 </div>
 </div>
 </div>
@@ -72,13 +89,74 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <div style="height:6px; background:#1B3468; border-radius:999px"><div style="width:{{deckPos}}; height:100%; background:#FF4FD8; border-radius:999px; box-shadow:0 0 8px rgba(255,79,216,.8)"></div></div>
 </div>
 </div>
-<div style="display:flex; flex-direction:column; gap:6px; flex:1 1 280px">
-<div style="display:flex; justify-content:space-between; align-items:baseline"><span style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">{{count}} tracks · 80 min CD-R</span><span style="font-family:VT323,monospace; font-size:26px; color:{{capColor}}">{{total}} / 80:00</span></div>
-<div style="height:20px; background:#0C1A36; border:1px solid #1B3468; border-radius:2px; padding:3px; box-sizing:border-box"><div style="height:100%; width:{{capW}}; background:repeating-linear-gradient(90deg,{{capColor}} 0 8px,transparent 8px 11px)"></div></div>
+<div role="group" aria-label="Gap mode" style="display:inline-flex; flex:none; padding:3px; gap:3px; border:1px solid #1B3468; border-radius:4px; background:#081226">
+<button type="button" aria-pressed="{{gaplessPressed}}" onClick="{{setGapless}}" style="{{gaplessCss}}">Gapless</button>
+<button type="button" aria-pressed="{{gapsPressed}}" onClick="{{setGaps}}" style="{{gapsCss}}">2-second gaps</button>
 </div>
-<a href="BurnDialog.dc.html" style="height:68px; padding:0 34px; border-radius:6px; border:3px solid #FF7A1A; background:linear-gradient(#2A1408,#160A04); color:#FFB27A; font-family:Audiowide,sans-serif; font-size:26px; letter-spacing:.08em; text-decoration:none; box-shadow:0 0 22px rgba(255,122,26,.75), inset 0 0 14px rgba(255,122,26,.45); text-shadow:0 0 10px rgba(255,122,26,.9); display:flex; align-items:center; gap:12px; box-sizing:border-box"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#FF7A1A" stroke-width="2" aria-hidden="true"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 1-9z"></path></svg>BURN</a>
+<div style="display:flex; flex-direction:column; gap:6px; flex:1 1 280px">
+<div style="display:flex; justify-content:space-between; align-items:baseline"><span style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8"><span style="color:{{countColor}}">{{count}} tracks</span> · <span style="color:{{capNoteColor}}">{{capNote}}</span></span><span style="font-family:VT323,monospace; font-size:26px; color:{{capColor}}">{{total}} / 80:00</span></div>
+<div style="position:relative; height:20px; background:#081226; border:1px solid #1B3468; border-radius:2px; padding:3px; box-sizing:border-box"><div style="height:100%; width:{{capW}}; background:repeating-linear-gradient(90deg,{{capColor}} 0 8px,transparent 8px 11px); box-shadow:0 0 8px {{capColor}}"></div><div style="position:absolute; top:-4px; bottom:-4px; left:92.5%; width:2px; background:#E6EEFF"></div></div>
+</div>
+<div style="display:flex; align-items:center; gap:12px; margin-left:auto"><span id="burn-reason" style="max-width:240px; font-size:13px; color:#FFE14D">{{burnReason}}</span>
+<a href="{{burnHref}}" role="button" aria-disabled="{{burnOff}}" aria-describedby="burn-reason" style="height:68px; padding:0 34px; border-radius:6px; font-family:Audiowide,sans-serif; font-size:26px; letter-spacing:.08em; text-decoration:none; display:flex; align-items:center; gap:12px; box-sizing:border-box; {{burnCss}}"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="color:{{burnIcon}}"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 1-9z"></path></svg>BURN</a>
+</div>
 </div>
 
+<!-- Clicking anywhere else closes an open menu. -->
+<div onClick="{{closeMenu}}" onContextMenu="{{closeMenu}}" style="display:{{backdropDisplay}}; position:absolute; inset:0; z-index:2"></div>
+<!-- The track context menu, at the pointer. -->
+<div role="menu" aria-label="Track" style="display:{{ctxDisplay}}; position:absolute; left:{{ctxX}}; top:{{ctxY}}; z-index:3; flex-direction:column; min-width:220px; padding:6px; background:#0C1A36; border:1px solid #2A4A88; border-radius:4px; box-shadow:0 12px 30px rgba(0,0,0,.5)">
+<sc-for list="{{ctxItems}}" as="m">
+<div role="separator" style="display:{{m.sepDisplay}}; height:1px; margin:6px 4px; background:#1B3468"></div>
+<button type="button" role="menuitem" aria-disabled="{{m.off}}" onClick="{{m.run}}" style="display:{{m.itemDisplay}}; flex-direction:column; justify-content:center; min-height:36px; padding:4px 10px; border:0; border-radius:2px; background:transparent; text-align:left; cursor:{{m.cursor}}"><span style="display:flex; justify-content:space-between; align-items:center; gap:24px; width:100%"><span style="font-size:15px; color:{{m.color}}">{{m.label}}</span><span style="font-family:VT323,monospace; font-size:18px; color:#7A8FBF">{{m.shortcut}}</span></span><span style="display:{{m.reasonDisplay}}; font-size:13px; color:#FFE14D">{{m.reason}}</span></button>
+</sc-for>
+</div>
+
+<!-- The save prompt: New, Open, Exit and closing the window with unsaved changes. The scrim starts below the title bar, which keeps working. -->
+<div style="display:{{askDisplay}}; position:absolute; top:44px; left:0; right:0; bottom:0; background:rgba(4,9,20,.72); align-items:center; justify-content:center; padding:40px 20px; box-sizing:border-box">
+<div role="dialog" aria-modal="true" aria-labelledby="save-title" style="width:100%; max-width:480px; display:flex; flex-direction:column; background:#0C1A36; border:1px solid #2A4A88; border-radius:6px; box-shadow:0 24px 60px rgba(0,0,0,.6), 0 0 0 1px rgba(46,242,255,.15)">
+<div style="display:flex; align-items:center; gap:14px; padding:24px 28px 18px; border-bottom:1px solid #1B3468">
+<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#2EF2FF" stroke-width="1.75" aria-hidden="true" style="flex:none"><path d="M12 3l10 18H2zM12 10v5M12 18h.01"></path></svg>
+<h2 id="save-title" style="margin:0; font-family:Audiowide,sans-serif; font-weight:400; font-size:30px; line-height:1.1; color:#2EF2FF">Save changes to Summer Drive Mix?</h2>
+</div>
+<div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px; justify-content:flex-end; padding:18px 28px 24px">
+<button type="button" onClick="{{closeAsk}}" style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #1B3468; background:#0C1A36; color:#E6EEFF; font-weight:600; font-size:15px">Don't save</button>
+<button type="button" onClick="{{closeAsk}}" style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #1B3468; background:#0C1A36; color:#E6EEFF; font-weight:600; font-size:15px">Cancel</button>
+<button type="button" autofocus onClick="{{closeAsk}}" style="height:44px; padding:0 22px; border-radius:4px; border:2px solid #2EF2FF; background:#081226; color:#2EF2FF; font-weight:600; font-size:15px; box-shadow:0 0 8px rgba(46,242,255,.45)">Save</button>
+</div>
+</div>
+</div>
+
+<!-- Help › About Burnarr…: wordmark, version and the licence notices generated at build time, in a scrolling well. Close or Escape closes it. -->
+<div style="display:{{aboutDisplay}}; position:absolute; top:44px; left:0; right:0; bottom:0; background:rgba(4,9,20,.72); align-items:center; justify-content:center; padding:40px 20px; box-sizing:border-box">
+<div role="dialog" aria-modal="true" aria-labelledby="about-title" style="width:100%; max-width:720px; display:flex; flex-direction:column; background:#0C1A36; border:1px solid #2A4A88; border-radius:6px; box-shadow:0 24px 60px rgba(0,0,0,.6), 0 0 0 1px rgba(46,242,255,.15)">
+<div style="display:flex; align-items:center; gap:14px; padding:24px 28px 18px; border-bottom:1px solid #1B3468">
+<h2 id="about-title" style="margin:0; font-family:Audiowide,sans-serif; font-weight:400; font-size:30px; line-height:1.1; color:#2EF2FF">About Burnarr</h2>
+</div>
+<div style="display:flex; flex-direction:column; gap:22px; padding:22px 28px">
+<div style="display:flex; flex-direction:column; gap:4px">
+<div style="display:flex; align-items:center; gap:12px"><svg width="44" height="44" viewBox="0 0 76 76" fill="none" stroke="#2EF2FF" stroke-width="5" aria-hidden="true"><circle cx="38" cy="38" r="34"></circle><circle cx="38" cy="38" r="9"></circle></svg><span style="font-family:Audiowide,sans-serif; font-size:48px; line-height:1; color:#2EF2FF; text-shadow:0 0 8px rgba(46,242,255,.6)">BURNARR</span></div>
+<span style="font-size:13px; color:#7A8FBF">Version 0.1.0</span>
+</div>
+<div style="display:flex; flex-direction:column; gap:8px">
+<span style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#7A8FBF">Licence notices</span>
+<div tabindex="0" style="height:300px; overflow:auto; background:#081226; border:1px solid #1B3468; border-radius:4px; padding:12px 16px; font-size:13px; line-height:1.4">
+<div style="padding-bottom:24px"><div style="font-weight:600; font-size:16px; color:#E6EEFF">Burnarr</div><div style="color:#2EF2FF">MIT</div><div style="padding-top:8px; color:#7A8FBF; white-space:pre-wrap">MIT License
+
+Copyright (c) 2026 Tanby Dynamics
+
+Permission is hereby granted, free of charge, to any person obtaining a copy…</div></div>
+<div style="padding-bottom:24px"><div style="font-weight:600; font-size:16px; color:#E6EEFF">Audiowide font</div><div style="color:#2EF2FF">OFL-1.1</div><div style="padding-top:8px; color:#7A8FBF; white-space:pre-wrap">SIL OPEN FONT LICENSE Version 1.1…</div></div>
+<div style="padding-bottom:24px"><div style="font-weight:600; font-size:16px; color:#E6EEFF">symphonia 0.6.1, symphonia-core 0.6.1, symphonia-codec-pcm 0.6.1, …</div><div style="color:#2EF2FF">MPL-2.0</div><div style="color:#C9D6F2">Source code for symphonia-core 0.6.1: https://github.com/pdeljanov/Symphonia, and https://crates.io/crates/symphonia-core/0.6.1</div><div style="padding-top:8px; color:#7A8FBF; white-space:pre-wrap">Mozilla Public License Version 2.0…</div></div>
+<div style="padding-bottom:24px"><div style="font-weight:600; font-size:16px; color:#E6EEFF">anyhow 1.0.100, gpui 0.3.0, serde 1.0.228, …</div><div style="color:#2EF2FF">Apache-2.0 · MIT OR Apache-2.0</div><div style="padding-top:8px; color:#7A8FBF; white-space:pre-wrap">Apache License, Version 2.0…</div></div>
+</div>
+</div>
+</div>
+<div style="display:flex; align-items:center; justify-content:flex-end; padding:18px 28px 24px; border-top:1px solid #1B3468">
+<button type="button" autofocus onClick="{{closeAbout}}" style="height:44px; padding:0 22px; border-radius:4px; border:2px solid #2EF2FF; background:#081226; color:#2EF2FF; font-weight:600; font-size:15px; box-shadow:0 0 8px rgba(46,242,255,.45)">Close</button>
+</div>
+</div>
+</div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
@@ -86,7 +164,8 @@ class Component extends DCLogic {
   constructor(props) {
     super(props);
     this.state = {
-      sel: 2, playing: 2,
+      // Selected track ids; the anchor is the last plain or Ctrl click.
+      sel: [3, 6], anchor: 6, playing: 3, gap: 'gapless', warn: true, interrupted: true, over: false, dragging: false, dropGap: null, ask: false, about: false, menu: null, ctxX: 0, ctxY: 0,
       tracks: [
         { id: 1, title: 'Night Shift Overture', artist: 'Cassette Kids', file: '01-night-shift.flac', s: 232 },
         { id: 2, title: 'Chrome Horizon', artist: 'Vector Bloom', file: 'chrome_horizon.wav', s: 245 },
@@ -95,46 +174,187 @@ class Component extends DCLogic {
         { id: 5, title: 'Arcade After Hours', artist: 'Pixel Choir', file: 'arcade_after_hours.ogg', s: 168 },
         { id: 6, title: 'Satellite Slow Dance', artist: 'Vector Bloom', file: 'satellite-slow-dance.wav', s: 284 },
         { id: 7, title: 'Mall Rat Anthem', artist: 'Cassette Kids', file: 'mall_rat_anthem.mp3', s: 199 },
-        { id: 8, title: 'Last Bus Home', artist: 'Polaroid Sun', file: '08 Last Bus Home.aiff', s: 326 }
+        { id: 8, title: 'Last Bus Home', artist: 'Polaroid Sun', file: '08 Last Bus Home.aiff', s: 326 },
+        { id: 9, file: '09 Streetlight Coda.flac', reading: true },
+        { id: 10, file: '10 Rewind.mp3', reading: true },
+        { id: 11, title: 'Intro Sting', artist: 'Pixel Choir', file: '11 Intro Sting.wav', s: 3, problem: 'Shorter than 4 seconds, too short to burn' },
+        { id: 12, title: 'Night Drive (Surround)', artist: 'Vector Bloom', file: '12 Night Drive 5.1.flac', s: 247, problem: "5.1 audio isn't supported, only mono and stereo" },
+        { id: 13, file: '13 Afterglow.flac', missing: true, problem: 'File not found · D:\\Music\\Summer\\13 Afterglow.flac' }
       ]
     };
   }
   fmt(s) { const m = Math.floor(s / 60), r = s % 60; return String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0'); }
+  // Each selected track moves one place past its unselected neighbour.
+  // Selected tracks never swap, so a block at the edge stays put.
   move(d) {
-    const ts = this.state.tracks.slice(), i = this.state.sel, j = i + d;
-    if (i < 0 || j < 0 || j >= ts.length) return;
-    const tmp = ts[i]; ts[i] = ts[j]; ts[j] = tmp;
-    const p = this.state.playing === i ? j : this.state.playing === j ? i : this.state.playing;
-    this.setState({ tracks: ts, sel: j, playing: p });
+    const ts = this.state.tracks.slice(), on = t => this.state.sel.includes(t.id), n = ts.length;
+    for (let k = 1; k < n; k++) {
+      const a = d < 0 ? k - 1 : n - 1 - k, b = a + 1; // swap ts[a] and ts[b]?
+      const mover = d < 0 ? ts[b] : ts[a], other = d < 0 ? ts[a] : ts[b];
+      if (on(mover) && !on(other)) { const tmp = ts[a]; ts[a] = ts[b]; ts[b] = tmp; }
+    }
+    this.setState({ tracks: ts });
   }
-  renderVals() {
+  // The written reason Move up (d = -1) or Move down (d = 1) is off, or ''.
+  blocked(d) {
+    const f = this.state.tracks.map(t => this.state.sel.includes(t.id));
+    if (!f.includes(true)) return 'Select tracks to move';
+    const can = f.some((s, i) => i > 0 && (d < 0 ? s && !f[i - 1] : f[i - 1] && !s));
+    return can ? '' : d < 0 ? 'Already at the top' : 'Already at the bottom';
+  }
+  // Click, Ctrl+click and Shift+click, as in a Windows listbox.
+  select(e, id) {
+    const { tracks, sel, anchor } = this.state, ids = tracks.map(t => t.id);
+    if (e && e.shiftKey && ids.includes(anchor)) {
+      const a = ids.indexOf(anchor), b = ids.indexOf(id);
+      this.setState({ sel: ids.slice(Math.min(a, b), Math.max(a, b) + 1) });
+    } else if (e && (e.ctrlKey || e.metaKey)) {
+      this.setState({ sel: sel.includes(id) ? sel.filter(x => x !== id) : sel.concat(id), anchor: id });
+    } else {
+      this.setState({ sel: [id], anchor: id });
+    }
+  }
+  // Never confirms. Selects the row that took the first removed row's
+  // place, or the new last row.
+  remove() {
     const { tracks, sel, playing } = this.state;
+    const first = tracks.findIndex(t => sel.includes(t.id));
+    if (first < 0) return;
+    const ts = tracks.filter(t => !sel.includes(t.id)), next = ts[Math.min(first, ts.length - 1)];
+    this.setState({ tracks: ts, sel: next ? [next.id] : [], anchor: next ? next.id : null, playing: sel.includes(playing) ? null : playing });
+  }
+  // Dragging a selected row drags the whole selection; an unselected row is
+  // selected first and dragged alone. The block lands at the drop line, in
+  // its list order. Only row drags reorder: dropped files are added at the end.
+  dragStart(e, id) {
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', 'tracks');
+    if (!this.state.sel.includes(id)) this.setState({ sel: [id], anchor: id });
+    this.setState({ dragging: true, dropGap: null });
+  }
+  // The drop line goes above the row under the cursor, or below it past its middle.
+  dragOver(e, i) {
+    if (!this.state.dragging) return;
+    e.preventDefault();
+    const r = e.currentTarget.getBoundingClientRect();
+    const gap = e.clientY < r.top + r.height / 2 ? i : i + 1;
+    if (gap !== this.state.dropGap) this.setState({ dropGap: gap });
+  }
+  drop(e) {
+    const { tracks, sel, dropGap, dragging } = this.state;
+    if (!dragging || dropGap == null) return;
+    e.preventDefault();
+    const block = tracks.filter(t => sel.includes(t.id)), rest = tracks.filter(t => !sel.includes(t.id));
+    const at = tracks.slice(0, dropGap).filter(t => !sel.includes(t.id)).length;
+    rest.splice(at, 0, ...block);
+    this.setState({ tracks: rest, dragging: false, dropGap: null });
+  }
+  // The items of menu `name` (File, Edit, Disc, Help or the Track context
+  // menu). An item that's off carries its reason and does nothing.
+  menu(name, burnReason) {
+    const { sel, tracks } = this.state, ask = () => this.setState({ ask: true });
+    const I = (label, shortcut, run, reason, danger) => ({ label, shortcut: shortcut || '', run, reason: reason || '', danger });
+    const S = { sep: true };
+    const track = [
+      I('Move up', 'ALT+↑', () => this.move(-1), this.blocked(-1)),
+      I('Move down', 'ALT+↓', () => this.move(1), this.blocked(1)),
+      S,
+      I('Remove', 'DEL', () => this.remove(), sel.length ? '' : 'Select tracks to remove', true)
+    ];
+    const menus = {
+      File: [I('New project', 'CTRL+N', ask), I('Open project…', 'CTRL+SHIFT+O', ask), S, I('Save', 'CTRL+S'), I('Save as…', 'CTRL+SHIFT+S'), S, I('Add tracks…', 'CTRL+O'), I('Add folder…'), S, I('Exit', 'ALT+F4', ask)],
+      Edit: [I('Select all', 'CTRL+A', () => this.setState({ sel: tracks.map(t => t.id) })), S].concat(track),
+      Disc: [I('Burn…', 'CTRL+B', null, burnReason)],
+      Help: [I('About Burnarr…', '', () => this.setState({ about: true }))],
+      Track: track
+    };
+    return (menus[name] || []).map(m => m.sep
+      ? { sepDisplay: 'block', itemDisplay: 'none', label: '', shortcut: '', reason: '', reasonDisplay: 'none', color: '', off: 'false', cursor: 'default', run: () => {} }
+      : { sepDisplay: 'none', itemDisplay: 'flex', label: m.label, shortcut: m.shortcut, reason: m.reason, reasonDisplay: m.reason ? 'block' : 'none',
+          off: String(!!m.reason), cursor: m.reason ? 'default' : 'pointer', color: m.reason ? '#7A8FBF' : m.danger ? '#FF4A5C' : '#E6EEFF',
+          run: () => { if (m.reason) return; this.setState({ menu: null }); if (m.run) m.run(); } });
+  }
+  renderVals() {    const { tracks, sel } = this.state;
+    const playingId = this.state.playing, playing = tracks.findIndex(t => t.id === playingId);
+    const up = this.blocked(-1), down = this.blocked(1);
+    const moveReason = up === 'Select tracks to move' ? up : [up, down].filter(Boolean).join(' · ');
     const play = 'M7 4l13 8-13 8z', pause = 'M6 4h4v16H6zM14 4h4v16h-4z';
-    const total = tracks.reduce((a, t) => a + t.s, 0), cap = 80 * 60;
+    // Capacity counts only tracks with a known length (error rows too if they have one): 2 s before track 1, the tracks, and 2 s between tracks in 2-second mode.
+    const known = tracks.filter(t => t.s != null), gaps = this.state.gap === 'gaps';
+    const total = known.length ? 2 + known.reduce((a, t) => a + t.s, 0) + (gaps ? 2 * (known.length - 1) : 0) : 0, cap = 80 * 60;
+    const seg = on => 'min-height:38px; padding:0 16px; border:0; border-radius:2px; font:600 14px/1 \'Chakra Petch\',sans-serif; cursor:pointer; ' + (on ? 'background:#122650; color:#2EF2FF; box-shadow:inset 0 0 0 1px #2EF2FF' : 'background:transparent; color:#9DB0D8');
     const capColor = total > cap ? '#FF4A5C' : total > 74 * 60 ?'#FFE14D' : '#C6FF4A';
     const cur = playing >= 0 ? tracks[playing] : null;
+    const problems = tracks.filter(t => t.problem).length;
+    // Why Burn is off: the first that applies (patterns.md, "When Burn is off").
+    const kind = t => t.missing ? 'missing' : t.s < 4 ? 'short' : '5.1';
+    const bad = tracks.map((t, i) => t.problem ? { n: i + 1, k: kind(t) } : null).filter(Boolean);
+    const same = bad.length && bad.every(b => b.k === bad[0].k);
+    const one = { missing: 'is missing, remove or restore it', short: 'is too short to burn, remove it', '5.1': 'is 5.1 audio, remove it' };
+    const many = { missing: 'are missing, remove or restore them', short: 'are too short to burn, remove them', '5.1': 'are 5.1 audio, remove them' };
+    const burnReason = !tracks.length ? 'Add tracks to burn'
+      : tracks.some(t => t.reading) ? 'Reading track lengths…'
+      : bad.length === 1 ? 'Track ' + bad[0].n + ' ' + one[bad[0].k]
+      : same ? bad.length + ' tracks ' + many[bad[0].k]
+      : bad.length ? bad.length + " tracks can't be burned, remove them or fix their files"
+      : tracks.length > 99 ? 'Over the 99-track limit, remove ' + (tracks.length - 99) + (tracks.length === 100 ? ' track' : ' tracks')
+      : total > cap ? 'Over by ' + this.fmt(total - cap) + ', remove tracks to fit' : '';
+    // A menu header: denim-600 while its menu is open. Clicking it again closes it.
+    const head = name => 'border:0; border-radius:2px; padding:6px 10px; font-size:14px; cursor:pointer; ' + (this.state.menu === name ? 'background:#122650; color:#E6EEFF' : 'background:none; color:#9DB0D8');
+    const toggle = name => this.setState({ menu: this.state.menu === name ? null : name });
     return {
       tracks: tracks.map((t, i) => {
-        const isP = i === playing, isS = i === sel;
+        const isP = i === playing, isS = sel.includes(t.id);
         return {
-          n: String(i + 1).padStart(2, '0'), title: t.title, artist: t.artist, file: t.file, len: this.fmt(t.s),
+          n: String(i + 1).padStart(2, '0'), title: t.title || t.file, artist: t.artist || '', file: t.file,
+          fileText: t.problem || t.file, fileColor: t.problem ? '#FF4A5C' : '#9DB0D8', iconDisplay: t.problem ? 'block' : 'none',
+          len: t.s === undefined ? '--:--' : this.fmt(t.s), lenColor: t.s === undefined ? '#7A8FBF' : '#E6EEFF',
           css: isP ? 'background:rgba(255,79,216,.08);box-shadow:inset 0 0 0 1px #FF4FD8,0 0 14px rgba(255,79,216,.3)' : isS ? 'background:#122650;box-shadow:inset 3px 0 0 #2EF2FF' : '',
-          accent: isP ? '#FF4FD8' : isS ? '#2EF2FF' : '#7A8FBF',
-          titleColor: isP ? '#FF4FD8' : isS ? '#2EF2FF' : '#E6EEFF',
+          accent: t.problem ? '#FF4A5C' : isP ? '#FF4FD8' : isS ? '#2EF2FF' : '#7A8FBF',
+          titleColor: isP ? '#FF4FD8' : isS ? '#2EF2FF' : t.reading ? '#7A8FBF' : '#E6EEFF',
           btn: isP ? '#FF4FD8' : isS ? '#2EF2FF' : '#3A5590',
           btnGlow: isP ? '0 0 12px rgba(255,79,216,.6)' : 'none',
           icon: isP ? pause : play, playLabel: (isP ? 'Pause ' : 'Preview ') + t.title,
-          select: () => this.setState({ sel: i }),
-          toggle: () => { this.setState({ playing: isP ? -1 : i, sel: i }); }
+          selected: String(isS),
+          select: (e) => this.select(e, t.id),
+          dragStart: (e) => this.dragStart(e, t.id), dragOver: (e) => this.dragOver(e, i),
+          lineTop: this.state.dropGap === i ? 'block' : 'none', lineBottom: this.state.dropGap === tracks.length && i === tracks.length - 1 ? 'block' : 'none',
+          toggle: () => { this.setState({ playing: isP ? null : t.id, sel: [t.id], anchor: t.id }); },
+          // Right-click: an unselected row becomes the only selected one, then the menu opens at the pointer.
+          context: (e) => { e.preventDefault(); const r = e.currentTarget.closest('.denim').getBoundingClientRect(); if (!sel.includes(t.id)) this.setState({ sel: [t.id], anchor: t.id }); this.setState({ menu: 'Track', ctxX: (e.clientX - r.left) + 'px', ctxY: (e.clientY - r.top) + 'px' }); }
         };
       }),
+      askDisplay: this.state.ask ? 'flex' : 'none', closeAsk: () => this.setState({ ask: false }),
+      aboutDisplay: this.state.about ? 'flex' : 'none', closeAbout: () => this.setState({ about: false }),
+      menuItems: this.state.menu && this.state.menu !== 'Track' ? this.menu(this.state.menu, burnReason) : [],
+      ctxItems: this.state.menu === 'Track' ? this.menu('Track', burnReason) : [],
+      menuTitle: this.state.menu || '', dropDisplay: this.state.menu && this.state.menu !== 'Track' ? 'flex' : 'none',
+      ctxDisplay: this.state.menu === 'Track' ? 'flex' : 'none', ctxX: this.state.ctxX, ctxY: this.state.ctxY,
+      backdropDisplay: this.state.menu ? 'block' : 'none', closeMenu: (e) => { if (e) e.preventDefault(); this.setState({ menu: null }); },
+      fileOpen: String(this.state.menu === 'File'), editOpen: String(this.state.menu === 'Edit'), discOpen: String(this.state.menu === 'Disc'), helpOpen: String(this.state.menu === 'Help'),
+      fileCss: head('File'), editCss: head('Edit'), discCss: head('Disc'), helpCss: head('Help'),
+      openFile: () => toggle('File'), openEdit: () => toggle('Edit'), openDisc: () => toggle('Disc'), openHelp: () => toggle('Help'),      warnDisplay: this.state.warn ? 'flex' : 'none', dismiss: () => this.setState({ warn: false }), interruptedDisplay: this.state.interrupted ? 'flex' : 'none', dismissInterrupted: () => this.setState({ interrupted: false }),
+      dropBorder: this.state.over ? '#2EF2FF' : '#1B3468', dropColor: this.state.over ? '#2EF2FF' : '#7A8FBF',
+      dropBg: this.state.over ? 'rgba(46,242,255,.06)' : 'transparent', toggleOver: () => this.setState({ over: !this.state.over }),
       moveUp: () => this.move(-1), moveDown: () => this.move(1),
-      remove: () => { const ts = tracks.filter((_, i) => i !== sel); this.setState({ tracks: ts, sel: Math.min(sel, ts.length - 1), playing: playing === sel ? -1 : playing > sel ? playing - 1 : playing }); },
-      count: tracks.length, total: this.fmt(total), capColor, capW: Math.min(100, total / cap * 100).toFixed(1) + '%',
+      remove: () => this.remove(),
+      drop: (e) => this.drop(e), dragEnd: () => this.setState({ dragging: false, dropGap: null }),
+      upOff: String(!!up), downOff: String(!!down), removeOff: String(sel.length === 0),
+      upColor: up ? '#7A8FBF' : '#2EF2FF', downColor: down ? '#7A8FBF' : '#2EF2FF',
+      removeColor: sel.length ? '#FF4A5C' : '#7A8FBF', moveReason,
+      alertDisplay: problems ? 'flex' : 'none',
+      alertText: problems === 1 ? "1 track can't be burned. Remove it, or fix its file." : problems + " tracks can't be burned. Remove them, or fix their files.",
+      burnReason, burnOff: String(!!burnReason), burnHref: burnReason ? '#' : 'BurnDialog.dc.html',
+      burnCss: burnReason ? 'border:3px dashed #5A3A24; background:#0C1A36; color:#9A7A62; cursor:not-allowed' : 'border:3px solid #FF7A1A; background:linear-gradient(#2A1408,#160A04); color:#FFB27A; box-shadow:0 0 22px rgba(255,122,26,.75), inset 0 0 14px rgba(255,122,26,.45); text-shadow:0 0 10px rgba(255,122,26,.9)',
+      burnIcon: burnReason ? '#9A7A62' : '#FF7A1A', countColor: tracks.length > 99 ? '#FF4A5C' : '#9DB0D8',
+      count: tracks.length, total: this.fmt(total), capColor,
+      capNote: total > cap ? 'over by ' + this.fmt(total - cap) : '80 min CD-R', capNoteColor: total > cap ? '#FF4A5C' : '#9DB0D8',
+      gaplessPressed: String(!gaps), gapsPressed: String(gaps), gaplessCss: seg(!gaps), gapsCss: seg(gaps),
+      setGapless: () => this.setState({ gap: 'gapless' }), setGaps: () => this.setState({ gap: 'gaps' }), capW: Math.min(100, total / cap * 100).toFixed(1) + '%',
       deckTitle: cur ? 'Previewing · ' + cur.title + ' — ' + cur.artist : 'Preview stopped · click ▶ on any track',
       deckIcon: cur ? pause : play, deckLabel: cur ? 'Pause preview' : 'Play preview',
       deckGlow: cur ? '0 0 14px rgba(255,79,216,.6)' : 'none', deckPos: cur ? '28%' : '0%',
-      deckToggle: () => this.setState({ playing: cur ? -1 : Math.max(sel, 0) })
+      deckToggle: () => this.setState({ playing: cur ? null : (sel.length ? sel[0] : tracks.length ? tracks[0].id : null) })
     };
   }
 }

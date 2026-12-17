@@ -19,6 +19,8 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 </helmet>
 <div class="denim" style="position:relative; width:100%; min-height:900px; box-sizing:border-box; color:#E6EEFF; font-family:'Chakra Petch',sans-serif; display:flex; align-items:center; justify-content:center; padding:40px 20px">
 <div aria-hidden="true" style="position:absolute; inset:0; background:rgba(4,9,20,.72)"></div>
+<!-- The window's own close button (title bar), to preview closing mid-burn. Off while stopping. -->
+<button type="button" onClick="{{closeWindow}}" disabled="{{closeOff}}" aria-label="Close window" title="Close window" style="position:absolute; top:0; right:0; width:46px; height:44px; display:flex; align-items:center; justify-content:center; border:0; background:transparent; color:{{closeColor}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
 
 <div role="dialog" aria-modal="true" aria-labelledby="burn-title" style="position:relative; width:100%; max-width:720px; background:#0C1A36; border:1px solid #2A4A88; border-radius:6px; box-shadow:0 24px 60px rgba(0,0,0,.6), 0 0 0 1px rgba(46,242,255,.15); display:flex; flex-direction:column">
 
@@ -27,18 +29,20 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FF7A1A" stroke-width="1.75" aria-hidden="true" style="filter:drop-shadow(0 0 6px rgba(255,122,26,.7))"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 1-9z"></path></svg>
 <h1 id="burn-title" style="margin:0; font-family:Audiowide,sans-serif; font-weight:400; font-size:30px; color:#FFB27A; text-shadow:0 0 10px rgba(255,122,26,.6)">Burn disc</h1>
 </div>
+<sc-if value="{{leaves}}" hint-placeholder-val="{{ true }}">
 <a href="TrackList.dc.html" aria-label="Close" style="width:44px; height:44px; display:flex; align-items:center; justify-content:center; color:#9DB0D8; border-radius:4px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></a>
+</sc-if>
 </div>
 
 <sc-if value="{{setup}}" hint-placeholder-val="{{ true }}">
 <div style="display:flex; flex-direction:column; gap:22px; padding:22px 28px">
 <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; padding:14px 18px; background:#081226; border:1px solid #1B3468; border-radius:4px; font-family:VT323,monospace; font-size:24px">
-<span>SUMMER DRIVE MIX</span><span style="color:#C6FF4A">8 TRK · 33:32 · AUDIO CD</span>
+<span>SUMMER DRIVE MIX</span><span style="color:#C6FF4A">8 TRK · 33:32 · GAPLESS</span>
 </div>
 
 <fieldset style="margin:0; padding:0; border:0; display:flex; flex-direction:column; gap:10px">
 <legend style="padding:0 0 10px; font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">Choose a drive with a blank disc</legend>
-<sc-for list="{{drives}}" as="d" hint-placeholder-count="3">
+<sc-for list="{{drives}}" as="d" hint-placeholder-count="5">
 <button type="button" role="radio" aria-checked="{{d.checked}}" onClick="{{d.pick}}" style="display:grid; grid-template-columns:28px 40px minmax(0,1fr) auto; align-items:center; gap:14px; min-height:68px; padding:12px 16px; text-align:left; border-radius:4px; color:#E6EEFF; {{d.css}}">
 <span style="width:20px; height:20px; border-radius:999px; border:2px solid {{d.ring}}; display:flex; align-items:center; justify-content:center"><span style="width:10px; height:10px; border-radius:999px; background:{{d.dot}}"></span></span>
 <span style="font-family:VT323,monospace; font-size:34px; line-height:1; color:{{d.ring}}">{{d.letter}}</span>
@@ -46,33 +50,36 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <span style="padding:5px 11px; border-radius:999px; border:1px solid {{d.badge}}; color:{{d.badge}}; font-size:11px; font-weight:600; letter-spacing:.14em; white-space:nowrap">{{d.status}}</span>
 </button>
 </sc-for>
-<sc-if value="{{needsErase}}" hint-placeholder-val="{{ false }}">
-<label style="display:flex; align-items:center; gap:10px; min-height:44px; padding:0 4px; font-size:14px; color:#FFE14D"><input type="checkbox" checked="{{erase}}" onChange="{{toggleErase}}" style="width:20px; height:20px; accent-color:#FFE14D">Erase this CD-RW before burning (everything on it is lost)</label>
-</sc-if>
+
 </fieldset>
 
-<div style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px">
+<div style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; align-items:end">
 <label style="display:flex; flex-direction:column; gap:6px; font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">Write speed
-<select style="height:44px; padding:0 12px; border-radius:4px; border:1px solid #1B3468; background:#081226; color:#C6FF4A; font-family:VT323,monospace; font-size:22px"><option>MAX (48×)</option><option>24×</option><option>16×</option><option>8× · safest</option></select>
+<select style="height:44px; padding:0 12px; border-radius:4px; border:1px solid #1B3468; background:#081226; color:#C6FF4A; font-family:VT323,monospace; font-size:22px"><option>MAX</option><option>24×</option><option>16×</option><option>12×</option><option>8×</option><option>4× · safest</option></select>
 </label>
-<label style="display:flex; flex-direction:column; gap:6px; font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">Track gaps
-<select style="height:44px; padding:0 12px; border-radius:4px; border:1px solid #1B3468; background:#081226; color:#E6EEFF; font:inherit; font-size:15px; letter-spacing:0; text-transform:none"><option>Gapless (disc-at-once)</option><option>2 second gaps</option></select>
-</label>
-</div>
-<div style="display:flex; flex-wrap:wrap; gap:8px 28px; font-size:15px">
-<label style="display:flex; align-items:center; gap:10px; min-height:44px"><input type="checkbox" checked style="width:20px; height:20px; accent-color:#2EF2FF">Verify after burning</label>
-<label style="display:flex; align-items:center; gap:10px; min-height:44px"><input type="checkbox" checked style="width:20px; height:20px; accent-color:#2EF2FF">Write CD-Text</label>
-<label style="display:flex; align-items:center; gap:10px; min-height:44px"><input type="checkbox" style="width:20px; height:20px; accent-color:#2EF2FF">Eject when done</label>
+<label style="display:flex; align-items:center; gap:10px; min-height:44px; font-size:15px"><input type="checkbox" checked style="width:20px; height:20px; accent-color:#2EF2FF">Eject when done</label>
 </div>
 </div>
 </sc-if>
 
 <sc-if value="{{burning}}" hint-placeholder-val="{{ false }}">
 <div style="display:flex; flex-direction:column; gap:18px; padding:32px 28px">
-<div style="display:flex; justify-content:space-between; align-items:baseline"><span style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">{{phase}}</span><span style="font-family:VT323,monospace; font-size:48px; line-height:1; color:#FF7A1A; text-shadow:0 0 10px rgba(255,122,26,.7)">{{pct}}</span></div>
-<div style="height:26px; background:#081226; border:1px solid #5A3A24; border-radius:2px; padding:4px; box-sizing:border-box"><div style="height:100%; width:{{pct}}; background:repeating-linear-gradient(90deg,#FF7A1A 0 10px,transparent 10px 13px); box-shadow:0 0 10px rgba(255,122,26,.8)"></div></div>
+<div style="display:flex; justify-content:space-between; align-items:baseline"><span style="font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:#9DB0D8">{{phase}}</span><span style="font-family:VT323,monospace; font-size:48px; line-height:1; color:{{signal}}; text-shadow:0 0 10px {{glow}}">{{pct}}</span></div>
+<div style="height:26px; background:#081226; border:1px solid {{barBorder}}; border-radius:2px; padding:4px; box-sizing:border-box"><div style="height:100%; width:{{pct}}; background:repeating-linear-gradient(90deg,{{signal}} 0 10px,transparent 10px 13px); box-shadow:0 0 10px {{glow}}"></div></div>
 <div style="font-family:VT323,monospace; font-size:24px; color:#9DB0D8">{{trackLine}}</div>
-<p style="margin:0; font-size:14px; color:#9DB0D8">Keep the computer awake and the drive closed. Cancelling now leaves an unusable CD-R.</p>
+<sc-if value="{{discInvolved}}" hint-placeholder-val="{{ true }}">
+<p style="margin:0; font-size:14px; color:{{noteColor}}">{{note}}</p>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{failed}}" hint-placeholder-val="{{ false }}">
+<div style="padding:22px 28px">
+<div role="alert" style="display:flex; align-items:flex-start; gap:12px; padding:12px 16px; background:#081226; border:1px solid #FF4A5C; border-radius:4px; color:#FF4A5C; font-size:15px">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="flex:none; margin-top:1px"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v6M12 16.5v.5"></path></svg>
+<span style="flex:1; min-width:0; color:#E6EEFF"><span style="display:block; font-weight:600">{{failTitle}}</span><span style="display:block; margin-top:4px; color:#C9D6F2">{{failBody}}</span></span>
+</div>
+<p style="margin:14px 0 0; font-size:12px; color:#9DB0D8">Mockup only · <button type="button" onClick="{{nextFailure}}" style="padding:0; border:0; background:none; color:#2EF2FF; font-size:12px; text-decoration:underline; cursor:pointer">show another failure</button></p>
 </div>
 </sc-if>
 
@@ -80,14 +87,22 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 <div style="display:flex; flex-direction:column; align-items:center; gap:12px; padding:40px 28px; text-align:center">
 <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#C6FF4A" stroke-width="1.75" aria-hidden="true" style="filter:drop-shadow(0 0 8px rgba(198,255,74,.7))"><circle cx="12" cy="12" r="9"></circle><path d="M8 12l3 3 5-6"></path></svg>
 <div style="font-family:Audiowide,sans-serif; font-size:26px; color:#C6FF4A">Disc ready</div>
-<p style="margin:0; font-size:15px; color:#C9D6F2">8 tracks written and verified on drive E:. Label it with a marker.</p>
+<p style="margin:0; font-size:15px; color:#C9D6F2">8 tracks written on drive E:.</p>
 </div>
 </sc-if>
 
 <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; padding:18px 28px 24px; border-top:1px solid #1B3468">
 <span style="font-size:14px; color:{{hintColor}}">{{hint}}</span>
 <div style="display:flex; gap:12px; align-items:center">
-<a href="TrackList.dc.html" style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #1B3468; background:#081226; color:#E6EEFF; font-weight:600; font-size:15px; text-decoration:none; display:flex; align-items:center">{{cancelLabel}}</a>
+<sc-if value="{{leaves}}" hint-placeholder-val="{{ true }}">
+<a href="TrackList.dc.html" style="height:44px; padding:0 22px; border-radius:4px; border:1px solid {{backBorder}}; background:#081226; color:{{backColor}}; font-weight:600; font-size:15px; text-decoration:none; display:flex; align-items:center">{{cancelLabel}}</a>
+</sc-if>
+<sc-if value="{{cancellable}}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{cancel}}" style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #1B3468; background:#081226; color:#E6EEFF; font-weight:600; font-size:15px">Cancel</button>
+</sc-if>
+<sc-if value="{{canTryAgain}}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{tryAgain}}" autofocus style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #2EF2FF; background:#081226; color:#2EF2FF; font-weight:600; font-size:15px">Try again</button>
+</sc-if>
 <sc-if value="{{setup}}" hint-placeholder-val="{{ true }}">
 <button type="button" onClick="{{start}}" disabled="{{blocked}}" style="height:60px; padding:0 30px; border-radius:6px; font-family:Audiowide,sans-serif; font-size:22px; letter-spacing:.08em; display:flex; align-items:center; gap:10px; {{burnCss}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 1-9z"></path></svg>BURN</button>
 </sc-if>
@@ -95,49 +110,144 @@ a{color:#2EF2FF}a:hover{color:#B9FBFF}
 </div>
 
 </div>
+
+<sc-if value="{{confirm}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute; inset:0; background:rgba(4,9,20,.72); display:flex; align-items:center; justify-content:center; padding:20px">
+<div role="alertdialog" aria-modal="true" aria-labelledby="cancel-title" style="width:100%; max-width:480px; background:#0C1A36; border:1px solid #2A4A88; border-radius:6px; box-shadow:0 24px 60px rgba(0,0,0,.6)">
+<div style="display:flex; align-items:center; gap:14px; padding:24px 28px 18px; border-bottom:1px solid #1B3468">
+<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FF4A5C" stroke-width="1.75" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v6M12 16.5v.5"></path></svg>
+<h2 id="cancel-title" style="margin:0; font-family:Audiowide,sans-serif; font-weight:400; font-size:30px; color:#FF4A5C">{{confirmTitle}}</h2>
+</div>
+<p style="margin:0; padding:22px 28px; font-size:15px; color:#C9D6F2">{{confirmText}}</p>
+<div style="display:flex; justify-content:flex-end; gap:12px; padding:18px 28px 24px; border-top:1px solid #1B3468">
+<button type="button" onClick="{{keepBurning}}" autofocus style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #1B3468; background:#081226; color:#E6EEFF; font-weight:600; font-size:15px">Keep burning</button>
+<button type="button" onClick="{{cancelBurn}}" style="height:44px; padding:0 22px; border-radius:4px; border:1px solid #FF4A5C; background:#081226; color:#FF4A5C; font-weight:600; font-size:15px">{{confirmOk}}</button>
+</div>
+</div>
+</div>
+</sc-if>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
 class Component extends DCLogic {
-  constructor(props) { super(props); this.state = { drive: 0, erase: false, phase: 'setup', p: 0 }; }
-  componentWillUnmount() { clearInterval(this.timer); }
+  constructor(props) { super(props); this.state = { drive: 0, phase: 'setup', c: 0, p: 0, confirm: false, closing: false, failure: 0, cached: false }; }
+  componentWillUnmount() { clearInterval(this.timer); clearTimeout(this.timer); }
+  // Cancel: converting goes straight back to setup; from Preparing on it asks,
+  // then Stopping (nothing to click, close off) until the drive lets go, then Failed.
+  cancel() {
+    if (this.state.phase === 'converting') { clearInterval(this.timer); this.setState({ phase: 'setup', c: 0 }); }
+    else this.setState({ confirm: true, closing: false });
+  }
+  // Closing the window: setup, Done and Failed close at once; converting cancels
+  // without asking, then closes; from Preparing on it asks "Stop burning and close?",
+  // and Stop and close waits in Stopping for the drive before the window goes.
+  closeWindow() {
+    const { phase } = this.state;
+    if (phase === 'stopping') return;
+    if (phase === 'converting') clearInterval(this.timer);
+    if (['setup', 'converting', 'done', 'failed'].includes(phase)) { location.href = 'TrackList.dc.html'; return; }
+    this.setState({ confirm: true, closing: true });
+  }
+  cancelBurn() {
+    if (!['preparing', 'burning', 'finishing'].includes(this.state.phase)) { this.setState({ confirm: false }); return; }
+    clearInterval(this.timer);
+    const closing = this.state.closing;
+    this.setState({ confirm: false, phase: 'stopping' });
+    this.timer = setTimeout(() => { if (closing) location.href = 'TrackList.dc.html'; else this.setState({ phase: 'failed', failure: 0, cached: true }); }, 2400);
+  }
+  // Converting (cyan, 8 tracks), Preparing, Writing (lead-in, tracks, lead-out), Finishing, Done.
+  // After Try again the converted cache is reused: the burn starts at Preparing.
   start() {
-    this.setState({ phase: 'burning', p: 0 });
+    this.setState({ phase: this.state.cached ? 'preparing' : 'converting', c: this.state.cached ? 8 : 0, p: 0 });
     clearInterval(this.timer);
     this.timer = setInterval(() => {
-      const p = this.state.p + 2;
-      if (p >= 100) { clearInterval(this.timer); this.setState({ p: 100, phase: 'done' }); }
-      else this.setState({ p });
-    }, 120);
+      const { phase, c, p } = this.state;
+      if (phase === 'converting') {
+        if (c + 1 >= 8) this.setState({ phase: 'preparing', c: 8 }); else this.setState({ c: c + 1 });
+      } else if (phase === 'preparing') {
+        this.setState({ phase: 'burning', p: 0 });
+      } else if (phase === 'burning') {
+        if (p + 2 >= 100) this.setState({ phase: 'finishing', p: 100 }); else this.setState({ p: p + 2 });
+      } else if (phase === 'finishing') {
+        clearInterval(this.timer); this.setState({ phase: 'done' });
+      }
+    }, 160);
   }
   renderVals() {
-    const { drive, erase, phase, p } = this.state;
+    const { drive, phase, c, p, failure } = this.state;
+    // The Failed screen's kinds (title) and cases (body): see screens.md, Burn dialog.
+    const ruined = "this CD-R can't be used";
+    const failures = [
+      { title: 'Burn cancelled · ' + ruined, body: 'Insert a new blank CD-R to burn again.' },
+      { title: 'Burn failed at 61% · ' + ruined, body: 'The drive ran out of audio to write (buffer underrun). Try a slower write speed or another disc.' },
+      { title: 'Burn failed while writing the lead-in · ' + ruined, body: 'The drive couldn’t write to the disc. Try another disc, or a slower write speed.' },
+      { title: 'Burn failed while finishing · ' + ruined, body: 'Drive E: was disconnected while writing. Reconnect it and use a new blank CD-R.' },
+      { title: 'Burn failed at 61% · this CD-RW needs erasing before it can be reused', body: 'The drive reported an error burnarr doesn’t recognise (0xC0AA0204). Try another disc, or a slower write speed.' },
+      { title: 'Burn stopped · the disc wasn’t touched', body: 'The disc in drive E: isn’t blank. Insert a blank CD-R and try again.' },
+      { title: 'Burn stopped · the disc wasn’t touched', body: 'This disc holds 74:00 · the project needs 78:10. Insert an 80-minute CD-R, or remove tracks to fit.' },
+      { title: 'Burn stopped · the disc wasn’t touched', body: 'Burning needs 847 MB free on C: for temporary audio · 312 MB free. Free up space and try again.' },
+      { title: 'Burn stopped · the disc wasn’t touched', body: 'Couldn’t read track 4, Song.flac: the file is missing. Find it or remove the track, then burn again.', track: true }
+    ];
+    const f = failures[failure % failures.length];
+    const canTryAgain = phase === 'failed' && !f.track;
+    const backPrimary = phase === 'failed' && f.track;
+    // Badges: READY lime, NO DISC muted, NOT BLANK and BUSY yellow, NOT SUPPORTED red. Click a card to see its footer reason.
     const drives = [
-      { letter: 'E:', name: 'USB Slim Writer', detail: 'Blank CD-R · 80 min · 700 MB', status: 'READY', badge: '#C6FF4A', ok: true },
-      { letter: 'F:', name: 'Internal DVD±RW', detail: 'CD-RW · 74 min · has data', status: 'NEEDS ERASE', badge: '#FFE14D', ok: false, rw: true },
-      { letter: 'G:', name: 'External Blu-ray', detail: 'Tray empty', status: 'NO DISC', badge: '#9DB0D8', ok: false }
+      { letter: 'E:', name: 'USB Slim Writer', detail: 'Blank CD-R · 79:59', status: 'READY', badge: '#C6FF4A', ok: true },
+      { letter: 'F:', name: 'Internal DVD±RW', detail: 'Disc has data', status: 'NOT BLANK', badge: '#FFE14D', reason: 'The disc in drive F: isn’t blank · insert a blank CD-R' },
+      { letter: 'G:', name: 'External Blu-ray', detail: 'Tray empty', status: 'NO DISC', badge: '#9DB0D8', reason: 'Insert a blank CD-R in drive G:' },
+      { letter: 'H:', name: 'Portable Writer', detail: 'In use', status: 'BUSY', badge: '#FFE14D', reason: 'Drive H: is in use by Windows Media Player · close it to burn here' },
+      { letter: 'I:', name: 'Old CD-ROM', detail: 'Can’t burn audio CDs', status: 'NOT SUPPORTED', badge: '#FF4A5C', reason: 'Drive I: can’t burn audio CDs · choose another drive' }
     ];
     const d = drives[drive];
-    const usable = d.ok || (d.rw && erase);
+    const usable = !!d.ok;
     const burnOn = 'border:3px solid #FF7A1A;background:linear-gradient(#2A1408,#160A04);color:#FFB27A;box-shadow:0 0 22px rgba(255,122,26,.75),inset 0 0 14px rgba(255,122,26,.45);text-shadow:0 0 10px rgba(255,122,26,.9)';
     const burnOff = 'border:3px dashed #5A3A24;background:#0C1A36;color:#9A7A62;cursor:not-allowed';
     const tracks = ['Night Shift Overture', 'Chrome Horizon', 'Neon Highway', 'Denim Heart', 'Arcade After Hours', 'Satellite Slow Dance', 'Mall Rat Anthem', 'Last Bus Home'];
-    const ti = Math.min(7, Math.floor(p / 12.5));
+    // Lead-in is the first 20% of the job and lead-out the last 15%, as on a real short disc.
+    const ti = Math.min(7, Math.floor((p - 20) / (65 / 8)));
+    const converting = phase === 'converting';
+    const stopping = phase === 'stopping';
+    const writing = converting ? 'Converting track ' + (c + 1) + ' of 8'
+      : phase === 'preparing' ? 'Preparing'
+      : phase === 'finishing' ? 'Finishing'
+      : stopping ? 'Stopping'
+      : p < 20 ? 'Writing lead-in'
+      : p >= 85 ? 'Writing lead-out'
+      : 'Writing track ' + (ti + 1) + ' of 8';
+    const pct = converting ? Math.floor(c * 100 / 8) : phase === 'preparing' ? 0 : p;
+    const running = ['converting', 'preparing', 'burning', 'finishing'].includes(phase);
+    const inTrack = phase === 'burning' && p >= 20 && p < 85;
     return {
-      setup: phase === 'setup', burning: phase === 'burning', done: phase === 'done',
+      setup: phase === 'setup', burning: running || stopping, done: phase === 'done', failed: phase === 'failed',
+      leaves: ['setup', 'done', 'failed'].includes(phase), cancellable: running,
+      closeWindow: () => this.closeWindow(), closeOff: stopping, closeColor: stopping ? '#2A4A88' : '#9DB0D8',
+      confirmTitle: this.state.closing ? 'Stop burning and close?' : 'Cancel this burn?',
+      confirmText: this.state.closing ? 'This CD-R will be unusable.' : 'Cancelling leaves this CD-R unusable.',
+      confirmOk: this.state.closing ? 'Stop and close' : 'Cancel burn',
+      cancel: () => this.cancel(), cancelBurn: () => this.cancelBurn(), keepBurning: () => this.setState({ confirm: false }),
+      tryAgain: () => this.setState({ phase: 'setup', c: 0, p: 0 }), confirm: this.state.confirm,
+      failTitle: f.title, failBody: f.body, canTryAgain,
+      nextFailure: () => this.setState({ failure: failure + 1 }),
+      backBorder: backPrimary ? '#2EF2FF' : '#1B3468', backColor: backPrimary ? '#2EF2FF' : '#E6EEFF',
+      note: stopping ? 'Stopping… the drive may take a few minutes' : 'Keep the computer awake and the drive closed. Cancelling now leaves an unusable CD-R.',
+      noteColor: stopping ? '#E6EEFF' : '#9DB0D8',
+      discInvolved: !converting,
+      signal: converting ? '#2EF2FF' : '#FF7A1A',
+      glow: converting ? 'rgba(46,242,255,.7)' : 'rgba(255,122,26,.8)',
+      barBorder: converting ? '#1B3468' : '#5A3A24',
       drives: drives.map((x, i) => ({
         ...x, checked: i === drive ? 'true' : 'false',
         ring: i === drive ? '#2EF2FF' : '#3A5590', dot: i === drive ? '#2EF2FF' : 'transparent',
         css: i === drive ? 'border:2px solid #2EF2FF;background:#122650;box-shadow:0 0 12px rgba(46,242,255,.35)' : 'border:2px solid #1B3468;background:#081226',
         pick: () => this.setState({ drive: i })
       })),
-      needsErase: !!d.rw, erase, toggleErase: () => this.setState({ erase: !erase }),
       blocked: !usable, burnCss: usable ? burnOn : burnOff, start: () => usable && this.start(),
-      hint: phase === 'burning' ? 'Writing at 48× · about 2 min left' : phase === 'done' ? 'Burn complete' : usable ? '33:32 fits on this disc · 46:28 spare' : d.rw ? 'Tick “Erase” to reuse this CD-RW' : 'Insert a blank CD-R in drive ' + d.letter,
+      hint: converting || stopping || phase === 'failed' ? '' :['preparing', 'burning', 'finishing'].includes(phase) ? 'Writing at 48× · about 2 min left' : phase === 'done' ? 'Burn complete' : usable ? '33:32 fits on this disc · 46:28 spare' : d.reason,
       hintColor: phase === 'setup' && !usable ? '#FFE14D' : '#9DB0D8',
-      cancelLabel: phase === 'done' ? 'Back to project' : 'Cancel',
-      pct: p + '%', phase: p < 6 ? 'Preparing · writing lead-in' : 'Writing track ' + (ti + 1) + ' of 8',
-      trackLine: String(ti + 1).padStart(2, '0') + ' · ' + tracks[ti].toUpperCase()
+      cancelLabel: phase === 'setup' ? 'Cancel' : 'Back to project',
+      pct: pct + '%', phase: writing,
+      trackLine: inTrack ? String(ti + 1).padStart(2, '0') + ' · ' + tracks[ti].toUpperCase() : ''
     };
   }
 }

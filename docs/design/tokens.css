@@ -84,6 +84,8 @@
   --focus-ring: 2px solid var(--neon-warn);
   --focus-offset: 3px;
   --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.6);
+  --shadow-lift: 0 8px 20px rgba(0, 0, 0, 0.5); /* a dragged track row */
+  --shadow-menu: 0 12px 30px rgba(0, 0, 0, 0.5); /* a dropdown or context menu */
   --scrim: rgba(4, 9, 20, 0.72);
   --twill-light: rgba(255, 255, 255, 0.035); /* ground texture, 1px every 3px at 45deg */
   --twill-dark: rgba(0, 0, 0, 0.22);         /* ground texture, 1px every 4px at -45deg */
