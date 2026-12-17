@@ -5,6 +5,9 @@ mod about;
 mod burn_dialog;
 mod main_window;
 mod project_io;
+mod settings;
+mod settings_dialog;
+mod settings_io;
 mod skipped;
 mod track_io;
 

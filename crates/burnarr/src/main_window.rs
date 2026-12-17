@@ -6,6 +6,7 @@ use std::rc::Rc;
 mod burn;
 mod menus;
 mod project_file;
+mod settings;
 
 pub use burn::BurnSetup;
 pub use project_file::ProjectIo;
@@ -73,6 +74,7 @@ pub fn bind_keys(cx: &mut App) {
     ];
     cx.bind_keys(bindings);
     project_file::bind_keys(cx);
+    settings::bind_keys(cx);
     menus::bind_keys(cx);
 }
 
@@ -146,6 +148,11 @@ pub struct MainWindow {
     track_menu: Entity<MenuState>,
     /// The About dialog, while it's open.
     about: Option<Entity<crate::about::AboutDialog>>,
+    /// The user's Settings, read at startup.
+    settings: crate::settings::Settings,
+    settings_io: crate::settings::SettingsIo,
+    /// The Settings dialog, while it's open.
+    settings_dialog: Option<Entity<crate::settings_dialog::SettingsDialog>>,
     _activation: Subscription,
 }
 
@@ -159,6 +166,7 @@ impl MainWindow {
             }
         });
         // Every way of closing the window asks about unsaved changes first.
+        let settings_io = crate::settings_io::settings_io();
         let view = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
             view.update(cx, |this, cx| this.should_close(window, cx))
@@ -185,6 +193,9 @@ impl MainWindow {
             menu_bar: cx.new(MenuState::new),
             track_menu: cx.new(MenuState::new),
             about: None,
+            settings: crate::settings::Settings::load(&settings_io),
+            settings_io,
+            settings_dialog: None,
             _activation: activation,
         }
     }
@@ -664,6 +675,7 @@ impl Render for MainWindow {
             .size_full()
             .child(content)
             .children(self.about.clone())
+            .children(self.settings_dialog.clone())
             .children(self.burn_dialog.clone())
     }
 }
