@@ -11,7 +11,7 @@ burnarr is a CD burner: a Rust desktop app on [GPUI](https://gpui.rs) 0.3 (crate
 The toolchain is pinned in `rust-toolchain.toml`. Building needs the MSVC C++ build tools and a Windows SDK (Visual Studio "MSVC x64/x86 build tools" and "Windows 11 SDK" components).
 
 - Run the app: `cargo run`. To burn without a real disc, run a debug build with `BURNARR_FAKE_DRIVE=1`: the Burn dialog then offers one fake drive, E:, that "writes" in about half a minute.
-- Before committing, all must pass: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`
+- Before committing, all must pass: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`. CI (`.github/workflows/ci.yml`) runs the same three gates on `windows-latest` for every PR and every push to `main`.
 - Run a single test: `cargo test -p <crate> <name substring>`, for example `cargo test -p burnarr-ui ground::tests::stripes_are_one_line_width_thick`
 - Examples:
   - `cargo run -p burnarr-ui --example specimen`: every tracked or glowing text role in GPUI, for comparing with `docs/design/reference.html`.
