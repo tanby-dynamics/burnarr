@@ -99,6 +99,11 @@ fn main() {
                             .update(cx, |view, window, cx| view.open_file(file, window, cx))
                             .ok();
                     }
+                    handle
+                        .update(cx, |view, window, cx| {
+                            view.check_for_updates_at_startup(window, cx)
+                        })
+                        .ok();
                     if let Some(letter) = swept.await.interrupted {
                         handle
                             .update(cx, |view, _, cx| {

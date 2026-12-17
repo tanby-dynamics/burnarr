@@ -7,6 +7,7 @@ mod burn;
 mod menus;
 mod project_file;
 mod settings;
+mod update;
 
 pub use burn::BurnSetup;
 pub use project_file::ProjectIo;
@@ -153,6 +154,9 @@ pub struct MainWindow {
     settings_io: crate::settings::SettingsIo,
     /// The Settings dialog, while it's open.
     settings_dialog: Option<Entity<crate::settings_dialog::SettingsDialog>>,
+    updates: update::UpdateChecks,
+    /// An Update found at startup, waiting for the open modal to close.
+    pending_update: Option<burnarr_update::Release>,
     _activation: Subscription,
 }
 
@@ -196,6 +200,8 @@ impl MainWindow {
             settings: crate::settings::Settings::load(&settings_io),
             settings_io,
             settings_dialog: None,
+            updates: update::UpdateChecks::system(),
+            pending_update: None,
             _activation: activation,
         }
     }
@@ -574,6 +580,10 @@ impl Render for MainWindow {
         // A drag let go outside the list leaves no drop line behind.
         if !cx.has_active_drag() {
             self.drop_gap = None;
+        }
+        // An Update found while a modal was open shows once it closes.
+        if self.pending_update.is_some() && !self.modal_open(window) {
+            cx.defer_in(window, Self::show_pending_update);
         }
         let lit = self.files_over(window, cx);
         let empty = self.project.tracks().is_empty();

@@ -147,9 +147,11 @@ impl Render for PromptView {
             .icon(icon)
             .title_selector(format!("prompt: {message}"));
         if let Some(detail) = self.detail.clone() {
+            let selector = format!("prompt-detail: {detail}");
             dialog = dialog.child(
                 typography::BODY
                     .apply(div())
+                    .debug_selector(move || selector)
                     .text_color(color::TEXT_BODY)
                     .child(detail),
             );
