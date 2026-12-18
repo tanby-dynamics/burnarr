@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 mod cache;
+pub mod cd_text;
 mod convert;
 mod desktop;
 mod drive;
@@ -22,6 +23,7 @@ mod snapshot;
 mod space;
 
 pub use cache::{Cache, LOCK_FILE, MARKER_FILE, Sweep, default_cache_root, sweep_stale_cache};
+pub use cd_text::{CdText, CdTextError};
 pub use desktop::{Activity, Desktop, Effects, SHUTDOWN_REASON, Taskbar};
 pub use drive::{
     BusyReason, Cancel, DiscState, DiscStatus, Drive, DriveError, DriveInfo, DriveList, NoDrives,
