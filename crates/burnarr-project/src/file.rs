@@ -56,13 +56,47 @@ pub fn with_extension(path: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// The project's name: its file's name without `.burn`, or "Untitled"
-/// before its first save.
-pub fn project_name(file: Option<&Path>) -> String {
-    file.and_then(|file| file.file_stem()).map_or_else(
-        || "Untitled".to_owned(),
-        |stem| stem.to_string_lossy().into_owned(),
-    )
+/// The project's name: its file's name without `.burn`. Before its first
+/// save, its Album title, else "Untitled". The Album title never renames
+/// a saved project.
+pub fn project_name(file: Option<&Path>, album_title: Option<&AlbumTitle>) -> String {
+    match (file.and_then(Path::file_stem), album_title) {
+        (Some(stem), _) => stem.to_string_lossy().into_owned(),
+        (None, Some(title)) => title.as_str().to_owned(),
+        (None, None) => UNTITLED.to_owned(),
+    }
+}
+
+/// The name of a project with neither a file nor an Album title.
+const UNTITLED: &str = "Untitled";
+
+/// The file name Save as suggests: the project's name with `.burn`. Before
+/// the first save that's the Album title with the characters Windows
+/// doesn't allow in file names removed (and the spaces left around them
+/// closed up), or "Untitled.burn" if nothing is left.
+pub fn suggested_file_name(file: Option<&Path>, album_title: Option<&AlbumTitle>) -> String {
+    let name = match (file, album_title) {
+        (None, Some(title)) => {
+            let allowed: String = title
+                .as_str()
+                .chars()
+                .filter(|&c| !is_disallowed_in_file_names(c))
+                .collect();
+            let name = allowed.split_whitespace().collect::<Vec<_>>().join(" ");
+            if name.is_empty() {
+                UNTITLED.to_owned()
+            } else {
+                name
+            }
+        }
+        _ => project_name(file, album_title),
+    };
+    format!("{name}.{EXTENSION}")
+}
+
+/// Characters Windows refuses in a file name.
+fn is_disallowed_in_file_names(c: char) -> bool {
+    matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || c.is_control()
 }
 
 /// Version 2: version 1 and the Album title, left out when there is none.
@@ -577,9 +611,69 @@ mod tests {
 
     #[test]
     fn the_name_is_the_files_name_without_burn_or_untitled() {
-        assert_eq!(project_name(None), "Untitled");
+        assert_eq!(project_name(None, None), "Untitled");
         assert_eq!(
-            project_name(Some(Path::new("D:/Music/Summer mix.burn"))),
+            project_name(Some(Path::new("D:/Music/Summer mix.burn")), None),
+            "Summer mix"
+        );
+    }
+
+    fn title(text: &str) -> AlbumTitle {
+        AlbumTitle::parse(text).unwrap().unwrap()
+    }
+
+    #[test]
+    fn before_its_first_save_the_name_is_the_album_title() {
+        assert_eq!(
+            project_name(None, Some(&title("Road Trip '26"))),
+            "Road Trip '26"
+        );
+    }
+
+    #[test]
+    fn save_as_suggests_the_album_title_before_the_first_save() {
+        assert_eq!(suggested_file_name(None, None), "Untitled.burn");
+        assert_eq!(
+            suggested_file_name(None, Some(&title("Road Trip '26"))),
+            "Road Trip '26.burn"
+        );
+    }
+
+    #[test]
+    fn the_suggestion_drops_what_windows_doesnt_allow_in_file_names() {
+        assert_eq!(
+            suggested_file_name(None, Some(&title(r#"AC/DC: "Live" <at> Wembley? | 1*2\3"#))),
+            "ACDC Live at Wembley 123.burn"
+        );
+    }
+
+    #[test]
+    fn a_title_of_only_disallowed_characters_suggests_untitled() {
+        assert_eq!(
+            suggested_file_name(None, Some(&title(r#"<>:"/\|?*"#))),
+            "Untitled.burn"
+        );
+        assert_eq!(
+            suggested_file_name(None, Some(&title("? / ?"))),
+            "Untitled.burn",
+            "the spaces left between them are no name either"
+        );
+    }
+
+    #[test]
+    fn a_saved_project_suggests_its_files_name() {
+        let file = Path::new("D:/Music/Summer mix.burn");
+        assert_eq!(
+            suggested_file_name(Some(file), Some(&title("Road Trip '26"))),
+            "Summer mix.burn"
+        );
+    }
+
+    #[test]
+    fn a_saved_project_keeps_its_files_name_whatever_the_album_title() {
+        let file = Path::new("D:/Music/Summer mix.burn");
+        assert_eq!(
+            project_name(Some(file), Some(&title("Road Trip '26"))),
             "Summer mix"
         );
     }
