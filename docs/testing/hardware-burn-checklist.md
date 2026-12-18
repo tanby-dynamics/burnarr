@@ -30,6 +30,7 @@ Open an issue from the **Hardware run** template (`.github/ISSUE_TEMPLATE/hardwa
   - `tone gapless.burn`, `tone 2-second gaps.burn`, `full length.burn` (79:55 used with track 1's pregap: 359,625 sectors) and `full length misfit.burn` (the full-length tracks and the 5-second one: exactly 80:00, 360,000 sectors).
 - `cargo run -p burnarr-burn --example disc-info -- status H` prints what IMAPI2 reads from drive H: (raw readings and HRESULTs), the status, badge, footer reason and card detail burnarr makes of it, the write speeds, and, when ready, the free sectors. `status` alone covers every drive.
 - `cargo run -p burnarr-burn --example disc-info -- toc H` prints the disc's table of contents: each track's start LBA and the lead-out. Read-only.
+- `cargo run -p burnarr-burn --example disc-info -- cdtext H` prints the album title in the disc's CD-Text, or says it has none. Read-only.
 - burnarr itself: `cargo run --release`. Open a fixture project with Ctrl+Shift+O, burn with Ctrl+B.
 
 Replace `H:` with your drive's letter throughout.
