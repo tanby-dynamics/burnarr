@@ -8,6 +8,8 @@
 //! grouped in blocks, one per language; burnarr writes block 0 only, in
 //! ISO-8859-1, with a TITLE for the album and the size information.
 
+use burnarr_project::AlbumTitle;
+
 /// Bytes in a pack: a 4-byte header, 12 bytes of text, a 2-byte CRC.
 pub const PACK_LEN: usize = 18;
 
@@ -16,11 +18,6 @@ pub const SUBCODE_PER_SECTOR: usize = 96;
 
 /// R-W symbols a pack fills: its 144 bits, 6 at a time.
 const SYMBOLS_PER_PACK: usize = 24;
-
-/// The most characters an Album title has: the limit the Album title rules
-/// set, and the design reference's "CD-Text titles are limited to 80
-/// characters." The format itself would take more.
-pub const MAX_TITLE_CHARS: usize = 80;
 
 /// The CD-Text to burn: block 0's packs, in order.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,21 +33,15 @@ impl CdText {
     /// Every track gets a TITLE, empty or not, because a pack type used at
     /// all should have one text for the disc and one for each track
     /// (libburn's doc/cdtext.txt).
-    pub fn album(title: &str, tracks: u8) -> Result<CdText, CdTextError> {
-        if title.is_empty() {
-            return Err(CdTextError::Empty);
-        }
-        let chars = title.chars().count();
-        if chars > MAX_TITLE_CHARS {
-            return Err(CdTextError::TooLong(chars));
-        }
-        if let Some(c) = title.chars().find(|&c| u8::try_from(c).is_err()) {
-            return Err(CdTextError::NotLatin1(c));
-        }
+    ///
+    /// The Album title rules have already made `title` something CD-Text
+    /// can carry: trimmed, not empty, at most 80 printable Latin-1
+    /// characters.
+    pub fn album(title: &AlbumTitle, tracks: u8) -> Result<CdText, CdTextError> {
         if !(1..=99).contains(&tracks) {
             return Err(CdTextError::Tracks(tracks));
         }
-        let mut titles = vec![title];
+        let mut titles = vec![title.as_str()];
         titles.resize(usize::from(tracks) + 1, "");
         let mut text = CdText::titles(&titles);
         text.add_size_information(tracks);
@@ -82,7 +73,7 @@ impl CdText {
     }
 
     /// TITLE packs for `titles`: the album's (track 0), then each track's.
-    /// Every character must be Latin-1 (the caller has checked).
+    /// Every character must be Latin-1 (the Album title rules have checked).
     ///
     /// The texts run on from pack to pack, each ended by a zero byte, and
     /// the last pack is padded with zeros. A pack's header names the track
@@ -147,15 +138,9 @@ impl CdText {
     }
 }
 
-/// Why an album title can't be encoded.
+/// Why CD-Text for an album can't be encoded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CdTextError {
-    /// The title is empty: a project with no Album title burns no CD-Text.
-    Empty,
-    /// The title has more characters than CD-Text's 80.
-    TooLong(usize),
-    /// The title has a character outside Latin-1, the first one named.
-    NotLatin1(char),
     /// An audio CD has 1 to 99 tracks.
     Tracks(u8),
 }
@@ -318,7 +303,7 @@ mod tests {
 
     #[test]
     fn an_album_title_is_track_0s_title_then_size_information() {
-        let text = CdText::album("Road Trip '26", 3).unwrap();
+        let text = CdText::album(&album_title_of("Road Trip '26"), 3).unwrap();
         assert_eq!(
             headers_and_text(&text),
             [
@@ -334,23 +319,30 @@ mod tests {
         );
     }
 
+    /// An Album title, which the Album title rules have already checked.
+    fn album_title_of(text: &str) -> AlbumTitle {
+        AlbumTitle::parse(text).unwrap().unwrap()
+    }
+
     #[test]
-    fn titles_the_album_title_rules_refuse_are_errors_not_bytes() {
-        let long = "x".repeat(81);
-        assert_eq!(CdText::album(&long, 3), Err(CdTextError::TooLong(81)));
-        assert_eq!(
-            CdText::album("Café ☕ mix", 3),
-            Err(CdTextError::NotLatin1('☕'))
-        );
-        assert_eq!(CdText::album("", 3), Err(CdTextError::Empty));
-        assert_eq!(CdText::album("Mix", 0), Err(CdTextError::Tracks(0)));
-        assert_eq!(CdText::album("Mix", 100), Err(CdTextError::Tracks(100)));
+    fn an_audio_cd_has_1_to_99_tracks() {
+        let title = album_title_of("Mix");
+        assert_eq!(CdText::album(&title, 0), Err(CdTextError::Tracks(0)));
+        assert_eq!(CdText::album(&title, 100), Err(CdTextError::Tracks(100)));
+    }
+
+    #[test]
+    fn the_album_title_is_encoded_as_the_rules_left_it() {
+        // Trimmed by the Album title rules, so no spaces reach the disc.
+        let text = CdText::album(&album_title_of("  Mix  "), 1).unwrap();
+        let bytes: Vec<u8> = text.packs().concat();
+        assert_eq!(album_title(&bytes).as_deref(), Some("Mix"));
     }
 
     #[test]
     fn the_longest_title_is_80_latin_1_characters() {
         let title = format!("Ü{}", "x".repeat(79));
-        let text = CdText::album(&title, 99).unwrap();
+        let text = CdText::album(&album_title_of(&title), 99).unwrap();
         let packs = headers_and_text(&text);
         // Ü is one byte, 0xDC, in ISO-8859-1.
         assert_eq!(packs[0][4], 0xDC);
@@ -381,7 +373,7 @@ mod tests {
 
     #[test]
     fn the_subcode_is_four_packs_a_sector_round_and_round() {
-        let text = CdText::album("Road Trip '26", 3).unwrap();
+        let text = CdText::album(&album_title_of("Road Trip '26"), 3).unwrap();
         let p = |i: usize| symbols(&text.packs()[i]);
         let subcode = text.subcode(3);
         assert_eq!(subcode.len(), 3 * 96);
@@ -403,7 +395,11 @@ mod tests {
 
     #[test]
     fn an_encoded_album_title_reads_back() {
-        let text = CdText::album("Café del Mar: the long and winding road", 12).unwrap();
+        let text = CdText::album(
+            &album_title_of("Café del Mar: the long and winding road"),
+            12,
+        )
+        .unwrap();
         let bytes: Vec<u8> = text.packs().concat();
         assert_eq!(
             album_title(&bytes).as_deref(),

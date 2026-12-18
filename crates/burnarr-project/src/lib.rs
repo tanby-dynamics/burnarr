@@ -241,6 +241,17 @@ pub enum GapMode {
     TwoSeconds,
 }
 
+impl GapMode {
+    /// The mode's name: "Gapless" or "2-second gaps". Readouts set it in
+    /// capitals.
+    pub fn name(self) -> &'static str {
+        match self {
+            GapMode::Gapless => "Gapless",
+            GapMode::TwoSeconds => "2-second gaps",
+        }
+    }
+}
+
 /// Which way a move takes tracks: towards the start or the end of the list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
