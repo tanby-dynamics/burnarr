@@ -782,14 +782,11 @@ fn capacity_meter(
         CapacityLevel::Tight => MeterState::Warn,
         CapacityLevel::Over => MeterState::Error,
     };
-    let mode = match mode {
-        GapMode::Gapless => " · Gapless",
-        GapMode::TwoSeconds => " · 2-second gaps",
-    };
     let (disc, disc_color) = match capacity.over_by_text() {
         Some(over) => (format!(" · Over by {over}"), color::NEON_ERROR),
         None => (" · 80 min CD-R".to_owned(), color::TEXT_MUTED),
     };
+    let mode = format!(" · {}", mode.name());
     let label = format!("{}{mode}{disc}", track_count_text(tracks));
     let label = div()
         .id("capacity-label")

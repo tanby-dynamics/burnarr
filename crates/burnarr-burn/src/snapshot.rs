@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use burnarr_project::{BurnBlocked, DiscLayout, GapMode, Project, TrackId, layout};
+use burnarr_project::{BurnBlocked, DiscLayout, Project, TrackId, layout};
 
 /// The project as it was when Burn was pressed: the burn works from this,
 /// never from the live project.
@@ -55,10 +55,7 @@ impl BurnSnapshot {
 
     /// The Burn dialog's summary well: "8 TRK · 33:32 · GAPLESS".
     pub fn summary(&self) -> String {
-        let mode = match self.layout.gap_mode() {
-            GapMode::Gapless => "GAPLESS",
-            GapMode::TwoSeconds => "2-SECOND GAPS",
-        };
+        let mode = self.layout.gap_mode().name().to_uppercase();
         format!(
             "{} TRK · {} · {mode}",
             self.tracks.len(),

@@ -120,7 +120,10 @@ impl PropertiesDialog {
     }
 
     fn gap_focus(&self, mode: GapMode) -> &FocusHandle {
-        &self.gap_focus[GAP_MODES.iter().position(|(m, ..)| *m == mode).unwrap_or(0)]
+        &self.gap_focus[GAP_MODES
+            .iter()
+            .position(|card| card.mode == mode)
+            .unwrap_or(0)]
     }
 
     /// The Gap mode as a radio group of choice cards: Tab reaches the
@@ -148,44 +151,46 @@ impl PropertiesDialog {
             .flex_col()
             .gap(px(10.))
             .child(TrackedText::new("Gap mode", typography::LABEL).color(color::TEXT_MUTED))
-            .children(
-                GAP_MODES
-                    .iter()
-                    .enumerate()
-                    .map(|(ix, &(mode, id, name, detail))| {
-                        let checked = self.gap_mode == mode;
-                        div()
-                            .when(checked, |el| {
-                                el.debug_selector(move || format!("{id}-checked"))
-                            })
-                            .child(
-                                Choice::without_key(id, name, checked)
-                                    .detail(detail)
-                                    .focus(&self.gap_focus[ix])
-                                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                        this.gap_mode = mode;
-                                        cx.notify();
-                                    })),
-                            )
-                    }),
-            )
+            .children(GAP_MODES.iter().enumerate().map(
+                |(ix, &GapModeCard { mode, id, detail })| {
+                    let checked = self.gap_mode == mode;
+                    div()
+                        .when(checked, |el| {
+                            el.debug_selector(move || format!("{id}-checked"))
+                        })
+                        .child(
+                            Choice::without_key(id, mode.name(), checked)
+                                .detail(detail)
+                                .focus(&self.gap_focus[ix])
+                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                    this.gap_mode = mode;
+                                    cx.notify();
+                                })),
+                        )
+                },
+            ))
     }
 }
 
-/// The Gap mode cards: the mode, its card's id, name and detail.
-const GAP_MODES: [(GapMode, &str, &str, &str); 2] = [
-    (
-        GapMode::Gapless,
-        "properties-gap-gapless",
-        "Gapless",
-        "Each track runs straight into the next",
-    ),
-    (
-        GapMode::TwoSeconds,
-        "properties-gap-two-seconds",
-        "2-second gaps",
-        "Two seconds of silence between tracks",
-    ),
+/// A Gap mode card: named by its mode, with a line of detail.
+struct GapModeCard {
+    mode: GapMode,
+    id: &'static str,
+    detail: &'static str,
+}
+
+/// The Gap mode cards, in order.
+const GAP_MODES: [GapModeCard; 2] = [
+    GapModeCard {
+        mode: GapMode::Gapless,
+        id: "properties-gap-gapless",
+        detail: "Each track runs straight into the next",
+    },
+    GapModeCard {
+        mode: GapMode::TwoSeconds,
+        id: "properties-gap-two-seconds",
+        detail: "Two seconds of silence between tracks",
+    },
 ];
 
 impl EventEmitter<PropertiesEvent> for PropertiesDialog {}
