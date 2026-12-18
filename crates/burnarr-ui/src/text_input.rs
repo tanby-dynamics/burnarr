@@ -11,7 +11,7 @@ use gpui::{
 };
 
 use crate::button::{focus_ring, shows_ring};
-use crate::tokens::{color, radius, size as sizes, typography};
+use crate::tokens::{color, radius, size as sizes, space, typography};
 
 actions!(
     burnarr_text_input,
@@ -500,7 +500,7 @@ impl Render for TextInput {
             .w_full()
             .h(sizes::TARGET_MIN)
             // `.input` padding: 0 12px.
-            .px(px(12.))
+            .px(space::S3)
             .border_1()
             .border_color(border)
             .rounded(radius::MD)
