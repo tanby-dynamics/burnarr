@@ -45,7 +45,11 @@ impl PropertiesDialog {
             .as_ref()
             .map_or("", AlbumTitle::as_str)
             .to_owned();
-        let album_title = cx.new(|cx| TextInput::new(text, cx).selector("properties-album-title"));
+        let album_title = cx.new(|cx| {
+            TextInput::new(text, cx)
+                .aria_label("Album title")
+                .selector("properties-album-title")
+        });
         let changed = cx.subscribe(&album_title, |this, _, _: &TextInputEvent, cx| {
             this.refresh(cx)
         });

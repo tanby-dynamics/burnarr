@@ -94,6 +94,7 @@ pub struct TextInput {
     marked: Option<Range<usize>>,
     invalid: bool,
     selector: Option<SharedString>,
+    label: Option<SharedString>,
     selecting: bool,
     last_layout: Option<ShapedLine>,
     last_bounds: Option<Bounds<Pixels>>,
@@ -111,6 +112,7 @@ impl TextInput {
             marked: None,
             invalid: false,
             selector: None,
+            label: None,
             selecting: false,
             last_layout: None,
             last_bounds: None,
@@ -118,6 +120,12 @@ impl TextInput {
     }
 
     /// Names the input for tests (`debug_selector`).
+    /// The accessible name: the field's label.
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
     pub fn selector(mut self, selector: impl Into<SharedString>) -> Self {
         self.selector = Some(selector.into());
         self
@@ -480,6 +488,10 @@ impl Render for TextInput {
             .when_some(self.selector.clone(), |el, selector| {
                 el.debug_selector(move || selector.to_string())
             })
+            .id(ElementId::from(&self.focus))
+            .role(gpui::Role::TextInput)
+            .when_some(self.label.clone(), |el, label| el.aria_label(label))
+            .aria_value(SharedString::from(self.text.clone()))
             .key_context(TEXT_INPUT_CONTEXT)
             .track_focus(&self.focus)
             .relative()

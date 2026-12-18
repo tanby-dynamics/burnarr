@@ -11,7 +11,7 @@ The window the user spends their time in: build the project's track list, previe
 | Region | Contents |
 |---|---|
 | Title bar | Logo, "BURNARR" wordmark, "— Summer mix.burn" (the project's file name, or "— Untitled" before the first save) in muted text, followed by " •" while the project has unsaved changes ("— Summer mix.burn •"). Right: the [menu bar](components.md#menus) (File, Edit, Disc, Help), then the window controls. |
-| Header | Label "AUDIO CD PROJECT" over the project name (`type-title`): the file's name without `.burn` ("Summer mix"), or "Untitled" until saved. Right: **Add tracks…** (primary, add icon), **Add folder…** (secondary, folder icon), then a toolbar group: move up, move down, remove (red). The toolbar acts on the selected rows. When a move is off, its reason sits beside the group in `type-small` muted text: "Select tracks to move", "Already at the top", "Already at the bottom" (both, joined with " · ", when neither way works). |
+| Header | Label "AUDIO CD PROJECT" over the project's [Album title](#project-properties-dialog) (`type-title`) or, with none, the project name: the file's name without `.burn` ("Summer mix"), or "Untitled" until saved. Beside it, a pencil (`i-edit` [icon button](components.md#icon-buttons-and-toolbar-groups), "Project properties") opens Project properties. Right: **Add tracks…** (primary, add icon), **Add folder…** (secondary, folder icon), then a toolbar group: move up, move down, remove (red). The toolbar acts on the selected rows. When a move is off, its reason sits beside the group in `type-small` muted text: "Select tracks to move", "Already at the top", "Already at the bottom" (both, joined with " · ", when neither way works). |
 | Body | Above the panel, the interrupted-burn warning once after a burn was cut off, then the skipped-files warning when the last add skipped files (dismissable [alerts](components.md#alerts), below any error alert). A panel holding the [track list](components.md#track-list-and-rows): column headers `#`, Title, File, Length, Play; one row per track; the dropzone ("Drop audio files here · WAV, FLAC, MP3, OGG, AIFF") after the last row. The title is the file's tag title, else its filename; the length is `mm:ss`, rounded down. |
 | Footer bar | Left: the [preview deck](components.md#preview-deck) (not in the MVP). Then the gap mode, a [segmented control](components.md#form-controls) **Gapless** \| **2-second gaps** (Gapless for a new project), next to the [capacity meter](components.md#capacity-meter) with "N TRACKS · 80 MIN CD-R" and "used / 80:00", tick at 74:00. Right: the [Burn button](components.md#the-burn-button), which opens the Burn dialog; when it's off, its reason sits just before it in `type-small` `neon-warn` text (see [When Burn is off](patterns.md#when-burn-is-off)). |
 
@@ -25,7 +25,7 @@ Menus: the title bar's menu bar draws its own dropdowns (`.menu`), each item a v
 
 | Menu | Items (shortcut) |
 |---|---|
-| File | New project (CTRL+N), Open project… (CTRL+SHIFT+O) · Save (CTRL+S), Save as… (CTRL+SHIFT+S) · Add tracks… (CTRL+O), Add folder… · Settings… (CTRL+,), Exit (ALT+F4) |
+| File | New project (CTRL+N), Open project… (CTRL+SHIFT+O) · Save (CTRL+S), Save as… (CTRL+SHIFT+S), Project properties… (CTRL+P) · Add tracks… (CTRL+O), Add folder… · Settings… (CTRL+,), Exit (ALT+F4) |
 | Edit | Select all (CTRL+A) · Move up (ALT+↑), Move down (ALT+↓) · Remove (DEL, red) |
 | Disc | Burn… (CTRL+B) |
 | Help | About Burnarr… |
@@ -171,9 +171,28 @@ Changes apply on Save, which saves them and closes the dialog; Cancel or Escape 
 
 **Check now** checks for an Update by hand, whatever the checkbox says and even for the Skipped version. While it runs, the button reads "Checking…" and does nothing. Its answer is a prompt over the dialog, which stays open: the Update prompt with **Close** and **Download** only; "Burnarr 0.2.0 is the latest version" with **Close** when there's nothing newer (or no Release yet); or "Couldn't check for updates", with what went wrong and what to do next ("Burnarr couldn't reach GitHub. Check your internet connection, then try again."), and **Close**. No HTTP status or network error text is shown; those go to stderr.
 
+## Project properties dialog
+
+File › Project properties… (CTRL+P), Alt+Enter and the pencil beside the header's title open a [dialog](components.md#dialog) over the main window, with the usual scrim, inertness and focus rules ([Dialogs](patterns.md#dialogs)). Like every app shortcut, these do nothing while a modal is open. It sets what belongs to the project itself, as opposed to its tracks.
+
+| Region | Contents |
+|---|---|
+| Header | Title "Project properties", cyan, no icon. `.dialog--sm`. |
+| Body | The **Album title** [field](components.md#form-controls), an `.input` holding the project's Album title, all of it selected, focused when the dialog opens. Empty means no Album title. |
+| Footer | **Cancel** (secondary), then **Apply** (primary). Never "OK". |
+
+**Apply**, or Enter in the field, sets the Album title and closes the dialog. Leading and trailing spaces are trimmed, and a title that is empty once trimmed is no title. It marks the project changed only if the title changed. **Cancel** or Escape closes it and changes nothing.
+
+The Album title is written to the disc as its CD-Text title, so it must fit CD-Text: at most 80 characters, all Latin-1 (ISO-8859-1, which covers Western European languages). Each problem is a field error under the field, with the field's border red, shown once the user leaves the field or tries to apply, never while they're still typing it the first time; after that it follows each keystroke. While an error shows, Apply is off (dashed) and the error is its reason:
+
+| Problem | Field error |
+|---|---|
+| Over 80 characters | "CD-Text titles are limited to 80 characters." |
+| A character outside Latin-1 (the first one, named) | "CD-Text titles can't hold “★”. Use letters, digits and punctuation from Western European languages." (a control character is named by its code, "U+0009") |
+
 ## Update prompt
 
-When Burnarr starts, it checks for an Update in the background (if Settings allow it) and, when one is found, says so in a [prompt](components.md#prompts). It waits while a modal is open (the Burn dialog, About, Settings or another prompt), so it never interrupts a Burn. A failed check says nothing.
+When Burnarr starts, it checks for an Update in the background (if Settings allow it) and, when one is found, says so in a [prompt](components.md#prompts). It waits while a modal is open (the Burn dialog, About, Settings, Project properties or another prompt), so it never interrupts a Burn. A failed check says nothing.
 
 | Region | Contents |
 |---|---|

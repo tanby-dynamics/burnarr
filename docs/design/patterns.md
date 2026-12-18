@@ -35,6 +35,7 @@ Minimum window size is 960×640. Content regions wrap (`flex-wrap`) rather than 
 - One primary action per dialog, rightmost in the footer. In the Burn dialog that action is the Burn button; everywhere else it is a primary or destructive button.
 - A dialog that only tells (About) has one action, **Close**, as its primary button, and Escape does the same. Long reference text, such as licence notices, scrolls inside a `.well` so the dialog keeps its header and footer on screen.
 - A dialog of options (Settings) changes nothing until **Save** (primary); **Cancel** and Escape drop the changes. If Save fails, a prompt says why and the dialog stays open, so Save can be tried again.
+- A dialog that edits the project (Project properties) changes nothing until **Apply** (primary, and Enter in a field), which marks the project changed only if a value changed; **Cancel** and Escape drop the edits. Apply is off while a field error shows.
 - A prompt that only tells (a result, an error with nothing to retry) closes with **Close**, as About does.
 - The footer's left side states the current situation or why the primary action is disabled.
 - A dialog may change body content through phases (setup → in progress → done) instead of opening another dialog; keep the header and footer in place and change their text.
@@ -93,10 +94,11 @@ Capacity is always visible in the main window footer, beside the gap mode (**Gap
 ## Projects
 
 - One window, one project. A new project is "Untitled"; a saved one is named after its `.burn` file, without the extension.
-- Adding, removing, reordering tracks and changing the gap mode mark the project changed: the title bar shows " •" after the name ("— Summer mix.burn •"). Saving clears it. Reading a track's file is not a change.
+- A project may have an **Album title**, set in [Project properties](screens.md#project-properties-dialog) and burned to the disc as its CD-Text title. It isn't the project's name: the header shows it in place of the name, but the file keeps its own name. A new project has none. It is trimmed, empty means none, and it must fit CD-Text (at most 80 characters, all Latin-1).
+- Adding, removing, reordering tracks, changing the gap mode and changing the Album title mark the project changed: the title bar shows " •" after the name ("— Summer mix.burn •"). Saving clears it. Reading a track's file is not a change.
 - Save on an untitled project acts as Save as. Save as always ends the name in `.burn`.
 - New, Open and closing the window (the close button, Alt+F4, the taskbar) with unsaved changes ask first: "Save changes to Summer mix?" with **Save** (primary), **Don't save** and **Cancel**. Save saves as Ctrl+S would (asking where for an untitled project), then carries on; Don't save carries on without saving. Open asks before its file dialog. Cancelling at any step (the prompt, Save as's dialog, Open's dialog after Don't save) leaves the project exactly as it was. Without unsaved changes nothing is asked.
-- The file stores each track's path (relative to the `.burn` file when on the same volume, so a project folder can move) and the gap mode. Titles and lengths are read again on every open, so a project opened from another computer shows missing files as error rows rather than stale lengths.
+- The file stores each track's path (relative to the `.burn` file when on the same volume, so a project folder can move), the gap mode and the Album title, if there is one. Track titles and lengths are read again on every open, so a project opened from another computer shows missing files as error rows rather than stale lengths.
 - A project from a newer Burnarr isn't opened: "This project was saved by a newer Burnarr". Nothing about the current project changes when an open fails.
 
 ## Adding tracks
@@ -167,6 +169,7 @@ Use Ctrl on Windows and Linux, Cmd on macOS. Show shortcuts in menus as readouts
 | Open project | Ctrl/Cmd+Shift+O |
 | Save | Ctrl/Cmd+S |
 | Save as | Ctrl/Cmd+Shift+S |
+| Project properties | Ctrl/Cmd+P, Alt+Enter |
 | Add tracks | Ctrl/Cmd+O |
 | Select previous / next track | ↑ / ↓ |
 | Extend the selection up / down | Shift+↑ / Shift+↓ |
