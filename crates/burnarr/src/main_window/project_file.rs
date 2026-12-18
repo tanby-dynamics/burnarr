@@ -524,8 +524,7 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(title(&view, cx), "mix.burn");
 
-        let two_seconds = cx.debug_bounds("gap-two-seconds").expect("2-second gaps");
-        cx.simulate_click(two_seconds.center(), Modifiers::none());
+        super::super::test_support::choose_two_second_gaps(cx);
         assert_eq!(title(&view, cx), "mix.burn •");
 
         cx.simulate_keystrokes("ctrl-s");
@@ -768,8 +767,7 @@ mod tests {
             .push(Some(dir.0.join("Summer mix.burn")));
         let (_, cx) = unsaved(cx, &dialogs);
         cx.simulate_keystrokes("ctrl-s");
-        let two_seconds = cx.debug_bounds("gap-two-seconds").expect("2-second gaps");
-        cx.simulate_click(two_seconds.center(), Modifiers::none());
+        super::super::test_support::choose_two_second_gaps(cx);
 
         cx.simulate_keystrokes("ctrl-n");
 

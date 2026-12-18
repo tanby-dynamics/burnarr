@@ -208,7 +208,7 @@ Backs: FakeDrive `failing_at` in `a_drive_failure_mid_write_ruins_the_disc`, `a_
 
 ### HW-18 Close during Converting
 
-No disc is written, so any blank disc will do. Open `full length.burn`, change the gap mode to 2-second gaps (so there are unsaved changes), Burn, and close the window (×, or Alt+F4) during "Converting track 1 of 8".
+No disc is written, so any blank disc will do. Open `full length.burn`, change the gap mode to 2-second gaps in Project properties (Ctrl+P; so there are unsaved changes), Burn, and close the window (×, or Alt+F4) during "Converting track 1 of 8".
 
 Expected: no "Stop burning and close?" confirm. The dialog goes back to setup and the "Save changes to full length?" prompt appears; Don't save closes burnarr. `%TEMP%\burnarr` holds no cache folder afterwards, and the disc still reads READY.
 
