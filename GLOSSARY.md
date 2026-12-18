@@ -7,8 +7,12 @@ Burnarr builds an audio CD from a list of audio files and burns it to a blank di
 ### Building a project
 
 **Project**:
-An ordered list of **Tracks** and a **Gap mode**, to be burned to one audio CD, saved as a `.burn` file. Its name is the `.burn` file's name.
+An ordered list of **Tracks**, a **Gap mode** and an optional **Album title**, to be burned to one audio CD, saved as a `.burn` file. Its name is the `.burn` file's name.
 _Avoid_: Compilation, session, playlist
+
+**Album title**:
+The title the user gives a **Project's** audio CD, written to the **Disc** as its CD-Text title. Not the **Project's** name, which is its file's name, though a new **Project** takes its file name from it when first saved.
+_Avoid_: CD title, project title, disc label, disc title
 
 **Gap mode**:
 Whether a **Project's** **Tracks** play straight into each other (gapless) or with two seconds of silence between them (2-second gaps).
