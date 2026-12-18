@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 pub use album_title::{AlbumTitle, AlbumTitleError};
 pub use burn_blocked::{BurnBlocked, MAX_TRACKS};
-pub use file::{EXTENSION, OpenError, project_name, with_extension};
+pub use file::{EXTENSION, OpenError, project_name, suggested_file_name, with_extension};
 pub use layout::{
     Capacity, CapacityLevel, DiscLayout, GAP_SECTORS, SAMPLES_PER_SECTOR, SECTORS_PER_SECOND,
     TrackLayout, layout, time_text,
