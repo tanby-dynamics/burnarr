@@ -6,6 +6,7 @@ use std::rc::Rc;
 mod burn;
 mod menus;
 mod project_file;
+mod properties;
 mod settings;
 #[cfg(test)]
 mod test_support;
@@ -78,6 +79,7 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys(bindings);
     project_file::bind_keys(cx);
     settings::bind_keys(cx);
+    properties::bind_keys(cx);
     menus::bind_keys(cx);
 }
 
@@ -156,6 +158,8 @@ pub struct MainWindow {
     settings_io: crate::settings::SettingsIo,
     /// The Settings dialog, while it's open.
     settings_dialog: Option<Entity<crate::settings_dialog::SettingsDialog>>,
+    /// The Project properties dialog, while it's open.
+    properties_dialog: Option<Entity<crate::properties_dialog::PropertiesDialog>>,
     updates: update::UpdateChecks,
     /// An Update found at startup, waiting for the open modal to close.
     pending_update: Option<burnarr_update::Release>,
@@ -202,6 +206,7 @@ impl MainWindow {
             settings: crate::settings::Settings::load(&settings_io),
             settings_io,
             settings_dialog: None,
+            properties_dialog: None,
             updates: update::UpdateChecks::system(),
             pending_update: None,
             _activation: activation,
@@ -688,6 +693,7 @@ impl Render for MainWindow {
             .child(content)
             .children(self.about.clone())
             .children(self.settings_dialog.clone())
+            .children(self.properties_dialog.clone())
             .children(self.burn_dialog.clone())
     }
 }
@@ -865,7 +871,7 @@ impl MainWindow {
                         TrackedText::new("Audio CD project", typography::LABEL)
                             .color(color::TEXT_MUTED),
                     )
-                    .child(typography::TITLE.apply(div()).child(self.name())),
+                    .child(self.header_title_row(cx)),
             )
             .child(
                 div()
@@ -884,6 +890,32 @@ impl MainWindow {
                         ),
                     )
                     .child(self.toolbar(cx)),
+            )
+    }
+
+    /// The Album title (else the project's name) and the pencil that opens
+    /// Project properties.
+    fn header_title_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let title = self.header_title();
+        let selector = format!("header-title: {title}");
+        div()
+            .flex()
+            .items_center()
+            .gap(space::S2)
+            .min_w_0()
+            .child(
+                typography::TITLE
+                    .apply(div())
+                    .debug_selector(move || selector)
+                    .min_w_0()
+                    .child(title),
+            )
+            .child(
+                IconButton::new("edit-properties", Icon::Edit, "Project properties").on_click(
+                    cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.open_properties(window, cx)
+                    }),
+                ),
             )
     }
 
