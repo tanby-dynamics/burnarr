@@ -22,7 +22,7 @@ use burnarr_project::{
 };
 use burnarr_ui::{
     Alert, BurnButton, Button, Icon, IconButton, MenuState, Meter, MeterState, Scrollbar,
-    Segmented, ToolbarGroup, TrackedText, WindowFrame,
+    ToolbarGroup, TrackedText, WindowFrame,
     tokens::{color, focus, font, radius, shadow, size, space, typography},
 };
 use gpui::{
@@ -560,11 +560,6 @@ impl MainWindow {
         }
     }
 
-    fn set_gap_mode(&mut self, mode: GapMode, cx: &mut Context<Self>) {
-        self.project.set_gap_mode(mode);
-        cx.notify();
-    }
-
     /// Why Burn is off, if it is. The Burn button writes it beside itself.
     pub fn burn_reason(&self) -> Option<BurnBlocked> {
         self.project.burn_blocked()
@@ -723,25 +718,10 @@ fn drop_catcher(cx: &mut Context<MainWindow>) -> impl IntoElement {
 }
 
 impl MainWindow {
-    /// `.footerbar`: the gap mode, the capacity meter and, at the right end,
-    /// the Burn button with the reason it's off written beside it.
+    /// `.footerbar`: the capacity meter, whose label shows the gap mode and
+    /// opens Project properties, and at the right end the Burn button with
+    /// the reason it's off written beside it.
     fn footer(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let mode = self.project.gap_mode();
-        let gap_mode = Segmented::new("gap-mode", "Gap mode")
-            .segment(
-                "gap-gapless",
-                "Gapless",
-                mode == GapMode::Gapless,
-                cx.listener(|this, _: &ClickEvent, _, cx| this.set_gap_mode(GapMode::Gapless, cx)),
-            )
-            .segment(
-                "gap-two-seconds",
-                "2-second gaps",
-                mode == GapMode::TwoSeconds,
-                cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.set_gap_mode(GapMode::TwoSeconds, cx)
-                }),
-            );
         div()
             .flex()
             .flex_none()
@@ -753,8 +733,12 @@ impl MainWindow {
             .bg(color::DENIM_900)
             .border_t_1()
             .border_color(color::DENIM_500)
-            .child(gap_mode)
-            .child(capacity_meter(self.project.tracks().len(), self.capacity()))
+            .child(capacity_meter(
+                self.project.tracks().len(),
+                self.project.gap_mode(),
+                self.capacity(),
+                cx,
+            ))
             .child(burn(self.burn_reason(), cx))
     }
 }
@@ -784,19 +768,42 @@ fn burn(reason: Option<BurnBlocked>, cx: &mut Context<MainWindow>) -> impl IntoE
         ))
 }
 
-/// The capacity meter with its label and "used / 80:00" readout. Over 80:00
-/// the label says by how much.
-fn capacity_meter(tracks: usize, capacity: Capacity) -> impl IntoElement {
+/// The capacity meter with its label and "used / 80:00" readout. The label
+/// names the gap mode and opens Project properties; over 80:00 it says by
+/// how much.
+fn capacity_meter(
+    tracks: usize,
+    mode: GapMode,
+    capacity: Capacity,
+    cx: &mut Context<MainWindow>,
+) -> impl IntoElement {
     let state = match capacity.level() {
         CapacityLevel::Fits => MeterState::Ok,
         CapacityLevel::Tight => MeterState::Warn,
         CapacityLevel::Over => MeterState::Error,
     };
-    let disc = match capacity.over_by_text() {
-        Some(over) => TrackedText::new(format!(" · Over by {over}"), typography::LABEL)
-            .color(color::NEON_ERROR),
-        None => TrackedText::new(" · 80 min CD-R", typography::LABEL).color(color::TEXT_MUTED),
+    let mode = match mode {
+        GapMode::Gapless => " · Gapless",
+        GapMode::TwoSeconds => " · 2-second gaps",
     };
+    let (disc, disc_color) = match capacity.over_by_text() {
+        Some(over) => (format!(" · Over by {over}"), color::NEON_ERROR),
+        None => (" · 80 min CD-R".to_owned(), color::TEXT_MUTED),
+    };
+    let label = format!("{}{mode}{disc}", track_count_text(tracks));
+    let label = div()
+        .id("capacity-label")
+        .debug_selector(|| "capacity-label".into())
+        .cursor_pointer()
+        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.open_properties(window, cx)))
+        .child(
+            div()
+                .debug_selector(move || format!("capacity-label: {label}"))
+                .flex()
+                .child(track_count(tracks))
+                .child(TrackedText::new(mode, typography::LABEL).color(color::TEXT_MUTED))
+                .child(TrackedText::new(disc, typography::LABEL).color(disc_color)),
+        );
     let readout = TrackedText::new(
         format!("{} / 80:00", capacity.used_text()),
         burnarr_ui::TypeStyle {
@@ -820,19 +827,24 @@ fn capacity_meter(tracks: usize, capacity: Capacity) -> impl IntoElement {
                 .items_end()
                 .justify_between()
                 .gap(space::S3)
-                .child(div().flex().child(track_count(tracks)).child(disc))
+                .child(label)
                 .child(readout),
         )
         .child(Meter::new(capacity.fill(), state).tick(Capacity::TICK))
 }
 
-/// "N TRACKS", red past the 99-track limit.
-fn track_count(tracks: usize) -> impl IntoElement {
-    let count = if tracks == 1 {
+/// "1 track", "8 tracks".
+fn track_count_text(tracks: usize) -> String {
+    if tracks == 1 {
         "1 track".to_owned()
     } else {
         format!("{tracks} tracks")
-    };
+    }
+}
+
+/// "N TRACKS", red past the 99-track limit.
+fn track_count(tracks: usize) -> impl IntoElement {
+    let count = track_count_text(tracks);
     let over = tracks > MAX_TRACKS;
     div()
         .when(over, |el| el.debug_selector(|| "track-count-over".into()))
@@ -1402,7 +1414,7 @@ mod tests {
     use std::cell::{Cell, RefCell};
     use std::path::Path;
 
-    use burnarr_project::{GapMode, Length, Problem, ReadError, TrackInfo};
+    use burnarr_project::{Length, Problem, ReadError, TrackInfo};
     use gpui::{
         ExternalPaths, FileDropEvent, Modifiers, MouseButton, Pixels, Point, TestAppContext,
         VisualTestContext,
@@ -2189,40 +2201,6 @@ mod tests {
         assert!(lit(cx));
     }
 
-    #[gpui::test]
-    fn the_gap_mode_control_sets_the_projects_gap_mode_and_marks_it_changed(
-        cx: &mut TestAppContext,
-    ) {
-        let (pick_tracks, _) = picker(None);
-        let (view, cx) = open(
-            cx,
-            TrackIo {
-                pick_tracks,
-                pick_folder: no_folder(),
-                read_track: never_read(),
-            },
-        );
-        view.read_with(cx, |this, _| {
-            assert_eq!(this.project().gap_mode(), GapMode::Gapless);
-            assert!(!this.project().is_changed());
-        });
-
-        let two_seconds = cx.debug_bounds("gap-two-seconds").expect("2-second gaps");
-        cx.simulate_click(two_seconds.center(), Modifiers::none());
-
-        view.read_with(cx, |this, _| {
-            assert_eq!(this.project().gap_mode(), GapMode::TwoSeconds);
-            assert!(this.project().is_changed());
-        });
-
-        let gapless = cx.debug_bounds("gap-gapless").expect("Gapless");
-        cx.simulate_click(gapless.center(), Modifiers::none());
-
-        view.read_with(cx, |this, _| {
-            assert_eq!(this.project().gap_mode(), GapMode::Gapless)
-        });
-    }
-
     /// Reads that finish at once with `seconds` of 44.1 kHz audio.
     fn read_as(seconds: u64) -> ReadTrack {
         Rc::new(move |_, _| {
@@ -2257,8 +2235,7 @@ mod tests {
         // Two minutes of audio and the 2-second pregap.
         assert_eq!(used(&view, cx), "02:02");
 
-        let two_seconds = cx.debug_bounds("gap-two-seconds").expect("2-second gaps");
-        cx.simulate_click(two_seconds.center(), Modifiers::none());
+        super::test_support::choose_two_second_gaps(cx);
         assert_eq!(used(&view, cx), "02:04");
     }
 

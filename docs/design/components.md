@@ -63,7 +63,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 - **Input / select:** 44px tall, `denim-900` fill, `denim-500` border, cyan border on focus, red border plus `.field__error` and `aria-invalid="true"` when invalid.
 - **Readout select** (`.select--readout`): for values that are readouts by nature (write speed), VT323 in lime.
 - **Checkbox / radio:** native inputs in `.check`, 20px, cyan accent, the whole label is the hit target (44px tall). `.check--warn` (yellow) for an option with consequences, such as erasing a disc.
-- **Segmented:** 2–4 mutually exclusive modes that change what's shown or how something is made (Gapless / 2-second gaps). Buttons with `aria-pressed` in a labelled group; the pressed one is cyan with an inner ring, the others muted, brightening to `text-primary` on hover. Clicking a mode takes effect at once.
+- **Segmented:** 2–4 mutually exclusive modes that change what's shown or how something is made, taking effect at once. In a dialog that applies only on Apply, use [choice cards](#choice-cards) instead. Buttons with `aria-pressed` in a labelled group; the pressed one is cyan with an inner ring, the others muted, brightening to `text-primary` on hover. Clicking a mode takes effect at once.
 - Errors appear under the field after the user leaves it or submits, never while they're still typing the first time.
 - In GPUI: `Field::new(label, control).error(..)` is `.field` with its label and error; `TextInput` is an `.input` entity, `TextInput::new(text, cx)`, starting with its text all selected, with `set_invalid(bool)` for the red border and `TextInputEvent::Changed` on each edit. It edits with the usual keys (arrows, Home, End, Shift to select, Backspace, Delete, Ctrl+A/C/X/V; a paste's line breaks and tabs become spaces) and leaves Enter to its dialog as the `Submit` action.
 - In GPUI: `Check::new(id, label, checked).on_click(..)` and `ReadoutSelect::new(id, aria_label, options, selected).open(bool).on_open(..).on_select(..)`; the caller holds the state. The select's open list is drawn over everything below it (like a menu) and closes on a press outside it. Neither takes keyboard focus yet.
@@ -73,12 +73,12 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 **Classes:** `.choice-list`, `.choice`, `.choice__radio`, `.choice__key`, `.choice__name`, `.choice__detail`.
 
 - For picking one of a few options that each need a status: drives, burn presets.
-- Anatomy: radio circle · key (VT323, e.g. drive letter) · name and one-line detail · status badge.
+- Anatomy: radio circle · key (VT323, e.g. drive letter) · name and one-line detail · status badge. The key and badge are optional (the Gap mode cards in Project properties have neither).
 - `role="radiogroup"` on the list, `role="radio"` and `aria-checked` on each card; arrow keys move the choice.
 - Selected: cyan border, `denim-600` fill, soft cyan glow, filled radio dot, cyan key.
 - An unusable option stays selectable so the user can see why it's unusable (its badge, plus the footer reason); the action that needs it is disabled instead.
 - Extra options that apply only to the chosen card (Erase first) appear directly below the list.
-- In GPUI: `Choice::new(id, key, name, checked).detail(..).badge(Badge).on_click(..)`. Arrow keys don't move the choice yet.
+- In GPUI: `Choice::new(id, key, name, checked).detail(..).badge(Badge).on_click(..)`, or `Choice::without_key(id, name, checked)`. Arrow keys don't move the choice by themselves: the radio group's owner handles them.
 
 ## Badges
 

@@ -17,7 +17,7 @@ type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 #[derive(IntoElement)]
 pub struct Choice {
     id: SharedString,
-    key: SharedString,
+    key: Option<SharedString>,
     name: SharedString,
     detail: Option<SharedString>,
     badge: Option<Badge>,
@@ -36,13 +36,26 @@ impl Choice {
     ) -> Self {
         Self {
             id: id.into(),
-            key: key.into(),
+            key: Some(key.into()),
             name: name.into(),
             detail: None,
             badge: None,
             checked,
             focus: None,
             on_click: None,
+        }
+    }
+
+    /// A card with no key: radio, name and detail, for options that have
+    /// nothing like a drive letter (Gapless, 2-second gaps).
+    pub fn without_key(
+        id: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        checked: bool,
+    ) -> Self {
+        Self {
+            key: None,
+            ..Self::new(id, "", name, checked)
         }
     }
 
@@ -141,19 +154,21 @@ impl RenderOnce for Choice {
                         )
                     }),
             )
-            .child(
-                div().w(px(40.)).flex_none().child(
-                    TrackedText::new(
-                        self.key,
-                        TypeStyle {
-                            size: px(34.),
-                            line_height: 1.,
-                            ..typography::READOUT
-                        },
-                    )
-                    .color(ring),
-                ),
-            )
+            .when_some(self.key, |el, key| {
+                el.child(
+                    div().w(px(40.)).flex_none().child(
+                        TrackedText::new(
+                            key,
+                            TypeStyle {
+                                size: px(34.),
+                                line_height: 1.,
+                                ..typography::READOUT
+                            },
+                        )
+                        .color(ring),
+                    ),
+                )
+            })
             .child(
                 div()
                     .flex()

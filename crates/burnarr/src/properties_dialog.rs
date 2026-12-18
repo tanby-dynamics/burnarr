@@ -1,16 +1,21 @@
-//! File › Project properties…: the project's Album title, changed on Apply.
+//! File › Project properties…: the project's Album title and Gap mode,
+//! changed on Apply.
 
-use burnarr_project::{AlbumTitle, AlbumTitleError};
-use burnarr_ui::{Button, Dialog, Field, ModalOverlay, Submit, TextInput, TextInputEvent};
+use burnarr_project::{AlbumTitle, AlbumTitleError, GapMode};
+use burnarr_ui::{
+    Button, Choice, Dialog, Field, ModalOverlay, Submit, TextInput, TextInputEvent, TrackedText,
+    tokens::{color, typography},
+};
 use gpui::{
     ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
-    Subscription, Window, div, prelude::*,
+    Subscription, Window, div, prelude::*, px,
 };
 
 /// What the dialog sets on the project.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ProjectProperties {
     pub album_title: Option<AlbumTitle>,
+    pub gap_mode: GapMode,
 }
 
 /// What the Project properties dialog asks of its owner, which closes it.
@@ -29,6 +34,10 @@ pub struct PropertiesDialog {
     /// Field errors show once the user has left the field or tried to
     /// apply, never while they're typing for the first time.
     show_errors: bool,
+    /// The Gap mode chosen so far, set on the project only on Apply.
+    gap_mode: GapMode,
+    /// One per Gap mode card: Gapless, then 2-second gaps.
+    gap_focus: [FocusHandle; 2],
     cancel_focus: FocusHandle,
     apply_focus: FocusHandle,
     _subscriptions: [Subscription; 2],
@@ -64,6 +73,8 @@ impl PropertiesDialog {
         Self {
             album_title,
             show_errors: false,
+            gap_mode: properties.gap_mode,
+            gap_focus: [cx.focus_handle(), cx.focus_handle()],
             cancel_focus: cx.focus_handle(),
             apply_focus: cx.focus_handle(),
             _subscriptions: [changed, left],
@@ -96,7 +107,10 @@ impl PropertiesDialog {
     fn apply(&mut self, cx: &mut Context<Self>) {
         self.show_errors = true;
         match self.parsed_title(cx) {
-            Ok(album_title) => cx.emit(PropertiesEvent::Apply(ProjectProperties { album_title })),
+            Ok(album_title) => cx.emit(PropertiesEvent::Apply(ProjectProperties {
+                album_title,
+                gap_mode: self.gap_mode,
+            })),
             Err(_) => self.refresh(cx),
         }
     }
@@ -104,7 +118,75 @@ impl PropertiesDialog {
     fn cancel(&mut self, cx: &mut Context<Self>) {
         cx.emit(PropertiesEvent::Cancel);
     }
+
+    fn gap_focus(&self, mode: GapMode) -> &FocusHandle {
+        &self.gap_focus[GAP_MODES.iter().position(|(m, ..)| *m == mode).unwrap_or(0)]
+    }
+
+    /// The Gap mode as a radio group of choice cards: Tab reaches the
+    /// chosen card, the arrows move the choice.
+    fn gap_mode_picker(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("properties-gap-mode")
+            .role(gpui::Role::RadioGroup)
+            .aria_label("Gap mode")
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                if event.keystroke.modifiers.modified() {
+                    return;
+                }
+                let mode = match event.keystroke.key.as_str() {
+                    "up" | "left" => GapMode::Gapless,
+                    "down" | "right" => GapMode::TwoSeconds,
+                    _ => return,
+                };
+                cx.stop_propagation();
+                this.gap_mode = mode;
+                window.focus(this.gap_focus(mode), cx);
+                cx.notify();
+            }))
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(TrackedText::new("Gap mode", typography::LABEL).color(color::TEXT_MUTED))
+            .children(
+                GAP_MODES
+                    .iter()
+                    .enumerate()
+                    .map(|(ix, &(mode, id, name, detail))| {
+                        let checked = self.gap_mode == mode;
+                        div()
+                            .when(checked, |el| {
+                                el.debug_selector(move || format!("{id}-checked"))
+                            })
+                            .child(
+                                Choice::without_key(id, name, checked)
+                                    .detail(detail)
+                                    .focus(&self.gap_focus[ix])
+                                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                        this.gap_mode = mode;
+                                        cx.notify();
+                                    })),
+                            )
+                    }),
+            )
+    }
 }
+
+/// The Gap mode cards: the mode, its card's id, name and detail.
+const GAP_MODES: [(GapMode, &str, &str, &str); 2] = [
+    (
+        GapMode::Gapless,
+        "properties-gap-gapless",
+        "Gapless",
+        "Each track runs straight into the next",
+    ),
+    (
+        GapMode::TwoSeconds,
+        "properties-gap-two-seconds",
+        "2-second gaps",
+        "Two seconds of silence between tracks",
+    ),
+];
 
 impl EventEmitter<PropertiesEvent> for PropertiesDialog {}
 
@@ -122,7 +204,11 @@ impl Render for PropertiesDialog {
         let album_title = Field::new("Album title", self.album_title.clone())
             .error(error)
             .error_selector("properties-album-title-error");
-        let mut focus_order = vec![self.focus_handle(cx), self.cancel_focus.clone()];
+        let mut focus_order = vec![
+            self.focus_handle(cx),
+            self.gap_focus(self.gap_mode).clone(),
+            self.cancel_focus.clone(),
+        ];
         if !apply_off {
             focus_order.push(self.apply_focus.clone());
         }
@@ -130,6 +216,7 @@ impl Render for PropertiesDialog {
             .small()
             .title_selector("properties-title")
             .child(album_title)
+            .child(self.gap_mode_picker(cx))
             .action(
                 div().debug_selector(|| "properties-cancel".into()).child(
                     Button::secondary("properties-cancel", "Cancel")

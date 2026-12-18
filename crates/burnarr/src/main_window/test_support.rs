@@ -70,6 +70,13 @@ pub fn click(cx: &mut VisualTestContext, selector: impl AsRef<str>) {
     cx.run_until_parked();
 }
 
+/// Sets 2-second gaps the way the user does: in Project properties.
+pub fn choose_two_second_gaps(cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes("ctrl-p");
+    click(cx, "properties-gap-two-seconds");
+    click(cx, "properties-apply");
+}
+
 /// Whether a prompt is open.
 pub fn prompting(cx: &mut VisualTestContext) -> bool {
     cx.run_until_parked();

@@ -871,11 +871,13 @@ mod tests {
 
         // Shortcuts that add, remove, move or replace tracks.
         cx.simulate_keystrokes("ctrl-o ctrl-a delete alt-down ctrl-n");
-        // Clicks on the window below the dialog.
-        let two_seconds = cx.debug_bounds("gap-two-seconds");
-        if let Some(bounds) = two_seconds {
+        // Project properties, from its shortcuts and the meter's label below
+        // the dialog.
+        cx.simulate_keystrokes("ctrl-p alt-enter");
+        if let Some(bounds) = cx.debug_bounds("capacity-label") {
             cx.simulate_click(bounds.center(), Modifiers::none());
         }
+        assert!(cx.debug_bounds("properties-dialog").is_none());
         // A drop from Explorer.
         let over = gpui::point(px(300.), px(300.));
         cx.simulate_event(FileDropEvent::Entered {

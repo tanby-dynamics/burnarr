@@ -1,5 +1,6 @@
-//! File › Project properties…, Ctrl+P, Alt+Enter and the header's pencil:
-//! the Project properties dialog, and setting what it applies.
+//! File › Project properties…, Ctrl+P, Alt+Enter, the header's pencil and
+//! the capacity meter's label: the Project properties dialog, and setting
+//! what it applies.
 
 use gpui::{App, Context, Focusable, KeyBinding, SharedString, Window, actions, prelude::*};
 
@@ -40,11 +41,13 @@ impl MainWindow {
         }
         let properties = ProjectProperties {
             album_title: self.project.album_title().cloned(),
+            gap_mode: self.project.gap_mode(),
         };
         let dialog = cx.new(|cx| PropertiesDialog::new(&properties, window, cx));
         cx.subscribe_in(&dialog, window, |this, _, event, window, cx| {
             if let PropertiesEvent::Apply(properties) = event {
                 this.project.set_album_title(properties.album_title.clone());
+                this.project.set_gap_mode(properties.gap_mode);
             }
             this.properties_dialog = None;
             window.focus(&this.focus, cx);
@@ -59,6 +62,7 @@ impl MainWindow {
 
 #[cfg(test)]
 mod tests {
+    use burnarr_project::GapMode;
     use gpui::{Entity, TestAppContext, VisualTestContext};
 
     use super::super::MainWindow;
@@ -239,6 +243,92 @@ mod tests {
         cx.simulate_keystrokes("enter");
         assert!(!shown(cx, "properties-dialog"));
         assert_eq!(album_title(&view, cx), Some("a".repeat(80)));
+    }
+
+    fn gap_mode(view: &Entity<MainWindow>, cx: &mut VisualTestContext) -> GapMode {
+        view.read_with(cx, |this, _| this.project().gap_mode())
+    }
+
+    #[gpui::test]
+    fn apply_sets_the_gap_mode_and_the_meter_label_shows_it(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        assert_eq!(gap_mode(&view, cx), GapMode::Gapless, "a new project");
+        assert!(shown(
+            cx,
+            "capacity-label: 0 tracks · Gapless · 80 min CD-R"
+        ));
+
+        cx.simulate_keystrokes("ctrl-p");
+        click(cx, "properties-gap-two-seconds");
+        assert_eq!(gap_mode(&view, cx), GapMode::Gapless, "not until Apply");
+        click(cx, "properties-apply");
+
+        assert!(!shown(cx, "properties-dialog"));
+        assert_eq!(gap_mode(&view, cx), GapMode::TwoSeconds);
+        assert!(changed(&view, cx));
+        assert!(shown(
+            cx,
+            "capacity-label: 0 tracks · 2-second gaps · 80 min CD-R"
+        ));
+
+        cx.simulate_keystrokes("ctrl-p");
+        click(cx, "properties-gap-gapless");
+        click(cx, "properties-apply");
+        assert_eq!(gap_mode(&view, cx), GapMode::Gapless);
+    }
+
+    #[gpui::test]
+    fn the_dialog_opens_with_the_current_gap_mode(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        cx.simulate_keystrokes("ctrl-p");
+        click(cx, "properties-gap-two-seconds");
+        click(cx, "properties-apply");
+        view.update(cx, |this, _| this.project.mark_saved());
+
+        cx.simulate_keystrokes("ctrl-p");
+        assert!(shown(cx, "properties-gap-two-seconds-checked"));
+        assert!(!shown(cx, "properties-gap-gapless-checked"));
+        click(cx, "properties-apply");
+        assert_eq!(gap_mode(&view, cx), GapMode::TwoSeconds);
+        assert!(!changed(&view, cx), "applying the same mode is no change");
+    }
+
+    #[gpui::test]
+    fn tab_reaches_the_chosen_gap_mode_and_the_arrows_move_it(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        cx.simulate_keystrokes("ctrl-p tab down");
+        assert!(shown(cx, "properties-gap-two-seconds-checked"));
+        cx.simulate_keystrokes("up down");
+        cx.run_until_parked();
+        // Then Cancel, then Apply, which Enter presses.
+        cx.simulate_keystrokes("tab tab");
+        cx.run_until_parked();
+        // A focused control clicks on the key's release.
+        cx.simulate_keystrokes("enter");
+        cx.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse("enter").unwrap(),
+        });
+        assert!(!shown(cx, "properties-dialog"), "Enter on Apply");
+        assert_eq!(gap_mode(&view, cx), GapMode::TwoSeconds);
+    }
+
+    #[gpui::test]
+    fn cancel_leaves_the_gap_mode(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        cx.simulate_keystrokes("ctrl-p");
+        click(cx, "properties-gap-two-seconds");
+        click(cx, "properties-cancel");
+        assert_eq!(gap_mode(&view, cx), GapMode::Gapless);
+        assert!(!changed(&view, cx));
+    }
+
+    #[gpui::test]
+    fn the_footer_has_no_gap_switch_and_its_meter_label_opens_the_dialog(cx: &mut TestAppContext) {
+        let (_view, cx) = open(cx);
+        assert!(!shown(cx, "gap-mode"));
+        assert!(!shown(cx, "gap-two-seconds"));
+        click(cx, "capacity-label");
+        assert!(shown(cx, "properties-dialog"));
     }
 
     #[gpui::test]
