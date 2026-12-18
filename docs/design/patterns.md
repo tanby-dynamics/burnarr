@@ -37,7 +37,7 @@ Minimum window size is 960×640. Content regions wrap (`flex-wrap`) rather than 
 - A dialog of options (Settings) changes nothing until **Save** (primary); **Cancel** and Escape drop the changes. If Save fails, a prompt says why and the dialog stays open, so Save can be tried again.
 - A dialog that edits the project (Project properties) changes nothing until **Apply** (primary, and Enter in a field), which marks the project changed only if a value changed; **Cancel** and Escape drop the edits. Apply is off while a field error shows.
 - A prompt that only tells (a result, an error with nothing to retry) closes with **Close**, as About does.
-- The footer's left side states the current situation or why the primary action is disabled.
+- The footer's left side states the current situation or why the primary action is disabled. When one field is the cause, its field error in the body is that reason, and the footer needn't repeat it.
 - A dialog may change body content through phases (setup → in progress → done) instead of opening another dialog; keep the header and footer in place and change their text.
 
 ### Confirming destructive actions
