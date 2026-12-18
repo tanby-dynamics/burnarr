@@ -35,6 +35,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 - Height 44px minimum, 22px side padding.
 - With keyboard focus, the yellow focus ring sits 3px outside the button; Enter and Space press it.
 - Prefer `aria-disabled="true"` over `disabled` when the button should stay focusable so its reason can be announced; pair it with `aria-describedby` pointing at the reason text.
+- In GPUI: `Button::primary(id, label)` (or `secondary`, `danger`) `.focus(&handle).disabled(bool).on_click(..)`. A disabled button takes no focus and ignores clicks, so leave it out of a modal's focus order while it's off.
 
 ## Icon buttons and toolbar groups
 
@@ -64,6 +65,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 - **Checkbox / radio:** native inputs in `.check`, 20px, cyan accent, the whole label is the hit target (44px tall). `.check--warn` (yellow) for an option with consequences, such as erasing a disc.
 - **Segmented:** 2–4 mutually exclusive modes that change what's shown or how something is made (Gapless / 2-second gaps). Buttons with `aria-pressed` in a labelled group; the pressed one is cyan with an inner ring, the others muted, brightening to `text-primary` on hover. Clicking a mode takes effect at once.
 - Errors appear under the field after the user leaves it or submits, never while they're still typing the first time.
+- In GPUI: `Field::new(label, control).error(..)` is `.field` with its label and error; `TextInput` is an `.input` entity, `TextInput::new(text, cx)`, starting with its text all selected, with `set_invalid(bool)` for the red border and `TextInputEvent::Changed` on each edit. It edits with the usual keys (arrows, Home, End, Shift to select, Backspace, Delete, Ctrl+A/C/X/V; a paste's line breaks and tabs become spaces) and leaves Enter to its dialog as the `Submit` action.
 - In GPUI: `Check::new(id, label, checked).on_click(..)` and `ReadoutSelect::new(id, aria_label, options, selected).open(bool).on_open(..).on_select(..)`; the caller holds the state. The select's open list is drawn over everything below it (like a menu) and closes on a press outside it. Neither takes keyboard focus yet.
 
 ## Choice cards

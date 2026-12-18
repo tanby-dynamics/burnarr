@@ -6,6 +6,7 @@ mod burn_dialog;
 mod installer_commands;
 mod main_window;
 mod project_io;
+mod properties_dialog;
 mod settings;
 mod settings_dialog;
 mod settings_io;

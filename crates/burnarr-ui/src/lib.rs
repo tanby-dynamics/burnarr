@@ -13,6 +13,7 @@ mod button;
 mod check;
 mod choice;
 mod dialog;
+mod field;
 mod fonts;
 mod ground;
 mod icon_button;
@@ -24,6 +25,7 @@ mod scrollbar;
 mod segmented;
 mod select;
 mod text;
+mod text_input;
 mod title_bar;
 mod window_frame;
 
@@ -42,6 +44,7 @@ pub use button::Button;
 pub use check::Check;
 pub use choice::Choice;
 pub use dialog::{Dialog, DialogTone};
+pub use field::Field;
 pub use ground::{Ground, paint_twill};
 pub use icon_button::{IconButton, ToolbarGroup};
 pub use menu::{
@@ -58,6 +61,7 @@ pub use scrollbar::Scrollbar;
 pub use segmented::Segmented;
 pub use select::ReadoutSelect;
 pub use text::{Glow, TrackedText};
+pub use text_input::{Submit, TEXT_INPUT_CONTEXT, TextInput, TextInputEvent, bind_text_input_keys};
 pub use title_bar::TitleBar;
 pub use window_frame::WindowFrame;
 
@@ -73,7 +77,7 @@ mod icons {
 pub use icons::Icon;
 
 /// Registers the design system with the app: its bundled fonts, the keys a
-/// modal and a menu use, and the drawn prompt for `window.prompt(..)`.
+/// modal, a menu and a text input use, and the drawn prompt for `window.prompt(..)`.
 ///
 /// Call once at startup, before opening a window, alongside
 /// `Application::with_assets(Assets)`.
@@ -81,6 +85,7 @@ pub fn init(cx: &mut App) -> gpui::Result<()> {
     fonts::load(cx)?;
     bind_modal_keys(cx);
     bind_menu_keys(cx);
+    bind_text_input_keys(cx);
     install_prompts(cx);
     Ok(())
 }

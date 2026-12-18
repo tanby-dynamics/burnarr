@@ -9,6 +9,7 @@ use gpui::{App, Context, Focusable, KeyBinding, Pixels, Point, Window, actions, 
 use crate::about::{self, AboutDialog};
 
 use super::project_file::{NewProject, OpenProject, SaveProject, SaveProjectAs};
+use super::properties::OpenProperties;
 use super::settings::OpenSettings;
 use super::{AddFolder, AddTracks, MainWindow, MoveDown, MoveUp, Remove, SelectAll, secondary};
 
@@ -50,6 +51,7 @@ impl MainWindow {
             || self.is_locked()
             || self.about.is_some()
             || self.settings_dialog.is_some()
+            || self.properties_dialog.is_some()
     }
 
     /// Help › About Burnarr…: opens the About dialog with Close focused.
@@ -83,6 +85,7 @@ impl MainWindow {
             .separator()
             .item(MenuItem::new("Save", SaveProject).shortcut("CTRL+S"))
             .item(MenuItem::new("Save as…", SaveProjectAs).shortcut("CTRL+SHIFT+S"))
+            .item(MenuItem::new("Project properties…", OpenProperties).shortcut("CTRL+P"))
             .separator()
             .item(MenuItem::new("Add tracks…", AddTracks).shortcut("CTRL+O"))
             .item(MenuItem::new("Add folder…", AddFolder))
@@ -181,6 +184,9 @@ impl MainWindow {
         .on_action(cx.listener(|this, _: &Burn, window, cx| this.open_burn_dialog(window, cx)))
         .on_action(cx.listener(|this, _: &About, window, cx| this.open_about(window, cx)))
         .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.open_settings(window, cx)))
+        .on_action(
+            cx.listener(|this, _: &OpenProperties, window, cx| this.open_properties(window, cx)),
+        )
     }
 }
 
@@ -298,6 +304,7 @@ mod tests {
                 "--",
                 "Save CTRL+S",
                 "Save as… CTRL+SHIFT+S",
+                "Project properties… CTRL+P",
                 "--",
                 "Add tracks… CTRL+O",
                 "Add folder…",
