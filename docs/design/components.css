@@ -305,7 +305,7 @@ body {
 .track-row__num { font: 400 24px/1 var(--font-readout); color: var(--text-dim); }
 .track-row__grip { color: var(--text-dim); cursor: grab; }
 .track-row__title { font: var(--type-row-title); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.track-row__artist { font: var(--type-small); color: var(--text-muted); }
+.track-row__artist { display: block; font: var(--type-small); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .track-row__file { font: var(--type-small); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .track-row__len { font: 500 15px/1 var(--font-ui); font-variant-numeric: tabular-nums; }
 .track-row__reason { font: var(--type-small); color: var(--neon-error); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

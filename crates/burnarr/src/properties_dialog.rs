@@ -1,7 +1,7 @@
-//! File › Project properties…: the project's Album title and Gap mode,
-//! changed on Apply.
+//! File › Project properties…: the project's Album title, Album artist and
+//! Gap mode, changed on Apply.
 
-use burnarr_project::{AlbumTitle, AlbumTitleError, GapMode};
+use burnarr_project::{AlbumTitle, Artist, GapMode, TypedTextError};
 use burnarr_ui::{
     Button, Choice, Dialog, Field, ModalOverlay, Submit, TextInput, TextInputEvent, TrackedText,
     tokens::{color, typography},
@@ -15,6 +15,7 @@ use gpui::{
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ProjectProperties {
     pub album_title: Option<AlbumTitle>,
+    pub album_artist: Option<Artist>,
     pub gap_mode: GapMode,
 }
 
@@ -30,17 +31,22 @@ pub enum PropertiesEvent {
 /// which its owner sets on [`PropertiesEvent::Apply`]. Its owner puts it
 /// beside the window's content, as with the Settings dialog.
 pub struct PropertiesDialog {
-    album_title: Entity<TextInput>,
-    /// Field errors show once the user has left the field or tried to
-    /// apply, never while they're typing for the first time.
-    show_errors: bool,
+    album_title: TextField,
+    album_artist: TextField,
     /// The Gap mode chosen so far, set on the project only on Apply.
     gap_mode: GapMode,
     /// One per Gap mode card: Gapless, then 2-second gaps.
     gap_focus: [FocusHandle; 2],
     cancel_focus: FocusHandle,
     apply_focus: FocusHandle,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 4],
+}
+
+/// A text field, and whether its error may show: once the user has left the
+/// field or tried to apply, never while they're typing for the first time.
+struct TextField {
+    input: Entity<TextInput>,
+    show_error: bool,
 }
 
 impl PropertiesDialog {
@@ -49,69 +55,119 @@ impl PropertiesDialog {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let text = properties
-            .album_title
-            .as_ref()
-            .map_or("", AlbumTitle::as_str)
-            .to_owned();
-        let album_title = cx.new(|cx| {
-            TextInput::new(text, cx)
-                .aria_label("Album title")
-                .selector("properties-album-title")
-        });
-        let changed = cx.subscribe(&album_title, |this, _, _: &TextInputEvent, cx| {
-            this.refresh(cx)
-        });
-        // GPUI says focus moved while drawing a frame, too late to redraw
-        // that one, so the error shows from the next.
-        let left = cx.on_blur(&album_title.focus_handle(cx), window, |_, window, cx| {
-            cx.defer_in(window, |this, _, cx| {
-                this.show_errors = true;
-                this.refresh(cx);
-            });
-        });
+        let title = properties.album_title.as_ref().map(AlbumTitle::as_str);
+        let artist = properties.album_artist.as_ref().map(Artist::as_str);
+        let (album_title, title_events) = Self::text_field(
+            title,
+            "Album title",
+            "properties-album-title",
+            |this| &mut this.album_title,
+            window,
+            cx,
+        );
+        let (album_artist, artist_events) = Self::text_field(
+            artist,
+            "Album artist",
+            "properties-album-artist",
+            |this| &mut this.album_artist,
+            window,
+            cx,
+        );
+        let ([title_changed, title_left], [artist_changed, artist_left]) =
+            (title_events, artist_events);
         Self {
             album_title,
-            show_errors: false,
+            album_artist,
             gap_mode: properties.gap_mode,
             gap_focus: [cx.focus_handle(), cx.focus_handle()],
             cancel_focus: cx.focus_handle(),
             apply_focus: cx.focus_handle(),
-            _subscriptions: [changed, left],
+            _subscriptions: [title_changed, title_left, artist_changed, artist_left],
         }
     }
 
+    /// A text field holding `text`, and the subscriptions that keep its error
+    /// up to date. `field` finds it in the dialog.
+    fn text_field(
+        text: Option<&str>,
+        label: &'static str,
+        selector: &'static str,
+        field: fn(&mut Self) -> &mut TextField,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (TextField, [Subscription; 2]) {
+        let text = text.unwrap_or_default().to_owned();
+        let input = cx.new(|cx| {
+            TextInput::new(text, cx)
+                .aria_label(label)
+                .selector(selector)
+        });
+        let changed = cx.subscribe(&input, |this, _, _: &TextInputEvent, cx| this.refresh(cx));
+        // GPUI says focus moved while drawing a frame, too late to redraw
+        // that one, so the error shows from the next.
+        let left = cx.on_blur(&input.focus_handle(cx), window, move |_, window, cx| {
+            cx.defer_in(window, move |this, _, cx| {
+                field(this).show_error = true;
+                this.refresh(cx);
+            });
+        });
+        let field = TextField {
+            input,
+            show_error: false,
+        };
+        (field, [changed, left])
+    }
+
     /// The Album title as typed, or why it can't be one.
-    fn parsed_title(&self, cx: &gpui::App) -> Result<Option<AlbumTitle>, AlbumTitleError> {
-        AlbumTitle::parse(self.album_title.read(cx).text())
+    fn parsed_title(&self, cx: &gpui::App) -> Result<Option<AlbumTitle>, TypedTextError> {
+        AlbumTitle::parse(self.album_title.input.read(cx).text())
+    }
+
+    /// The Album artist as typed, or why it can't be one.
+    fn parsed_artist(&self, cx: &gpui::App) -> Result<Option<Artist>, TypedTextError> {
+        Artist::parse(self.album_artist.input.read(cx).text())
     }
 
     /// The Album title's field error, while it shows.
-    fn title_error(&self, cx: &gpui::App) -> Option<AlbumTitleError> {
-        self.show_errors
-            .then(|| self.parsed_title(cx).err())
-            .flatten()
+    fn title_error(&self, cx: &gpui::App) -> Option<TypedTextError> {
+        let error = self.parsed_title(cx).err();
+        error.filter(|_| self.album_title.show_error)
     }
 
-    /// Redraws the field and its error after the text or `show_errors`
+    /// The Album artist's field error, while it shows.
+    fn artist_error(&self, cx: &gpui::App) -> Option<TypedTextError> {
+        let error = self.parsed_artist(cx).err();
+        error.filter(|_| self.album_artist.show_error)
+    }
+
+    /// Redraws the fields and their errors after a text or `show_error`
     /// changed.
     fn refresh(&mut self, cx: &mut Context<Self>) {
-        let invalid = self.title_error(cx).is_some();
-        self.album_title
-            .update(cx, |input, cx| input.set_invalid(invalid, cx));
+        for (field, error) in [
+            (&self.album_title, self.title_error(cx)),
+            (&self.album_artist, self.artist_error(cx)),
+        ] {
+            field
+                .input
+                .update(cx, |input, cx| input.set_invalid(error.is_some(), cx));
+        }
         cx.notify();
     }
 
     /// Apply and Enter: applies, unless a field is in error, which then
     /// shows.
     fn apply(&mut self, cx: &mut Context<Self>) {
-        self.show_errors = true;
-        match self.parsed_title(cx) {
-            Ok(album_title) => cx.emit(PropertiesEvent::Apply(ProjectProperties {
-                album_title,
-                gap_mode: self.gap_mode,
-            })),
-            Err(_) => self.refresh(cx),
+        self.album_title.show_error = true;
+        self.album_artist.show_error = true;
+        match (self.parsed_title(cx), self.parsed_artist(cx)) {
+            (Ok(album_title), Ok(album_artist)) => {
+                cx.emit(PropertiesEvent::Apply(ProjectProperties {
+                    album_title,
+                    album_artist,
+                    gap_mode: self.gap_mode,
+                }))
+            }
+            _ => self.refresh(cx),
         }
     }
 
@@ -198,19 +254,24 @@ impl EventEmitter<PropertiesEvent> for PropertiesDialog {}
 impl Focusable for PropertiesDialog {
     /// The Album title takes the first focus.
     fn focus_handle(&self, cx: &gpui::App) -> FocusHandle {
-        self.album_title.focus_handle(cx)
+        self.album_title.input.focus_handle(cx)
     }
 }
 
 impl Render for PropertiesDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let error = self.title_error(cx).map(|error| error.to_string());
-        let apply_off = error.is_some();
-        let album_title = Field::new("Album title", self.album_title.clone())
-            .error(error)
+        let title_error = self.title_error(cx).map(|error| error.to_string());
+        let artist_error = self.artist_error(cx).map(|error| error.to_string());
+        let apply_off = title_error.is_some() || artist_error.is_some();
+        let album_title = Field::new("Album title", self.album_title.input.clone())
+            .error(title_error)
             .error_selector("properties-album-title-error");
+        let album_artist = Field::new("Album artist", self.album_artist.input.clone())
+            .error(artist_error)
+            .error_selector("properties-album-artist-error");
         let mut focus_order = vec![
             self.focus_handle(cx),
+            self.album_artist.input.focus_handle(cx),
             self.gap_focus(self.gap_mode).clone(),
             self.cancel_focus.clone(),
         ];
@@ -221,6 +282,7 @@ impl Render for PropertiesDialog {
             .small()
             .title_selector("properties-title")
             .child(album_title)
+            .child(album_artist)
             .child(self.gap_mode_picker(cx))
             .action(
                 div().debug_selector(|| "properties-cancel".into()).child(

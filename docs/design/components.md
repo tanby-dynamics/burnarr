@@ -123,6 +123,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 **Classes:** `.track-list`, `.track-list__head`, `.track-row` (+ `__num`, `__grip`, `__title`, `__artist`, `__file`, `__reason`, `__len`, `--error`), `.track-list__drop-line`, `.preview-btn`, `.dropzone`.
 
 - Columns: number (VT323 24px) · grip · title over artist · file name · length (Chakra 500 15px, `tabular-nums`) · preview button. Narrow windows scroll the list horizontally inside its panel (min width 640px).
+- The artist (`.track-row__artist`, muted) is the Track artist, styled the same when it comes from the Album artist. A track with none leaves it out and centres its title. Every row has the same height (`--row-height`), with or without one.
 - Rows that don't fit scroll under the column header, with the [scrolling well's](#scrolling-well) scrollbar beside them. The header keeps the scrollbar's 12px clear on its right so its labels stay over their columns.
 - `role="listbox"` with rows as `role="option"`; multi-select allowed.
 
