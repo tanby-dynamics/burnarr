@@ -44,9 +44,20 @@ struct SetupDrive {
     drive: Arc<dyn Drive>,
     info: DriveInfo,
     status: Option<DiscStatus>,
-    /// Whether the drive can write CD-Text, once it has said. Asked only
-    /// for a project with an Album title.
-    takes_cd_text: Option<bool>,
+    cd_text: CdTextSupport,
+}
+
+/// What setup knows of whether a drive can write CD-Text. Each drive is
+/// asked at most once while the dialog is open, and only for a project with
+/// an Album title.
+enum CdTextSupport {
+    NotAsked,
+    /// The drive is answering, off the UI thread.
+    Asking {
+        _answer: Task<()>,
+    },
+    /// What it said: `None` when it doesn't say.
+    Answered(Option<bool>),
 }
 
 /// The badge's signal for each status.
@@ -194,7 +205,7 @@ pub enum BurnDialogEvent {
 
 pub struct BurnDialog {
     /// The Album title, else the project's name, for the summary well.
-    name: SharedString,
+    title: SharedString,
     snapshot: BurnSnapshot,
     setup: BurnSetup,
     drives: Vec<SetupDrive>,
@@ -231,7 +242,6 @@ pub struct BurnDialog {
     burn_focus: FocusHandle,
     _poll: Option<Task<()>>,
     _check: Option<Task<()>>,
-    _cd_text: Option<Task<()>>,
     _events: Option<Task<()>>,
 }
 
@@ -239,7 +249,7 @@ impl EventEmitter<BurnDialogEvent> for BurnDialog {}
 
 impl BurnDialog {
     pub fn new(
-        name: SharedString,
+        title: SharedString,
         snapshot: BurnSnapshot,
         setup: BurnSetup,
         cx: &mut Context<Self>,
@@ -252,13 +262,13 @@ impl BurnDialog {
                 info: drive.info(),
                 drive,
                 status: None,
-                takes_cd_text: None,
+                cd_text: CdTextSupport::NotAsked,
             })
             .collect();
         let poll = (!drives.is_empty()).then(|| Self::poll(cx));
         let drive_focus = drives.iter().map(|_| cx.focus_handle()).collect();
         Self {
-            name,
+            title,
             snapshot,
             setup,
             drives,
@@ -282,7 +292,6 @@ impl BurnDialog {
             burn_focus: cx.focus_handle(),
             _poll: poll,
             _check: None,
-            _cd_text: None,
             _events: None,
         }
     }
@@ -391,23 +400,26 @@ impl BurnDialog {
     /// write, and after the disc has been read, so it holds up neither.
     fn ask_about_cd_text(&mut self, cx: &mut Context<Self>) {
         let ix = self.chosen;
-        let Some(chosen) = self.drives.get(ix) else {
+        let Some(chosen) = self.drives.get_mut(ix) else {
             return;
         };
-        if self.snapshot.album_title().is_none() || chosen.takes_cd_text.is_some() {
+        if self.snapshot.album_title().is_none()
+            || !matches!(chosen.cd_text, CdTextSupport::NotAsked)
+        {
             return;
         }
         let drive = chosen.drive.clone();
-        self._cd_text = Some(cx.spawn(async move |this, cx| {
+        let answer = cx.spawn(async move |this, cx| {
             let takes = cx
                 .background_spawn(async move { drive.takes_cd_text() })
                 .await;
             this.update(cx, |this, cx| {
-                this.drives[ix].takes_cd_text = takes;
+                this.drives[ix].cd_text = CdTextSupport::Answered(takes);
                 cx.notify();
             })
             .ok();
-        }));
+        });
+        chosen.cd_text = CdTextSupport::Asking { _answer: answer };
     }
 
     /// Whether setup says the Album title won't be on the disc: there is one,
@@ -417,7 +429,7 @@ impl BurnDialog {
             && self
                 .drives
                 .get(self.chosen)
-                .is_some_and(|drive| drive.takes_cd_text == Some(false))
+                .is_some_and(|drive| matches!(drive.cd_text, CdTextSupport::Answered(Some(false))))
     }
 
     /// The setup footer: how the project fits, or why Burn is off.
@@ -493,8 +505,8 @@ impl BurnDialog {
     }
 
     #[cfg(test)]
-    pub fn name(&self) -> &str {
-        &self.name
+    pub fn title(&self) -> &str {
+        &self.title
     }
 
     #[cfg(test)]
@@ -665,7 +677,6 @@ impl BurnDialog {
         // Setup is gone: so is its polling.
         self._poll = None;
         self._check = None;
-        self._cd_text = None;
         self.speed_open = false;
         let (tx, mut rx) = futures::channel::mpsc::unbounded();
         let root = self.setup.cache_root.clone();
@@ -761,7 +772,7 @@ impl BurnDialog {
             .border_1()
             .border_color(color::DENIM_500)
             .rounded(radius::MD)
-            .child(TrackedText::new(self.name.to_uppercase(), readout).color(color::TEXT_PRIMARY))
+            .child(TrackedText::new(self.title.to_uppercase(), readout).color(color::TEXT_PRIMARY))
             .child(TrackedText::new(self.snapshot.summary(), readout).color(color::NEON_OK))
     }
 
@@ -989,6 +1000,15 @@ impl BurnDialog {
                     .text_color(color::TEXT_BODY)
                     .child(done.message()),
             )
+            .when_some(done.note(), |el, note| {
+                el.child(
+                    typography::SMALL
+                        .apply(div())
+                        .debug_selector(|| "burn-done-note".into())
+                        .text_color(color::TEXT_MUTED)
+                        .child(note),
+                )
+            })
     }
 
     /// Back to project: primary, unless Try again is offered beside it.

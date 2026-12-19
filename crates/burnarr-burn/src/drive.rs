@@ -95,6 +95,28 @@ pub enum DriveError {
     Unknown(u32),
 }
 
+/// What a burn puts on the disc.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BurnContent {
+    pub layout: DiscLayout,
+    /// One cached file per track, in layout order, each exactly the track's
+    /// sectors.
+    pub track_files: Vec<PathBuf>,
+    /// For the lead-in. `None` without an Album title.
+    pub cd_text: Option<CdText>,
+}
+
+/// What became of the CD-Text in a write that finished.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CdTextOutcome {
+    /// The drive was given it. Whether it's on the disc, burnarr can't
+    /// check.
+    Sent,
+    /// The disc was written without: there was none, the drive can't write
+    /// it, or something went wrong with it before the write began.
+    LeftOut,
+}
+
 /// Why a write failed, and whether the disc survived it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WriteFailure {
@@ -142,20 +164,17 @@ pub trait Drive: Send + Sync {
     /// may be slow, and the answer doesn't change with the disc.
     fn takes_cd_text(&self) -> Option<bool>;
 
-    /// Writes the tracks, one cached file of whole sectors per track in
-    /// layout order, disc-at-once, at `speed`, with `cd_text` in the
-    /// lead-in. CD-Text never stops a burn: a drive that can't write it
-    /// burns the disc without. Blocks until the drive is done; `on_progress`
-    /// hears each raw progress event.
+    /// Writes `content` disc-at-once, at `speed`. CD-Text never stops a
+    /// burn: when it can't be written, the disc is burned without and the
+    /// outcome says so. Blocks until the drive is done; `on_progress` hears
+    /// each raw progress event.
     fn write(
         &self,
-        layout: &DiscLayout,
-        track_files: &[PathBuf],
+        content: &BurnContent,
         speed: WriteSpeed,
-        cd_text: Option<&CdText>,
         on_progress: &mut dyn FnMut(RawProgress),
         cancel: &Cancel,
-    ) -> Result<(), WriteFailure>;
+    ) -> Result<CdTextOutcome, WriteFailure>;
 
     /// Opens the tray.
     fn eject(&self) -> Result<(), DriveError>;

@@ -205,9 +205,9 @@ impl MainWindow {
         let Ok(snapshot) = BurnSnapshot::new(&self.project) else {
             return;
         };
-        let name = self.header_title();
+        let title = self.header_title();
         let setup = self.burn_setup.clone();
-        let dialog = cx.new(|cx| BurnDialog::new(name, snapshot, setup, cx));
+        let dialog = cx.new(|cx| BurnDialog::new(title, snapshot, setup, cx));
         cx.subscribe_in(
             &dialog,
             window,
@@ -772,7 +772,7 @@ mod tests {
     fn the_summary_well_shows_the_album_title(cx: &mut TestAppContext) {
         let drive = FakeDrive::new("E:", "Fake Writer");
         let (view, cx, _burnable) = open_titled(cx, "titled", "Road Trip '26", &drive);
-        assert_eq!(dialog(&view, cx, |d| d.name().to_owned()), "Road Trip '26");
+        assert_eq!(dialog(&view, cx, |d| d.title().to_owned()), "Road Trip '26");
     }
 
     #[gpui::test]
@@ -783,7 +783,7 @@ mod tests {
         cx.simulate_keystrokes("ctrl-o");
         view.update(cx, |this, _| this.file = Some("Summer mix.burn".into()));
         cx.simulate_keystrokes("ctrl-b");
-        assert_eq!(dialog(&view, cx, |d| d.name().to_owned()), "Summer mix");
+        assert_eq!(dialog(&view, cx, |d| d.title().to_owned()), "Summer mix");
         cx.simulate_keystrokes("escape");
 
         view.update(cx, |this, _| {
@@ -791,7 +791,7 @@ mod tests {
                 .set_album_title(AlbumTitle::parse("Road Trip '26").unwrap())
         });
         cx.simulate_keystrokes("ctrl-b");
-        assert_eq!(dialog(&view, cx, |d| d.name().to_owned()), "Road Trip '26");
+        assert_eq!(dialog(&view, cx, |d| d.title().to_owned()), "Road Trip '26");
     }
 
     #[gpui::test]
@@ -837,6 +837,65 @@ mod tests {
         next_poll(cx);
         assert!(drive.status_reads() >= reads + 2);
         assert_eq!(drive.cd_text_asks(), 1);
+    }
+
+    #[gpui::test]
+    fn each_drive_is_asked_about_cd_text_once_however_often_its_disc_is_checked(
+        cx: &mut TestAppContext,
+    ) {
+        let ready = DiscStatus::Ready { rewritable: false };
+        let changes = [
+            ready.clone(),
+            DiscStatus::NoDisc,
+            ready.clone(),
+            DiscStatus::NoDisc,
+            ready,
+        ];
+        let drives = [
+            FakeDrive::new("E:", "Fake Writer"),
+            FakeDrive::new("F:", "P and Q only").without_cd_text(),
+            FakeDrive::new("G:", "Silent").silent_about_cd_text(),
+        ];
+        for drive in drives {
+            let drive = drive.with_statuses(changes.clone());
+            let (view, cx, _burnable) = open_titled(cx, "asked-once", "Road Trip '26", &drive);
+            for _ in 1..changes.len() {
+                next_poll(cx);
+            }
+            assert!(matches!(footer(&view, cx), Footer::Fits(_)), "checked");
+            assert_eq!(drive.cd_text_asks(), 1, "{drive:?}");
+        }
+    }
+
+    #[gpui::test]
+    fn done_notes_an_album_title_that_wasnt_written(cx: &mut TestAppContext) {
+        let drives = [
+            FakeDrive::new("E:", "P and Q only").without_cd_text(),
+            FakeDrive::new("F:", "Loses it").losing_cd_text(),
+        ];
+        for drive in drives {
+            let drive = drive.with_step(2_000);
+            let (view, cx, _burnable) = open_titled(cx, "title-lost", "Road Trip '26", &drive);
+            click(cx, "burn-start");
+            assert!(matches!(wait_for_result(&view, cx), Phase::Done(_)));
+            assert!(cx.debug_bounds("burn-done-note").is_some());
+        }
+    }
+
+    #[gpui::test]
+    fn done_has_no_note_when_the_title_went_to_the_drive_or_there_was_none(
+        cx: &mut TestAppContext,
+    ) {
+        let takes = FakeDrive::new("E:", "Fake Writer");
+        let pq_only = FakeDrive::new("F:", "P and Q only").without_cd_text();
+        for (title, drive) in [("Road Trip '26", takes), ("", pq_only)] {
+            let drive = drive.with_step(2_000);
+            let (view, cx, _burnable) = open_titled(cx, "no-done-note", title, &drive);
+            click(cx, "burn-start");
+            assert!(matches!(wait_for_result(&view, cx), Phase::Done(_)));
+            assert!(cx.debug_bounds("burn-done").is_some());
+            assert!(cx.debug_bounds("burn-done-note").is_none());
+        }
     }
 
     #[gpui::test]

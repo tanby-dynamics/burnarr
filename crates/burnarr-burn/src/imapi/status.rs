@@ -1,6 +1,11 @@
 //! Turning what IMAPI2 says about a drive into burnarr's terms. Pure: it
 //! takes plain values and HRESULTs, so every rule is tested without a drive.
 
+use windows::Win32::Storage::Imapi::{
+    IMAPI_FORMAT2_RAW_CD_DATA_SECTOR_TYPE, IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_COOKED,
+    IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_RAW, IMAPI_FORMAT2_RAW_CD_SUBCODE_PQ_ONLY,
+};
+
 use crate::drive::{BusyReason, DiscState, DiscStatus, DriveError, Unsupported, WriteFailure};
 
 /// An HRESULT, as the `u32` Windows prints it in (`0xC0AA0607`).
@@ -54,8 +59,7 @@ pub const MEDIA_CDROM: i32 = 1;
 pub const MEDIA_CDR: i32 = 2;
 pub const MEDIA_CDRW: i32 = 3;
 
-/// The subcode a drive takes with each sector of raw disc-at-once: its
-/// `IMAPI_FORMAT2_RAW_CD_DATA_SECTOR_TYPE`.
+/// The subcode a drive takes with each sector of raw disc-at-once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Subcode {
     /// P and Q only, 16 bytes: no room for CD-Text.
@@ -67,14 +71,20 @@ pub enum Subcode {
 }
 
 impl Subcode {
+    /// What IMAPI2 calls it.
+    pub fn sector_type(self) -> IMAPI_FORMAT2_RAW_CD_DATA_SECTOR_TYPE {
+        match self {
+            Subcode::PqOnly => IMAPI_FORMAT2_RAW_CD_SUBCODE_PQ_ONLY,
+            Subcode::Cooked => IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_COOKED,
+            Subcode::Raw => IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_RAW,
+        }
+    }
+
     /// The subcode of an `IMAPI_FORMAT2_RAW_CD_DATA_SECTOR_TYPE` value.
     pub fn from_sector_type(value: i32) -> Option<Self> {
-        match value {
-            1 => Some(Subcode::PqOnly),
-            2 => Some(Subcode::Cooked),
-            3 => Some(Subcode::Raw),
-            _ => None,
-        }
+        [Subcode::PqOnly, Subcode::Cooked, Subcode::Raw]
+            .into_iter()
+            .find(|subcode| subcode.sector_type().0 == value)
     }
 }
 
@@ -311,6 +321,21 @@ mod tests {
             media_type: Ok(MEDIA_CDR),
             physically_blank: Ok(true),
         }
+    }
+
+    #[test]
+    fn each_sector_type_reads_back_as_its_subcode() {
+        // The values in the SDK's imapi2.idl.
+        for (value, subcode) in [
+            (1, Subcode::PqOnly),
+            (2, Subcode::Cooked),
+            (3, Subcode::Raw),
+        ] {
+            assert_eq!(Subcode::from_sector_type(value), Some(subcode));
+            assert_eq!(subcode.sector_type().0, value);
+        }
+        assert_eq!(Subcode::from_sector_type(0), None);
+        assert_eq!(Subcode::from_sector_type(4), None);
     }
 
     #[test]

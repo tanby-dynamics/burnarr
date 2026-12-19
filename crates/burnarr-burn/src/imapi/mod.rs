@@ -12,11 +12,9 @@ mod status;
 mod toc;
 mod write;
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::channel;
 
-use burnarr_project::DiscLayout;
 use windows::Win32::Foundation::{E_FAIL, VARIANT_BOOL};
 use windows::Win32::Storage::Imapi::{
     IDiscFormat2RawCD, IDiscMaster2, IDiscRecorder2, MsftDiscFormat2RawCD, MsftDiscMaster2,
@@ -40,9 +38,9 @@ use status::{
 pub use toc::{Toc, TocEntry, read_toc};
 
 use crate::RawProgress;
-use crate::cd_text::CdText;
 use crate::drive::{
-    Cancel, DiscState, DiscStatus, Drive, DriveError, DriveInfo, DriveList, WriteFailure,
+    BurnContent, Cancel, CdTextOutcome, DiscState, DiscStatus, Drive, DriveError, DriveInfo,
+    DriveList, WriteFailure,
 };
 use crate::setup::WriteSpeed;
 
@@ -171,28 +169,20 @@ impl Drive for ImapiDrive {
     /// back to this thread as the write goes.
     fn write(
         &self,
-        layout: &DiscLayout,
-        track_files: &[PathBuf],
+        content: &BurnContent,
         speed: WriteSpeed,
-        cd_text: Option<&CdText>,
         on_progress: &mut dyn FnMut(RawProgress),
         cancel: &Cancel,
-    ) -> Result<(), WriteFailure> {
+    ) -> Result<CdTextOutcome, WriteFailure> {
         let thread = ComThread::spawn("burnarr write").map_err(|_| WriteFailure {
             disc: DiscState::Untouched,
             error: DriveError::Unknown(E_FAIL.0 as u32),
         })?;
         let (tx, rx) = channel();
         let (result_tx, result_rx) = channel();
-        let (id, layout, files) = (self.info.id.clone(), layout.clone(), track_files.to_vec());
-        let (cd_text, cancel) = (cd_text.cloned(), cancel.clone());
+        let (id, content, cancel) = (self.info.id.clone(), content.clone(), cancel.clone());
         thread.send(move || {
-            let disc = write::Disc {
-                layout: &layout,
-                files: &files,
-                cd_text: cd_text.as_ref(),
-            };
-            let result = write::write_disc(&id, disc, speed, tx, cancel);
+            let result = write::write_disc(&id, &content, speed, tx, cancel);
             let _ = result_tx.send(result);
         });
         // The channel closes when the write is over and its sink is gone.
@@ -415,14 +405,16 @@ mod tests {
 
     #[test]
     fn writing_to_a_drive_that_isnt_there_leaves_the_disc_untouched() {
-        let layout = burnarr_project::layout(&burnarr_project::Project::new());
+        let content = BurnContent {
+            layout: burnarr_project::layout(&burnarr_project::Project::new()),
+            track_files: Vec::new(),
+            cd_text: None,
+        };
         let mut events = 0;
         let failure = missing_drive()
             .write(
-                &layout,
-                &[],
+                &content,
                 WriteSpeed::Max,
-                None,
                 &mut |_| events += 1,
                 &Cancel::default(),
             )

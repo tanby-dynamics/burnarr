@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
-use burnarr_burn::cd_text::album_title;
+use burnarr_burn::cd_text::{PACK_LEN, album_title};
 use burnarr_burn::{
     BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, CacheRoot, DiscState, DiscStatus,
-    DriveError, Failed, Failure, FakeDrive, MARKER_FILE, Stage, TempSpace, WriteFailure,
+    Done, DriveError, Failed, Failure, FakeDrive, MARKER_FILE, Stage, TempSpace, WriteFailure,
     WriteSpeed,
 };
 use burnarr_project::{AlbumTitle, GapMode, Length, Project, ReadState, TrackInfo};
@@ -1007,7 +1007,7 @@ fn the_album_title_is_written_as_cd_text() {
     let packs = written.cd_text.expect("CD-Text").packs().concat();
     assert_eq!(album_title(&packs).as_deref(), Some("Road Trip '26"));
     // The size information's last track: one for each track burned.
-    let size_information = packs.chunks(18).find(|p| p[0] == 0x8F).unwrap();
+    let size_information = packs.chunks(PACK_LEN).find(|p| p[0] == 0x8F).unwrap();
     assert_eq!(size_information[6], 3);
 }
 
@@ -1022,17 +1022,52 @@ fn without_an_album_title_no_cd_text_is_written() {
     assert_eq!(drive.written().expect("the drive wrote").cd_text, None);
 }
 
+/// Burns `project` to `drive` and returns how the finished burn ended.
+fn done(dir: &TempDir, drive: &FakeDrive, project: &Project) -> Done {
+    let (_handle, events) = burn(&dir.0.join("cache"), drive, project);
+    match events.last() {
+        Some(BurnEvent::Done(done)) => done.clone(),
+        _ => panic!("the burn finished: {events:?}"),
+    }
+}
+
 #[test]
-fn a_drive_that_cant_write_cd_text_burns_all_the_same() {
+fn a_drive_that_cant_write_cd_text_burns_all_the_same_and_the_title_is_reported() {
     let dir = TempDir::new("pq-only");
     let drive = FakeDrive::new("E:", "P and Q only").without_cd_text();
 
-    let (_handle, events) = burn(
-        &dir.0.join("cache"),
-        &drive,
-        &titled(&dir.0, "Road Trip '26"),
-    );
+    let done = done(&dir, &drive, &titled(&dir.0, "Road Trip '26"));
 
-    assert!(matches!(events.last(), Some(BurnEvent::Done(_))));
     assert_eq!(drive.written().expect("the drive wrote").cd_text, None);
+    assert_eq!(
+        done.note(),
+        Some("The album title couldn't be written to the disc")
+    );
+}
+
+#[test]
+fn cd_text_lost_on_the_way_to_the_disc_is_reported_too() {
+    let dir = TempDir::new("lost-cd-text");
+    let drive = FakeDrive::new("E:", "Fake Writer").losing_cd_text();
+
+    let done = done(&dir, &drive, &titled(&dir.0, "Road Trip '26"));
+
+    assert_eq!(drive.written().expect("the drive wrote").cd_text, None);
+    assert_eq!(done.message(), "3 tracks written on drive E:.");
+    assert_eq!(
+        done.note(),
+        Some("The album title couldn't be written to the disc")
+    );
+}
+
+#[test]
+fn a_burn_with_its_title_written_or_with_none_to_write_has_no_note() {
+    let dir = TempDir::new("no-note");
+    let titled = titled(&dir.0, "Road Trip '26");
+    let (untitled, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+
+    let takes = FakeDrive::new("E:", "Fake Writer");
+    assert_eq!(done(&dir, &takes, &titled).note(), None);
+    let pq_only = FakeDrive::new("E:", "P and Q only").without_cd_text();
+    assert_eq!(done(&dir, &pq_only, &untitled).note(), None);
 }
