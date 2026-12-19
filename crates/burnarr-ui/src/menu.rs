@@ -9,10 +9,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    Action, AnyElement, App, Bounds, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
-    KeyBinding, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, actions, anchored, canvas, deferred,
-    div, prelude::FluentBuilder, px, relative,
+    AccessibleAction, Action, AnyElement, App, Bounds, Context, Entity, FocusHandle,
+    InteractiveElement, IntoElement, KeyBinding, MouseButton, MouseDownEvent, MouseUpEvent,
+    ParentElement, Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement,
+    Styled, Window, actions, anchored, canvas, deferred, div, prelude::FluentBuilder, px, relative,
 };
 
 use crate::{
@@ -455,7 +455,7 @@ fn menu_item(
         (false, false, false) => color::TEXT_PRIMARY,
     };
     let label = item.label.clone();
-    let (hover, click) = (state.clone(), state.clone());
+    let (hover, release, press) = (state.clone(), state.clone(), state.clone());
     div()
         .id(("menu-item", ix))
         .debug_selector(move || format!("menu-item-{label}"))
@@ -475,7 +475,15 @@ fn menu_item(
         .when(highlighted, |el| el.bg(color::DENIM_600))
         .when(!off, |el| el.cursor_pointer())
         .on_mouse_move(move |_, _, cx| hover.update(cx, |this, cx| this.set_highlight(ix, cx)))
-        .on_click(move |_, window, cx| click.update(cx, |this, cx| this.run(ix, window, cx)))
+        // Not `on_click`, which needs the press on the item too: as elsewhere
+        // on Windows, a press on a menu's header can be released on an item.
+        .on_mouse_up(MouseButton::Left, move |_, window, cx| {
+            release.update(cx, |this, cx| this.run(ix, window, cx))
+        })
+        // `on_click` would have offered this to assistive technology.
+        .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+            press.update(cx, |this, cx| this.run(ix, window, cx))
+        })
         .child(
             div()
                 .flex()
@@ -560,14 +568,24 @@ impl RenderOnce for MenuBar {
         let open = open.filter(|_| !inert);
         let bar_focused = !inert && focus.is_focused(window);
         let mut dropdown = open.map(|ix| {
-            let outside = (state.clone(), bar.clone());
-            menu_list(&state, &state.read(cx).menus[ix], highlight).on_mouse_down_out(
-                move |event: &MouseDownEvent, window, cx| {
-                    let (state, bar) = &outside;
-                    // A click on the menu bar is its headers' to handle.
-                    if !bar.get().is_some_and(|b| b.contains(&event.position)) {
+            let (state, bar) = (state.clone(), bar.clone());
+            let list = menu_list(&state, &state.read(cx).menus[ix], highlight);
+            let close_outside =
+                move |position: Point<Pixels>, window: &mut Window, cx: &mut App| {
+                    // A press or release on the menu bar is its headers' to handle.
+                    if !bar.get().is_some_and(|b| b.contains(&position)) {
                         state.update(cx, |this, cx| this.close(window, cx));
                     }
+                };
+            let released_outside = close_outside.clone();
+            list.on_mouse_down_out(move |event: &MouseDownEvent, window, cx| {
+                close_outside(event.position, window, cx)
+            })
+            // The end of a drag from a header that missed the menu.
+            .on_mouse_up_out(
+                MouseButton::Left,
+                move |event: &MouseUpEvent, window, cx| {
+                    released_outside(event.position, window, cx)
                 },
             )
         });
@@ -863,6 +881,57 @@ mod tests {
         click(cx, "menu-File");
         click(cx, "spot");
         assert!(!shown(cx, "menu-open-File"));
+        assert!(host_focused(&host, cx));
+        assert!(ran(&host, cx).is_empty());
+    }
+
+    /// Presses on `from`, drags over each of `over` and releases on the last.
+    fn drag(cx: &mut VisualTestContext, from: &'static str, over: &[&'static str]) {
+        let at = cx.debug_bounds(from).unwrap().center();
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+        let mut at = at;
+        for selector in over {
+            at = cx
+                .debug_bounds(selector)
+                .unwrap_or_else(|| panic!("no {selector}"))
+                .center();
+            cx.simulate_mouse_move(at, MouseButton::Left, Modifiers::none());
+            cx.run_until_parked();
+        }
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn dragging_from_a_header_and_releasing_on_an_item_runs_it(cx: &mut TestAppContext) {
+        let (host, cx) = open(cx);
+        drag(cx, "menu-File", &["menu-item-One"]);
+        assert_eq!(ran(&host, cx), ["one"]);
+        assert!(!shown(cx, "menu-open-File"));
+        assert!(host_focused(&host, cx), "focus goes back");
+
+        drag(cx, "menu-File", &["menu-Edit", "menu-item-Three"]);
+        assert_eq!(ran(&host, cx), ["one", "three"], "by way of another header");
+        assert!(!shown(cx, "menu-open-Edit"));
+    }
+
+    #[gpui::test]
+    fn releasing_a_drag_off_the_items_runs_nothing(cx: &mut TestAppContext) {
+        let (host, cx) = open(cx);
+        drag(cx, "menu-File", &["menu-item-Two"]);
+        assert!(
+            shown(cx, "menu-open-File"),
+            "an item that is off keeps it open"
+        );
+        cx.simulate_keystrokes("escape");
+
+        drag(cx, "menu-File", &["menu-Edit"]);
+        assert!(shown(cx, "menu-open-Edit"), "a header keeps its menu open");
+        cx.simulate_keystrokes("escape");
+
+        drag(cx, "menu-File", &["menu-item-One", "spot"]);
+        assert!(!shown(cx, "menu-open-File"), "outside closes it");
         assert!(host_focused(&host, cx));
         assert!(ran(&host, cx).is_empty());
     }
