@@ -642,7 +642,9 @@ impl Render for MainWindow {
         let root = self.project_actions(root, cx);
         let root = self.menu_actions(root, cx);
         let frame = WindowFrame::new()
-            .document(self.title())
+            .document(self.document_name())
+            .unsaved(self.project.is_changed())
+            .document_button(self.save_button(window, cx))
             .close_disabled(self.is_stopping(cx))
             .menu_bar(self.menu_bar(window));
         let content = self

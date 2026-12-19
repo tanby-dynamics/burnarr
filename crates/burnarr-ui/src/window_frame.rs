@@ -3,7 +3,7 @@ use gpui::{
 };
 
 use crate::{
-    Ground, TitleBar,
+    Ground, TitleBar, TitleBarButton,
     tokens::{color, font, typography},
 };
 
@@ -13,6 +13,8 @@ use crate::{
 #[derive(IntoElement, Default)]
 pub struct WindowFrame {
     document: Option<SharedString>,
+    unsaved: bool,
+    document_button: Option<TitleBarButton>,
     menu_bar: Option<AnyElement>,
     close_disabled: bool,
     children: Vec<AnyElement>,
@@ -26,6 +28,18 @@ impl WindowFrame {
     /// The open document's name, shown in the title bar.
     pub fn document(mut self, name: impl Into<SharedString>) -> Self {
         self.document = Some(name.into());
+        self
+    }
+
+    /// Marks the document as having unsaved changes ([`TitleBar::unsaved`]).
+    pub fn unsaved(mut self, unsaved: bool) -> Self {
+        self.unsaved = unsaved;
+        self
+    }
+
+    /// The button after the document's name ([`TitleBar::document_button`]).
+    pub fn document_button(mut self, button: TitleBarButton) -> Self {
+        self.document_button = Some(button);
         self
     }
 
@@ -50,9 +64,14 @@ impl ParentElement for WindowFrame {
 
 impl RenderOnce for WindowFrame {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let mut title_bar = TitleBar::new().close_disabled(self.close_disabled);
+        let mut title_bar = TitleBar::new()
+            .unsaved(self.unsaved)
+            .close_disabled(self.close_disabled);
         if let Some(name) = self.document {
             title_bar = title_bar.document(name);
+        }
+        if let Some(button) = self.document_button {
+            title_bar = title_bar.document_button(button);
         }
         if let Some(menu_bar) = self.menu_bar {
             title_bar = title_bar.menu_bar(menu_bar);

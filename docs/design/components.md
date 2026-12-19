@@ -195,6 +195,17 @@ Burnarr draws its own title bar, so it draws the minimise, maximise/restore and 
 
 **Classes:** `.window-controls`, `.window-controls__btn`.
 
+### Title-bar button
+
+A button that acts on the open document, straight after its name in the title bar: Save (`i-save`, "Save project") in the main window.
+
+- **Anatomy and states:** as the window controls: borderless, `target-min` wide, the full title-bar height, a 16px `text-muted` icon, and a `denim-600` hover with a `text-primary` icon. No glow.
+- **Long names:** the document's name shortens with an ellipsis; the " •" marker and the button always stay in view.
+- **While a dialog or prompt is open** it looks the same but does nothing and has no hover, like the menu bar.
+- In GPUI: `WindowFrame::document_button(TitleBarButton::new(..))`, with `WindowFrame::unsaved(true)` for the marker.
+
+**Classes:** `.titlebar__document`, `.titlebar__name`, `.titlebar__unsaved`, `.titlebar__btn`.
+
 ## Dialog
 
 **Classes:** `.scrim`, `.dialog` (`--sm`), `.dialog__header`, `.dialog__title` (`--burn`, `--danger`), `.dialog__body`, `.dialog__footer`, `.dialog__actions`.

@@ -64,7 +64,7 @@ pub use text::{Glow, TrackedText};
 pub use text_input::{
     Submit, TEXT_INPUT_CONTEXT, TextInput, TextInputEvent, bind_text_input_keys, one_line,
 };
-pub use title_bar::TitleBar;
+pub use title_bar::{TitleBar, TitleBarButton};
 pub use window_frame::WindowFrame;
 
 /// Design tokens generated from `docs/design/tokens.json`.

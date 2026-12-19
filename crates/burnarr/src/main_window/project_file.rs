@@ -7,7 +7,10 @@ use std::rc::Rc;
 use burnarr_project::{
     OpenError, Project, Selection, project_name, suggested_file_name, with_extension,
 };
-use gpui::{App, Context, PromptButton, PromptLevel, Task, Window, actions, prelude::*};
+use burnarr_ui::{Icon, TitleBarButton};
+use gpui::{
+    App, ClickEvent, Context, PromptButton, PromptLevel, Task, Window, actions, prelude::*,
+};
 
 use super::{MainWindow, secondary};
 
@@ -58,18 +61,22 @@ impl MainWindow {
     }
 
     /// What the title bar shows after "—": the file's name, or before the
-    /// first save the Album title, else "Untitled", then " •" while there
-    /// are unsaved changes.
-    pub(super) fn title(&self) -> String {
-        let name = match self.file.as_deref().and_then(Path::file_name) {
+    /// first save the Album title, else "Untitled".
+    pub(super) fn document_name(&self) -> String {
+        match self.file.as_deref().and_then(Path::file_name) {
             Some(file) => file.to_string_lossy().into_owned(),
             None => self.name(),
-        };
-        if self.project.is_changed() {
-            format!("{name} •")
-        } else {
-            name
         }
+    }
+
+    /// The title bar's Save button, after the file's name: Save, as Ctrl+S
+    /// does it. Always on, and inert while a modal is open.
+    pub(super) fn save_button(&self, window: &Window, cx: &mut Context<Self>) -> TitleBarButton {
+        TitleBarButton::new("save-project", Icon::Save, "Save project")
+            .inert(self.modal_open(window))
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.save(window, cx).detach();
+            }))
     }
 
     /// Registers New, Open, Save and Save as on the window's root.
@@ -453,7 +460,12 @@ mod tests {
     }
 
     fn title(view: &gpui::Entity<MainWindow>, cx: &mut VisualTestContext) -> String {
-        view.read_with(cx, |this, _| this.title())
+        let name = view.read_with(cx, |this, _| this.document_name());
+        if cx.debug_bounds("document-unsaved").is_some() {
+            format!("{name} •")
+        } else {
+            name
+        }
     }
 
     /// `debug_bounds` takes only static names.
@@ -510,6 +522,77 @@ mod tests {
         assert!(saved.contains(r#""path": "Summer/01 a.flac""#), "{saved}");
         assert_eq!(title(&view, cx), "Summer mix.burn");
         view.read_with(cx, |this, _| assert_eq!(this.name(), "Summer mix"));
+    }
+
+    fn click_save(cx: &mut VisualTestContext) {
+        let button = cx.debug_bounds("save-project").expect("save button");
+        cx.simulate_click(button.center(), Modifiers::none());
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn the_save_button_asks_where_once_then_saves_to_the_same_file(cx: &mut TestAppContext) {
+        let dir = TempDir::new("save-button");
+        let dialogs = Dialogs::default();
+        let picked = Some(dir.0.join("Summer mix"));
+        dialogs.save.borrow_mut().push(picked);
+        let (view, cx) = open_window(cx, &dialogs);
+        set_album_title(&view, cx, "Road Trip");
+
+        click_save(cx);
+        assert_eq!(*dialogs.suggested.borrow(), ["Road Trip.burn"]);
+        assert_eq!(title(&view, cx), "Summer mix.burn");
+
+        set_album_title(&view, cx, "B-sides");
+        assert_eq!(title(&view, cx), "Summer mix.burn •");
+        click_save(cx);
+        assert_eq!(title(&view, cx), "Summer mix.burn");
+        assert_eq!(dialogs.suggested.borrow().len(), 1, "Save didn't ask again");
+        let saved = std::fs::read_to_string(dir.0.join("Summer mix.burn")).unwrap();
+        assert!(saved.contains("B-sides"), "{saved}");
+    }
+
+    #[gpui::test]
+    fn the_save_button_works_with_nothing_to_save(cx: &mut TestAppContext) {
+        let dialogs = Dialogs::default();
+        dialogs.save.borrow_mut().push(None);
+        let (_, cx) = open_window(cx, &dialogs);
+        click_save(cx);
+        assert_eq!(*dialogs.suggested.borrow(), ["Untitled.burn"]);
+    }
+
+    #[gpui::test]
+    fn the_save_button_is_inert_while_a_prompt_is_open(cx: &mut TestAppContext) {
+        let dialogs = Dialogs::default();
+        let (_, cx) = unsaved(cx, &dialogs);
+        cx.simulate_keystrokes("ctrl-n");
+        assert!(prompt_is_open(cx));
+        click_save(cx);
+        assert!(dialogs.suggested.borrow().is_empty());
+        assert!(prompt_is_open(cx));
+    }
+
+    #[gpui::test]
+    fn a_long_name_is_shortened_before_the_marker_and_save_button(cx: &mut TestAppContext) {
+        let (view, cx) = open_window(cx, &Dialogs::default());
+        // The smallest the window goes (`MIN_SIZE` in `main.rs`).
+        cx.simulate_resize(gpui::size(gpui::px(960.), gpui::px(640.)));
+        view.update(cx, |this, cx| {
+            this.file = Some(PathBuf::from(format!("D:/{}.burn", "long ".repeat(40))));
+            cx.notify();
+        });
+        set_album_title(&view, cx, "Road Trip");
+
+        let mut bounds = |selector| cx.debug_bounds(selector).expect(selector);
+        let name = bounds("document-name");
+        let marker = bounds("document-unsaved");
+        let button = bounds("save-project");
+        let menu = bounds("menu-File");
+        assert!(name.size.width > gpui::px(100.), "{name:?}");
+        assert!(name.right() <= marker.left());
+        assert!(marker.right() <= button.left());
+        assert_eq!(button.size.width, gpui::px(44.));
+        assert!(button.right() <= menu.left());
     }
 
     /// Sets the Album title as Project properties' Apply does.
