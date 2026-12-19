@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
-use burnarr_burn::cd_text::{PACK_LEN, album_title};
+use burnarr_burn::cd_text::{self, PACK_LEN};
 use burnarr_burn::{
     BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, CacheRoot, DiscState, DiscStatus,
     Done, DriveError, Failed, Failure, FakeDrive, MARKER_FILE, Stage, TempSpace, WriteFailure,
@@ -1005,7 +1005,7 @@ fn the_album_title_is_written_as_cd_text() {
 
     let written = drive.written().expect("the drive wrote");
     let packs = written.cd_text.expect("CD-Text").packs().concat();
-    assert_eq!(album_title(&packs).as_deref(), Some("Road Trip '26"));
+    assert_eq!(cd_text::read(&packs).album.title, "Road Trip '26");
     // The size information's last track: one for each track burned.
     let size_information = packs.chunks(PACK_LEN).find(|p| p[0] == 0x8F).unwrap();
     assert_eq!(size_information[6], 3);

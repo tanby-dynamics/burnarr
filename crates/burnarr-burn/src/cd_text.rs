@@ -1,4 +1,4 @@
-//! CD-Text: the Album title as the packs a disc's lead-in carries, and as
+//! CD-Text: titles and artists as the packs a disc's lead-in carries, and as
 //! the R-W subcode IMAPI2 writes them with. Pure; IMAPI2 has no CD-Text API
 //! of its own, so burnarr encodes it and hands the subcode over.
 //!
@@ -6,9 +6,9 @@
 //! through in libburn's doc/cdtext.txt and doc/cookbook.txt (Thomas
 //! Schmitt), whose published packs the tests check against. CD-Text is
 //! grouped in blocks, one per language; burnarr writes block 0 only, in
-//! ISO-8859-1, with a TITLE for the album and the size information.
+//! ISO-8859-1: titles, artists and the size information.
 
-use burnarr_project::AlbumTitle;
+use burnarr_project::{AdaptedText, AlbumTitle, MAX_TRACKS};
 
 /// Bytes in a pack: a 4-byte header, 12 bytes of text, a 2-byte CRC.
 pub const PACK_LEN: usize = 18;
@@ -19,32 +19,73 @@ pub const SUBCODE_PER_SECTOR: usize = 96;
 /// R-W symbols a pack fills: its 144 bits, 6 at a time.
 const SYMBOLS_PER_PACK: usize = 24;
 
+/// A title and an artist, each blank when there is none: the album's, or one
+/// track's. As [`AdaptedText`] to encode, or as `String`s when read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Names<T = AdaptedText> {
+    pub title: T,
+    pub artist: T,
+}
+
+/// What a disc's CD-Text says: the album's title and artist, and each
+/// track's, in track order from track 1.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DiscText<T = AdaptedText> {
+    pub album: Names<T>,
+    pub tracks: Vec<Names<T>>,
+}
+
 /// The CD-Text to burn: block 0's packs, in order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CdText {
     packs: Vec<[u8; PACK_LEN]>,
+    shortened: bool,
 }
 
 impl CdText {
-    /// CD-Text for a disc of `tracks` tracks (numbered from 1) titled
-    /// `title`: block 0 in ISO-8859-1, a TITLE for the album (track 0) and
-    /// an empty one for each track, then the size information.
+    /// CD-Text for a disc of `tracks` tracks with only an album title: every
+    /// track's title is empty, and there are no performers.
+    pub fn album(title: &AlbumTitle, tracks: u8) -> Result<CdText, CdTextError> {
+        CdText::encode(&DiscText {
+            album: Names {
+                title: title.into(),
+                artist: AdaptedText::default(),
+            },
+            tracks: vec![Names::default(); tracks.into()],
+        })
+    }
+
+    /// CD-Text for a disc: block 0 in ISO-8859-1, a TITLE for the album
+    /// (track 0) and each track (numbered from 1), then a PERFORMER for each
+    /// of them if any has an artist, then the size information.
     ///
-    /// Every track gets a TITLE, empty or not, because a pack type used at
+    /// Every track gets a text, empty or not, because a pack type used at
     /// all should have one text for the disc and one for each track
     /// (libburn's doc/cdtext.txt).
     ///
-    /// The Album title rules have already made `title` something CD-Text
-    /// can carry: trimmed, not empty, at most 80 printable Latin-1
-    /// characters.
-    pub fn album(title: &AlbumTitle, tracks: u8) -> Result<CdText, CdTextError> {
-        if !(1..=99).contains(&tracks) {
+    /// A block holds 256 packs. When the texts need more, the longest are
+    /// shortened to one common length, the largest that fits, and
+    /// [`is_shortened`](Self::is_shortened) says so.
+    pub fn encode(disc: &DiscText) -> Result<CdText, CdTextError> {
+        let tracks = disc.tracks.len();
+        if !(1..=MAX_TRACKS).contains(&tracks) {
             return Err(CdTextError::Tracks(tracks));
         }
-        let mut titles = vec![title.as_str()];
-        titles.resize(usize::from(tracks) + 1, "");
-        let mut text = CdText::titles(&titles);
-        text.add_size_information(tracks);
+        let names = || std::iter::once(&disc.album).chain(&disc.tracks);
+        let mut types: Vec<(u8, Vec<Vec<u8>>)> =
+            vec![(TITLE, names().map(|n| latin_1(&n.title)).collect())];
+        if names().any(|n| !n.artist.is_blank()) {
+            types.push((PERFORMER, names().map(|n| latin_1(&n.artist)).collect()));
+        }
+        let shortened = fit(&mut types);
+        let mut text = CdText {
+            packs: Vec::new(),
+            shortened,
+        };
+        for (pack_type, texts) in &types {
+            text.add_texts(*pack_type, texts);
+        }
+        text.add_size_information(tracks as u8);
         Ok(text)
     }
 
@@ -54,58 +95,61 @@ impl CdText {
     /// copyright flag, a pack count for each type 0x80 to 0x8F, the last
     /// sequence number of blocks 0 to 7, and the language of blocks 0 to 7.
     fn add_size_information(&mut self, tracks: u8) {
-        let titles = self.packs.len();
-        let mut info = [0u8; 3 * TEXT_LEN];
+        let before = self.packs.len();
+        let mut info = [0u8; SIZE_PACKS * TEXT_LEN];
         info[0] = ISO_8859_1;
         info[1] = 1;
         info[2] = tracks;
         info[3] = NOT_COPYRIGHTED;
-        info[4 + usize::from(TITLE - 0x80)] = titles as u8;
-        info[4 + usize::from(SIZE_INFORMATION - 0x80)] = 3;
-        info[20] = (titles + 2) as u8;
+        for pack in &self.packs {
+            info[4 + usize::from(pack[0] - 0x80)] += 1;
+        }
+        info[4 + usize::from(SIZE_INFORMATION - 0x80)] = SIZE_PACKS as u8;
+        info[20] = (before + SIZE_PACKS - 1) as u8;
         info[28] = ENGLISH;
         for (part, text) in info.chunks(TEXT_LEN).enumerate() {
-            let seq = (titles + part) as u8;
+            let seq = (before + part) as u8;
             let text = text.try_into().expect("12 bytes");
             self.packs
                 .push(make_pack([SIZE_INFORMATION, part as u8, seq, 0], text));
         }
     }
 
-    /// TITLE packs for `titles`: the album's (track 0), then each track's.
-    /// Every character must be Latin-1 (the Album title rules have checked).
+    /// Appends the packs of one type: the album's text (track 0), then each
+    /// track's, all in Latin-1.
     ///
     /// The texts run on from pack to pack, each ended by a zero byte, and
     /// the last pack is padded with zeros. A pack's header names the track
     /// and character position of its first byte: how many characters of
     /// that text came before it, at most 15 (MMC-3 Annex J, as libburn's
     /// doc/cdtext.txt and libmirage's cdtext-coder.c read it).
-    fn titles(titles: &[&str]) -> CdText {
-        let bytes: Vec<(u8, u8, u8)> = titles
+    fn add_texts(&mut self, pack_type: u8, texts: &[Vec<u8>]) {
+        let bytes: Vec<(u8, u8, u8)> = texts
             .iter()
             .enumerate()
-            .flat_map(|(track, title)| {
-                title
-                    .chars()
-                    .map(|c| u8::try_from(c).expect("checked Latin-1"))
+            .flat_map(|(track, text)| {
+                text.iter()
+                    .copied()
                     .chain([0])
                     .enumerate()
                     .map(move |(pos, b)| (track as u8, pos.min(15) as u8, b))
             })
             .collect();
-        let packs = bytes
-            .chunks(TEXT_LEN)
-            .enumerate()
-            .map(|(seq, chunk)| {
-                let (track, pos, _) = chunk[0];
-                let mut text = [0; TEXT_LEN];
-                for (slot, &(_, _, b)) in text.iter_mut().zip(chunk) {
-                    *slot = b;
-                }
-                make_pack([TITLE, track, seq as u8, pos], text)
-            })
-            .collect();
-        CdText { packs }
+        for chunk in bytes.chunks(TEXT_LEN) {
+            let (track, pos, _) = chunk[0];
+            let mut text = [0; TEXT_LEN];
+            for (slot, &(_, _, b)) in text.iter_mut().zip(chunk) {
+                *slot = b;
+            }
+            let seq = self.packs.len() as u8;
+            self.packs
+                .push(make_pack([pack_type, track, seq, pos], text));
+        }
+    }
+
+    /// Whether any text was shortened to fit the block.
+    pub fn is_shortened(&self) -> bool {
+        self.shortened
     }
 
     /// The packs, in the order they go round the lead-in.
@@ -143,29 +187,72 @@ impl CdText {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CdTextError {
     /// An audio CD has 1 to 99 tracks.
-    Tracks(u8),
+    Tracks(usize),
 }
 
-/// The album title in a disc's CD-Text, given its packs one after another
-/// as READ TOC/PMA/ATIP format 0101b returns them (after the 4-byte
-/// header), or `None` when there is none.
+/// What a disc's CD-Text says, given its packs one after another as READ
+/// TOC/PMA/ATIP format 0101b returns them (after the 4-byte header).
 ///
-/// Reads block 0's single-byte TITLE text for track 0: the bytes of its
-/// TITLE packs, from the first pack for track 0 up to the zero that ends
-/// it, as Latin-1 (7-bit ASCII, the other single-byte code, is a subset).
+/// Reads block 0's single-byte TITLE and PERFORMER texts as Latin-1 (7-bit
+/// ASCII, the other single-byte code, is a subset). The tracks go up to the
+/// last one the size information names, or without any, the last with text.
 /// CRCs aren't checked, since some drives return them zeroed.
-pub fn album_title(packs: &[u8]) -> Option<String> {
-    let text: Vec<u8> = packs
+pub fn read(packs: &[u8]) -> DiscText<String> {
+    // Block 0 (bits 4 to 6), single-byte (bit 7 clear).
+    let packs: Vec<_> = packs
         .as_chunks::<PACK_LEN>()
         .0
         .iter()
-        // Block 0 (bits 4 to 6), single-byte (bit 7 clear).
-        .filter(|p| p[0] == TITLE && p[3] & 0xF0 == 0)
-        .skip_while(|p| p[1] != 0)
-        .flat_map(|p| p[4..16].iter().copied())
-        .take_while(|&b| b != 0)
+        .filter(|p| p[3] & 0xF0 == 0)
         .collect();
-    (!text.is_empty()).then(|| text.into_iter().map(char::from).collect())
+    let of_type = |pack_type| packs.iter().copied().filter(move |p| p[0] == pack_type);
+    let mut titles = read_texts(of_type(TITLE));
+    let mut artists = read_texts(of_type(PERFORMER));
+    let last_track = of_type(SIZE_INFORMATION)
+        .find(|p| p[1] == 0)
+        .map_or(0, |p| usize::from(p[6]));
+    let tracks = titles
+        .len()
+        .max(artists.len())
+        .saturating_sub(1)
+        .max(last_track)
+        .min(MAX_TRACKS);
+    titles.resize(tracks + 1, String::new());
+    artists.resize(tracks + 1, String::new());
+    let mut names = titles
+        .into_iter()
+        .zip(artists)
+        .map(|(title, artist)| Names { title, artist });
+    DiscText {
+        album: names.next().unwrap_or_default(),
+        tracks: names.collect(),
+    }
+}
+
+/// The texts in packs of one type: track 0's, then each track's up to the
+/// last with any text. A pack's header names the track its first byte
+/// belongs to, and each zero ends a track's text. What comes again once a
+/// text has ended, as when the lead-in repeats the packs, is ignored.
+fn read_texts<'a>(packs: impl Iterator<Item = &'a [u8; PACK_LEN]>) -> Vec<String> {
+    let mut texts = vec![String::new(); MAX_TRACKS + 1];
+    let mut ended = [false; MAX_TRACKS + 1];
+    for pack in packs {
+        let mut track = usize::from(pack[1]);
+        for &b in &pack[4..16] {
+            if track > MAX_TRACKS {
+                break;
+            }
+            if b == 0 {
+                ended[track] = true;
+                track += 1;
+            } else if !ended[track] {
+                texts[track].push(char::from(b));
+            }
+        }
+    }
+    let used = texts.iter().rposition(|t| !t.is_empty());
+    texts.truncate(used.map_or(0, |last| last + 1));
+    texts
 }
 
 /// Text bytes in a pack.
@@ -173,6 +260,9 @@ const TEXT_LEN: usize = 12;
 
 /// Pack type: TITLE (album name for track 0, else the track's).
 const TITLE: u8 = 0x80;
+
+/// Pack type: PERFORMER (album artist for track 0, else the track's).
+const PERFORMER: u8 = 0x81;
 
 /// Pack type: size information, three packs that sum up a block.
 const SIZE_INFORMATION: u8 = 0x8F;
@@ -187,6 +277,59 @@ const NOT_COPYRIGHTED: u8 = 0x00;
 /// Size information's language code for English (EBU Tech 3264, appendix
 /// 3), which a block in ISO-8859-1 has to name something for.
 const ENGLISH: u8 = 0x09;
+
+/// Size information packs in a block.
+const SIZE_PACKS: usize = 3;
+
+/// The most packs a block holds: their sequence number is one byte.
+const MAX_PACKS: usize = 256;
+
+/// Shortens the longest texts to one common length, the largest at which
+/// the block holds them all and its size information. Returns whether it had
+/// to. Always possible: 100 empty texts of each type are a few packs.
+fn fit(types: &mut [(u8, Vec<Vec<u8>>)]) -> bool {
+    let longest = types
+        .iter()
+        .flat_map(|(_, texts)| texts)
+        .map(Vec::len)
+        .max()
+        .unwrap_or(0);
+    let fits = |max: &usize| {
+        let packs: usize = types
+            .iter()
+            .map(|(_, texts)| {
+                // A zero ends each text.
+                let bytes: usize = texts.iter().map(|t| cut(t, *max).len() + 1).sum();
+                bytes.div_ceil(TEXT_LEN)
+            })
+            .sum();
+        packs + SIZE_PACKS <= MAX_PACKS
+    };
+    let max = (0..=longest).rev().find(fits).unwrap_or(0);
+    for text in types.iter_mut().flat_map(|(_, texts)| texts) {
+        text.truncate(cut(text, max).len());
+    }
+    max < longest
+}
+
+/// A Latin-1 text's first `max` characters, without a space (or no-break
+/// space) left at the end by the cut.
+fn cut(text: &[u8], max: usize) -> &[u8] {
+    let mut text = &text[..text.len().min(max)];
+    while let [rest @ .., b' ' | 0xA0] = text {
+        text = rest;
+    }
+    text
+}
+
+/// Adapted text as ISO-8859-1, whose bytes are Unicode's first 256
+/// characters.
+fn latin_1(text: &AdaptedText) -> Vec<u8> {
+    text.as_str()
+        .chars()
+        .map(|c| u8::try_from(c).expect("adapted text is Latin-1"))
+        .collect()
+}
 
 /// A pack from its header and text, with its CRC.
 fn make_pack(header: [u8; 4], text: [u8; TEXT_LEN]) -> [u8; PACK_LEN] {
@@ -279,10 +422,74 @@ mod tests {
         .to_vec()
     }
 
+    /// A title and artist, adapted.
+    fn names(title: &str, artist: &str) -> Names {
+        Names {
+            title: AdaptedText::adapt(title),
+            artist: AdaptedText::adapt(artist),
+        }
+    }
+
+    fn disc(album: Names, tracks: &[Names]) -> DiscText {
+        DiscText {
+            album,
+            tracks: tracks.to_vec(),
+        }
+    }
+
+    /// NIGHTCATS.CUE's titles and performers: the album has no performer.
+    fn nightcats_names() -> DiscText {
+        disc(
+            names("Joyful Nights", ""),
+            &[
+                names("Song of Joy", "Felix and The Purrs"),
+                names("Humpty Dumpty", "Catwalk Beauties"),
+                names("Mee Owwww", "Mia Kitten"),
+            ],
+        )
+    }
+
     #[test]
-    fn titles_run_on_across_packs_as_cdrskin_wrote_them() {
-        let text = CdText::titles(&["Joyful Nights", "Song of Joy", "Humpty Dumpty", "Mee Owwww"]);
-        assert_eq!(text.packs()[..5], nightcats()[..5]);
+    fn titles_then_performers_are_packed_as_cdrskin_wrote_them() {
+        let text = CdText::encode(&nightcats_names()).unwrap();
+        assert_eq!(text.packs()[..10], nightcats()[..10]);
+    }
+
+    #[test]
+    fn size_information_counts_titles_and_performers() {
+        let text = CdText::encode(&nightcats_names()).unwrap();
+        assert_eq!(
+            headers_and_text(&text)[10..],
+            [
+                // Tracks 1 to 3; 5 TITLE, 5 PERFORMER and 3 size packs;
+                // last sequence number 12.
+                head("8f 00 0a 00 00 01 03 00 05 05 00 00 00 00 00 00"),
+                head("8f 01 0b 00 00 00 00 00 00 00 00 03 0c 00 00 00"),
+                head("8f 02 0c 00 00 00 00 00 09 00 00 00 00 00 00 00"),
+            ]
+        );
+    }
+
+    #[test]
+    fn without_artists_there_are_no_performer_packs() {
+        let text = CdText::encode(&disc(
+            names("Joyful Nights", ""),
+            &[names("Song of Joy", ""), names("Humpty Dumpty", "東京")],
+        ))
+        .unwrap();
+        assert!(text.packs().iter().all(|p| p[0] != 0x81));
+    }
+
+    #[test]
+    fn an_album_artist_alone_gives_every_track_a_performer() {
+        let text = CdText::encode(&disc(names("", "Mia"), &[names("", ""), names("", "")]));
+        assert_eq!(
+            headers_and_text(&text.unwrap())[..2],
+            [
+                head("80 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
+                head("81 00 01 00 M i a 00 00 00 00 00 00 00 00 00"),
+            ]
+        );
     }
 
     /// The first 16 bytes of each pack, its CRC checked against the
@@ -337,7 +544,7 @@ mod tests {
         // Trimmed by the Album title rules, so no spaces reach the disc.
         let text = CdText::album(&album_title_of("  Mix  "), 1).unwrap();
         let bytes: Vec<u8> = text.packs().concat();
-        assert_eq!(album_title(&bytes).as_deref(), Some("Mix"));
+        assert_eq!(read(&bytes).album.title, "Mix");
     }
 
     #[test]
@@ -357,6 +564,83 @@ mod tests {
         assert_eq!(packs[15][..4], [0x8f, 0, 15, 0]);
         // 3 size packs, last sequence number 17.
         assert_eq!(packs[16][4..16], [0, 0, 0, 0, 0, 0, 0, 3, 17, 0, 0, 0]);
+    }
+
+    /// Each text of a pack type, track 0's first: its packs' bytes, split
+    /// at the zeros.
+    fn texts(text: &CdText, pack_type: u8) -> Vec<String> {
+        let bytes: Vec<u8> = text
+            .packs()
+            .iter()
+            .filter(|p| p[0] == pack_type)
+            .flat_map(|p| p[4..16].to_vec())
+            .collect();
+        bytes
+            .split(|&b| b == 0)
+            .map(|t| t.iter().copied().map(char::from).collect())
+            .collect()
+    }
+
+    #[test]
+    fn the_longest_texts_are_shortened_until_the_block_holds_them() {
+        let long = names(&"t".repeat(80), &"a".repeat(80));
+        let mut tracks = vec![long; 99];
+        tracks[4] = names("Short", "Mia");
+        let text = CdText::encode(&disc(names("Album", "Various"), &tracks)).unwrap();
+        assert!(text.is_shortened());
+        // 98 long titles of n characters, their zeros, "Album" and "Short"
+        // and their zeros: 98n + 110 bytes, and 98n + 110 of artists
+        // ("Various" and "Mia" are 10 characters as well). At 14 that's
+        // 1,482 bytes, 124 packs for each; at 15, 132 each, over 253.
+        assert_eq!(text.packs().len(), 2 * 124 + 3);
+        let titles = texts(&text, 0x80);
+        assert_eq!(titles[0], "Album");
+        assert_eq!(titles[1], "t".repeat(14));
+        assert_eq!(titles[5], "Short");
+        assert_eq!(titles[99], "t".repeat(14));
+        let artists = texts(&text, 0x81);
+        assert_eq!(artists[0], "Various");
+        assert_eq!(artists[1], "a".repeat(14));
+        assert_eq!(artists[5], "Mia");
+    }
+
+    /// 37 long titles and 63 empty ones: 36 of 80 characters and one of
+    /// `last`, 2,880 + `last` characters and 100 zeros. 253 packs hold
+    /// 3,036 bytes, so `last` can be 56.
+    fn nearly_full(last: usize) -> DiscText {
+        let mut tracks = vec![names(&"x".repeat(80), ""); 36];
+        tracks.push(names(&"y".repeat(last), ""));
+        tracks.resize(99, names("", ""));
+        disc(names("", ""), &tracks)
+    }
+
+    #[test]
+    fn text_that_just_fits_256_packs_is_left_alone() {
+        let text = CdText::encode(&nearly_full(56)).unwrap();
+        assert!(!text.is_shortened());
+        assert_eq!(text.packs().len(), 256);
+        assert_eq!(texts(&text, 0x80)[1], "x".repeat(80));
+        // 253 TITLE packs; last sequence number 255.
+        assert_eq!(text.packs()[253][4 + 4], 253);
+        assert_eq!(text.packs()[254][4 + 8], 255);
+    }
+
+    #[test]
+    fn one_character_too_many_shortens_only_the_longest() {
+        let text = CdText::encode(&nearly_full(57)).unwrap();
+        assert!(text.is_shortened());
+        assert!(text.packs().len() <= 256);
+        let titles = texts(&text, 0x80);
+        assert_eq!(titles[1], "x".repeat(79));
+        assert_eq!(titles[37], "y".repeat(57));
+    }
+
+    #[test]
+    fn a_shortened_text_doesnt_end_in_a_space() {
+        let name = format!("{} {}", "t".repeat(13), "u".repeat(66));
+        let text = CdText::encode(&disc(names("", ""), &vec![names(&name, &name); 99])).unwrap();
+        // 14 characters fit, the last of them the space.
+        assert_eq!(texts(&text, 0x80)[1], "t".repeat(13));
     }
 
     #[test]
@@ -388,35 +672,91 @@ mod tests {
         assert!(subcode.iter().all(|&b| b < 0x40));
     }
 
-    #[test]
-    fn a_discs_album_title_reads_from_its_packs() {
-        let bytes: Vec<u8> = nightcats().concat();
-        assert_eq!(album_title(&bytes).as_deref(), Some("Joyful Nights"));
+    /// A disc's titles and artists as `read` gives them.
+    fn as_read(disc: &DiscText) -> DiscText<String> {
+        let names = |n: &Names| Names {
+            title: n.title.as_str().to_owned(),
+            artist: n.artist.as_str().to_owned(),
+        };
+        DiscText {
+            album: names(&disc.album),
+            tracks: disc.tracks.iter().map(names).collect(),
+        }
     }
 
     #[test]
-    fn an_encoded_album_title_reads_back() {
-        let text = CdText::album(
-            &album_title_of("Café del Mar: the long and winding road"),
-            12,
-        )
+    fn a_discs_titles_and_artists_read_from_its_packs() {
+        // With songwriters and catalogue numbers, which aren't read.
+        let bytes = nightcats().concat();
+        assert_eq!(read(&bytes), as_read(&nightcats_names()));
+    }
+
+    #[test]
+    fn without_size_information_the_tracks_with_text_are_read() {
+        let bytes = nightcats()[..10].concat();
+        assert_eq!(read(&bytes), as_read(&nightcats_names()));
+    }
+
+    #[test]
+    fn what_was_encoded_reads_back() {
+        let mut tracks = vec![names("", ""); 12];
+        tracks[0] = names("Café del Mar: the long and winding road", "Señor Müller");
+        tracks[6] = names(&"é".repeat(80), "");
+        for disc in [
+            disc(names("Road Trip '26", "Various"), &tracks),
+            disc(names("", ""), &tracks),
+            disc(names("Album title only", ""), &vec![names("", ""); 99]),
+            disc(names("", "Album artist only"), &[names("", "")]),
+        ] {
+            let text = CdText::encode(&disc).unwrap();
+            assert!(!text.is_shortened());
+            assert_eq!(read(&text.packs().concat()), as_read(&disc));
+        }
+    }
+
+    #[test]
+    fn a_full_block_reads_back() {
+        let long = "x".repeat(80);
+        let text = CdText::encode(&disc(
+            names("Album", "Various"),
+            &vec![names(&long, &long); 99],
+        ))
         .unwrap();
-        let bytes: Vec<u8> = text.packs().concat();
-        assert_eq!(
-            album_title(&bytes).as_deref(),
-            Some("Café del Mar: the long and winding road")
-        );
+        let read = read(&text.packs().concat());
+        assert_eq!(read.album.title, "Album");
+        assert_eq!(read.album.artist, "Various");
+        assert_eq!(read.tracks.len(), 99);
+        for track in read.tracks {
+            assert_eq!(track.title, "x".repeat(14));
+            assert_eq!(track.artist, "x".repeat(14));
+        }
     }
 
     #[test]
-    fn a_disc_without_an_album_title_reads_as_none() {
-        assert_eq!(album_title(&[]), None);
-        // Performers only (NIGHTCATS without its TITLE packs).
-        let bytes: Vec<u8> = nightcats()[5..].concat();
-        assert_eq!(album_title(&bytes), None);
-        // A TITLE for each track, but an empty one for the album.
-        let text = CdText::titles(&["", "Song of Joy"]);
-        assert_eq!(album_title(&text.packs().concat()), None);
+    fn a_disc_without_cd_text_reads_as_nothing() {
+        assert_eq!(read(&[]), DiscText::default());
+    }
+
+    #[test]
+    fn other_languages_and_double_byte_text_arent_read() {
+        let mut packs = nightcats()[..5].to_vec();
+        packs[1][3] |= 0x10; // Block 1.
+        packs[4][3] |= 0x80; // Double-byte.
+        let read = read(&packs.concat());
+        assert_eq!(read.album.title, "Joyful Night");
+        assert_eq!(read.tracks[2].title, "Mee Owww");
+    }
+
+    #[test]
+    fn packs_that_make_no_sense_are_read_without_a_panic() {
+        let junk: Vec<u8> = [[0x80; 18], [0x81; 18], [0xFF; 18], [0x8F; 18], [0; 18]].concat();
+        read(&junk);
+        read(&junk[..40]);
+        let mut pack = nightcats()[0];
+        pack[1] = 0x7F;
+        pack[4..16].fill(0);
+        pack[15] = b'x';
+        assert_eq!(read(&pack).tracks, []);
     }
 
     #[test]

@@ -780,10 +780,7 @@ mod tests {
         let lead_in = (-(PREGAP as i64) - start) as usize;
         // The packs fill the lead-in but for its last two sectors at most.
         let all = packs(&with[0][..lead_in - 2]);
-        assert_eq!(
-            crate::cd_text::album_title(&all).as_deref(),
-            Some("Road Trip '26")
-        );
+        assert_eq!(crate::cd_text::read(&all).album.title, "Road Trip '26");
         assert!(
             all.chunks(crate::cd_text::PACK_LEN)
                 .all(|p| matches!(p[0], 0x80 | 0x8F))
