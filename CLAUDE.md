@@ -15,7 +15,7 @@ The toolchain is pinned in `rust-toolchain.toml`. Building needs the MSVC C++ bu
 - Run a single test: `cargo test -p <crate> <name substring>`, for example `cargo test -p burnarr-ui ground::tests::stripes_are_one_line_width_thick`
 - Examples:
   - `cargo run -p burnarr-ui --example specimen`: every tracked or glowing text role in GPUI, for comparing with `docs/design/reference.html`.
-  - `cargo run -p burnarr-burn --example disc-info -- status [letter]`, `-- toc <letter>` or `-- cdtext <letter>` (Windows): what IMAPI2 reads from real drives and the status burnarr maps it to, a burned disc's track starts, or the album title in a disc's CD-Text (or that it has none).
+  - `cargo run -p burnarr-burn --example disc-info -- status [letter]`, `-- toc <letter>` or `-- cdtext <letter>` (Windows): what IMAPI2 reads from real drives and the status burnarr maps it to (and the subcode types it takes, which say whether it can write CD-Text), a burned disc's track starts, or the album title in a disc's CD-Text (or that it has none). Run `cdtext` only on a drive known to read CD-Text: it can hang others.
   - `cargo run -p burnarr-update --example latest -- [running version]`: asks the real GitHub API, as Check now does, and prints what Burnarr would say.
   - `cargo run --release -p burnarr-audio --example fixtures`: the hardware checklist's audio and projects, into the gitignored `hardware-fixtures/`.
 - Hardware burn checklist (manual, a real drive and discs): `docs/testing/hardware-burn-checklist.md`. Its smoke steps are due on any PR touching `burnarr-burn`'s `imapi` module, `burnarr-audio`'s conversion or the Burn dialog's phases.

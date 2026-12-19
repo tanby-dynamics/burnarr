@@ -13,7 +13,8 @@
 //!
 //! `cdtext`: the album title in the disc's CD-Text (block 0's TITLE for
 //! track 0), or that it has none: to check a burn wrote the Album title,
-//! or against any commercial CD with CD-Text. Read-only.
+//! or against any commercial CD with CD-Text. Read-only, but only for a drive
+//! known to read CD-Text: it can hang others (#52).
 
 #[cfg(windows)]
 fn main() {
@@ -99,6 +100,15 @@ fn main() {
         }
         println!("  detail                   {}", status.detail());
         println!("  write speeds (sectors/s) {:?}", drive.write_speeds());
+        println!(
+            "  subcode taken            {} · CD-Text: {}",
+            shown(&drive.subcodes()),
+            match drive.takes_cd_text() {
+                Some(true) => "yes",
+                Some(false) => "no, P and Q only",
+                None => "the drive doesn't say",
+            }
+        );
         if status.is_ready() {
             match drive.free_sectors() {
                 Ok(free) => println!(

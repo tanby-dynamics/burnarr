@@ -5,12 +5,13 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
+use burnarr_burn::cd_text::album_title;
 use burnarr_burn::{
     BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, CacheRoot, DiscState, DiscStatus,
     DriveError, Failed, Failure, FakeDrive, MARKER_FILE, Stage, TempSpace, WriteFailure,
     WriteSpeed,
 };
-use burnarr_project::{GapMode, Length, Project, ReadState, TrackInfo};
+use burnarr_project::{AlbumTitle, GapMode, Length, Project, ReadState, TrackInfo};
 
 /// Four seconds plus a little: the shortest a track may be is 4 s.
 const FOUR_SECONDS: u64 = 4 * 44_100;
@@ -982,4 +983,56 @@ fn a_session_ending_mid_write_cancels_and_the_handle_lets_go_without_waiting() {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     assert!(failed(&events.lock().unwrap()).is_cancelled());
+}
+
+/// `project`, with an Album title.
+fn titled(dir: &Path, title: &str) -> Project {
+    let (mut project, _) = project(dir, GapMode::Gapless, &LENGTHS);
+    project.set_album_title(AlbumTitle::parse(title).unwrap());
+    project
+}
+
+#[test]
+fn the_album_title_is_written_as_cd_text() {
+    let dir = TempDir::new("cd-text");
+    let drive = FakeDrive::new("E:", "Fake Writer");
+
+    burn(
+        &dir.0.join("cache"),
+        &drive,
+        &titled(&dir.0, "Road Trip '26"),
+    );
+
+    let written = drive.written().expect("the drive wrote");
+    let packs = written.cd_text.expect("CD-Text").packs().concat();
+    assert_eq!(album_title(&packs).as_deref(), Some("Road Trip '26"));
+    // The size information's last track: one for each track burned.
+    let size_information = packs.chunks(18).find(|p| p[0] == 0x8F).unwrap();
+    assert_eq!(size_information[6], 3);
+}
+
+#[test]
+fn without_an_album_title_no_cd_text_is_written() {
+    let dir = TempDir::new("no-cd-text");
+    let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let drive = FakeDrive::new("E:", "Fake Writer");
+
+    burn(&dir.0.join("cache"), &drive, &project);
+
+    assert_eq!(drive.written().expect("the drive wrote").cd_text, None);
+}
+
+#[test]
+fn a_drive_that_cant_write_cd_text_burns_all_the_same() {
+    let dir = TempDir::new("pq-only");
+    let drive = FakeDrive::new("E:", "P and Q only").without_cd_text();
+
+    let (_handle, events) = burn(
+        &dir.0.join("cache"),
+        &drive,
+        &titled(&dir.0, "Road Trip '26"),
+    );
+
+    assert!(matches!(events.last(), Some(BurnEvent::Done(_))));
+    assert_eq!(drive.written().expect("the drive wrote").cd_text, None);
 }

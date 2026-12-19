@@ -54,6 +54,56 @@ pub const MEDIA_CDROM: i32 = 1;
 pub const MEDIA_CDR: i32 = 2;
 pub const MEDIA_CDRW: i32 = 3;
 
+/// The subcode a drive takes with each sector of raw disc-at-once: its
+/// `IMAPI_FORMAT2_RAW_CD_DATA_SECTOR_TYPE`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Subcode {
+    /// P and Q only, 16 bytes: no room for CD-Text.
+    PqOnly,
+    /// P to W, 96 bytes, R to W "corrected and de-interleaved".
+    Cooked,
+    /// P to W, 96 bytes, as they go on the disc.
+    Raw,
+}
+
+impl Subcode {
+    /// The subcode of an `IMAPI_FORMAT2_RAW_CD_DATA_SECTOR_TYPE` value.
+    pub fn from_sector_type(value: i32) -> Option<Self> {
+        match value {
+            1 => Some(Subcode::PqOnly),
+            2 => Some(Subcode::Cooked),
+            3 => Some(Subcode::Raw),
+            _ => None,
+        }
+    }
+}
+
+/// The subcode for a burn without CD-Text: cooked when the drive takes it
+/// (as the probed drive did), else P and Q only.
+pub fn plain_subcode(taken: &[Subcode]) -> Subcode {
+    if taken.contains(&Subcode::Cooked) {
+        Subcode::Cooked
+    } else {
+        Subcode::PqOnly
+    }
+}
+
+/// The subcode for a burn with CD-Text, or `None` for a drive that takes
+/// only P and Q: raw first, then cooked.
+///
+/// CD-Text packs aren't interleaved in the lead-in and carry a CRC in place
+/// of R-W's parity, so they must reach the disc as they are. Raw is the form
+/// that promises that: cdrdao's raw driver (GenericMMCraw.cc) writes CD-Text
+/// in no other, and cooked means the drive may interleave and add parity.
+/// That cooked spoils it on a real drive isn't proven (cdrecord's man page
+/// only calls that form less preferred), so it's still tried when it's all
+/// there is.
+pub fn cd_text_subcode(taken: &[Subcode]) -> Option<Subcode> {
+    [Subcode::Raw, Subcode::Cooked]
+        .into_iter()
+        .find(|subcode| taken.contains(subcode))
+}
+
 /// What a status read got from IMAPI2, each property as its value or the
 /// HRESULT it failed with.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -261,6 +311,23 @@ mod tests {
             media_type: Ok(MEDIA_CDR),
             physically_blank: Ok(true),
         }
+    }
+
+    #[test]
+    fn a_burn_without_cd_text_takes_cooked_subcode_else_p_and_q() {
+        use Subcode::{Cooked, PqOnly, Raw};
+        assert_eq!(plain_subcode(&[PqOnly, Cooked, Raw]), Cooked);
+        assert_eq!(plain_subcode(&[PqOnly, Raw]), PqOnly);
+        assert_eq!(plain_subcode(&[]), PqOnly);
+    }
+
+    #[test]
+    fn cd_text_takes_raw_subcode_then_cooked_and_never_p_and_q_only() {
+        use Subcode::{Cooked, PqOnly, Raw};
+        assert_eq!(cd_text_subcode(&[PqOnly, Cooked, Raw]), Some(Raw));
+        assert_eq!(cd_text_subcode(&[PqOnly, Cooked]), Some(Cooked));
+        assert_eq!(cd_text_subcode(&[PqOnly]), None);
+        assert_eq!(cd_text_subcode(&[]), None);
     }
 
     #[test]

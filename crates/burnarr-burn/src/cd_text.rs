@@ -117,9 +117,10 @@ impl CdText {
     /// `IRawCDImageCreator::AddSubcodeRWGenerator` takes: one six-bit
     /// symbol a byte, its top two bits (P and Q) clear, de-interleaved
     /// (`IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_COOKED`: "corrected and
-    /// de-interleaved R-W sub-channel data"). Whether IMAPI2 and the drive
-    /// turn this into lead-in CD-Text a player reads is what the spike in
-    /// #50 §0 checks on a real drive.
+    /// de-interleaved R-W sub-channel data"). CD-Text in the lead-in isn't
+    /// interleaved, so the raw form is the same bytes (cdrdao's
+    /// CdTextSubChannelEncoder.cc writes it so). That a drive puts them on
+    /// the disc and a player reads them isn't proven yet (#52).
     ///
     /// Each sector holds four packs as symbols, and the packs go round and
     /// round until the sectors are full: the lead-in repeats its CD-Text

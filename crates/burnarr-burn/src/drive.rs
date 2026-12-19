@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use burnarr_project::DiscLayout;
 
 use crate::RawProgress;
+use crate::cd_text::CdText;
 use crate::setup::WriteSpeed;
 
 /// Which drive, and how the user knows it.
@@ -136,14 +137,22 @@ pub trait Drive: Send + Sync {
     /// second (75 is 1×). Empty when it doesn't say.
     fn write_speeds(&self) -> Vec<u32>;
 
+    /// Whether the drive can write CD-Text: not when it takes only P and Q
+    /// subcode. `None` when it doesn't say. Never asked while polling: it
+    /// may be slow, and the answer doesn't change with the disc.
+    fn takes_cd_text(&self) -> Option<bool>;
+
     /// Writes the tracks, one cached file of whole sectors per track in
-    /// layout order, disc-at-once, at `speed`. Blocks until the drive is
-    /// done; `on_progress` hears each raw progress event.
+    /// layout order, disc-at-once, at `speed`, with `cd_text` in the
+    /// lead-in. CD-Text never stops a burn: a drive that can't write it
+    /// burns the disc without. Blocks until the drive is done; `on_progress`
+    /// hears each raw progress event.
     fn write(
         &self,
         layout: &DiscLayout,
         track_files: &[PathBuf],
         speed: WriteSpeed,
+        cd_text: Option<&CdText>,
         on_progress: &mut dyn FnMut(RawProgress),
         cancel: &Cancel,
     ) -> Result<(), WriteFailure>;

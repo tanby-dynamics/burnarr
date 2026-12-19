@@ -33,11 +33,14 @@ use windows::Win32::System::Variant::{
 use windows::core::BSTR;
 
 pub use com::ComThread;
-pub use status::{Hresult, Readings};
-use status::{disc_status, display_name, drive_error, drive_letter, is_disconnected};
+pub use status::{Hresult, Readings, Subcode};
+use status::{
+    cd_text_subcode, disc_status, display_name, drive_error, drive_letter, is_disconnected,
+};
 pub use toc::{Toc, TocEntry, read_toc};
 
 use crate::RawProgress;
+use crate::cd_text::CdText;
 use crate::drive::{
     Cancel, DiscState, DiscStatus, Drive, DriveError, DriveInfo, DriveList, WriteFailure,
 };
@@ -83,6 +86,21 @@ impl ImapiDrive {
     pub fn readings(&self) -> Readings {
         let id = self.info.id.clone();
         ComThread::shared().run(move || readings(&id))
+    }
+
+    /// The subcode the drive takes for raw disc-at-once. Asked on a COM
+    /// thread of its own, so a drive that's slow to answer never holds up
+    /// the status polls on [`ComThread::shared`].
+    pub fn subcodes(&self) -> Result<Vec<Subcode>, Hresult> {
+        let id = self.info.id.clone();
+        ComThread::spawn("burnarr subcode")
+            .map_err(|_| E_FAIL.0 as u32)?
+            .run(move || {
+                recorder(&id)
+                    .and_then(|recorder| raw_writer(&recorder))
+                    .and_then(|writer| subcodes(&writer))
+                    .map_err(|e| hresult(&e))
+            })
     }
 
     /// Runs `job` with the drive's recorder on the COM thread.
@@ -143,6 +161,11 @@ impl Drive for ImapiDrive {
         .unwrap_or_default()
     }
 
+    fn takes_cd_text(&self) -> Option<bool> {
+        let subcodes = self.subcodes().ok().filter(|s| !s.is_empty())?;
+        Some(cd_text_subcode(&subcodes).is_some())
+    }
+
     /// Writes on a COM thread of its own, so a write that takes minutes
     /// never holds up status polls on [`ComThread::shared`]. Progress comes
     /// back to this thread as the write goes.
@@ -151,6 +174,7 @@ impl Drive for ImapiDrive {
         layout: &DiscLayout,
         track_files: &[PathBuf],
         speed: WriteSpeed,
+        cd_text: Option<&CdText>,
         on_progress: &mut dyn FnMut(RawProgress),
         cancel: &Cancel,
     ) -> Result<(), WriteFailure> {
@@ -161,9 +185,14 @@ impl Drive for ImapiDrive {
         let (tx, rx) = channel();
         let (result_tx, result_rx) = channel();
         let (id, layout, files) = (self.info.id.clone(), layout.clone(), track_files.to_vec());
-        let cancel = cancel.clone();
+        let (cd_text, cancel) = (cd_text.cloned(), cancel.clone());
         thread.send(move || {
-            let result = write::write_disc(&id, &layout, &files, speed, tx, cancel);
+            let disc = write::Disc {
+                layout: &layout,
+                files: &files,
+                cd_text: cd_text.as_ref(),
+            };
+            let result = write::write_disc(&id, disc, speed, tx, cancel);
             let _ = result_tx.send(result);
         });
         // The channel closes when the write is over and its sink is gone.
@@ -215,6 +244,16 @@ fn raw_writer(recorder: &IDiscRecorder2) -> windows::core::Result<IDiscFormat2Ra
         writer.SetRecorder(recorder)?;
         Ok(writer)
     }
+}
+
+/// `SupportedSectorTypes`: the subcode `writer`'s drive takes.
+fn subcodes(writer: &IDiscFormat2RawCD) -> windows::core::Result<Vec<Subcode>> {
+    let types = unsafe { variants(writer.SupportedSectorTypes()?, |v| VariantToInt32(v).ok()) };
+    Ok(types
+        .into_iter()
+        .flatten()
+        .filter_map(Subcode::from_sector_type)
+        .collect())
 }
 
 fn yes(b: VARIANT_BOOL) -> bool {
@@ -371,6 +410,7 @@ mod tests {
         assert!(drive.free_sectors().is_err());
         assert!(drive.write_speeds().is_empty());
         assert!(drive.eject().is_err());
+        assert_eq!(drive.takes_cd_text(), None);
     }
 
     #[test]
@@ -382,6 +422,7 @@ mod tests {
                 &layout,
                 &[],
                 WriteSpeed::Max,
+                None,
                 &mut |_| events += 1,
                 &Cancel::default(),
             )

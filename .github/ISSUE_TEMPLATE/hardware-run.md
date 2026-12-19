@@ -15,6 +15,7 @@ Steps, setup and expected results: [docs/testing/hardware-burn-checklist.md](htt
 - **Disc brands:** CD-R: <!-- --> · CD-RW: <!-- -->
 - **burnarr commit:** <!-- git rev-parse --short HEAD -->
 - **Free sectors `F` on a blank CD-R (HW-04):** <!-- -->
+- **Subcode taken (HW-04):** <!-- the `disc-info -- status` line -->
 
 ## Prerequisites and recording
 
@@ -36,6 +37,8 @@ Steps, setup and expected results: [docs/testing/hardware-burn-checklist.md](htt
 - [ ] HW-10 Gapless tone burn (**Smoke**)
 - [ ] HW-11 2-second-gap tone burn, with shutdown blocked
 - [ ] HW-12 Full-length burn, with a second burnarr and `powercfg`
+- [ ] HW-23 Gapless tone burn with an Album title (**Smoke**)
+- [ ] HW-24 The Album title in a CD-Text player (name the player, or say it wasn't done)
 
 ## NOT BLANK
 
