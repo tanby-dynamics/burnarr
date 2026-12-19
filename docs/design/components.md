@@ -195,6 +195,17 @@ Burnarr draws its own title bar, so it draws the minimise, maximise/restore and 
 
 **Classes:** `.window-controls`, `.window-controls__btn`.
 
+### Title-bar version
+
+The app's version straight after the wordmark, then what's known about it: "1.0.1", "1.0.1 latest" or "1.0.1 update available". [Main window](screens.md#title-bar-version) says when each shows.
+
+- **Anatomy:** `type-small`, `text-muted`, no "v". "latest" is muted too. "update available" is a `neon-cyan` link, the full title-bar height and outside the drag area, underlined on hover. No glow.
+- **Narrow windows:** it never shortens; the document's name does.
+- **While a dialog or prompt is open** the link looks the same but does nothing and has no hover, like the title-bar button.
+- In GPUI: `WindowFrame::version(TitleBarVersion::new(..))`, with `.note(..)` or `.link(.., handler)`.
+
+**Classes:** `.titlebar__version`.
+
 ### Title-bar button
 
 A button that acts on the open document, straight after its name in the title bar: Save (`i-save`, "Save project") in the main window.
@@ -208,18 +219,18 @@ A button that acts on the open document, straight after its name in the title ba
 
 ## Dialog
 
-**Classes:** `.scrim`, `.dialog` (`--sm`), `.dialog__header`, `.dialog__title` (`--burn`, `--danger`), `.dialog__body`, `.dialog__footer`, `.dialog__actions`.
+**Classes:** `.scrim`, `.dialog` (`--sm`, `--md`), `.dialog__header`, `.dialog__title` (`--burn`, `--danger`), `.dialog__body`, `.dialog__footer`, `.dialog__actions`.
 
 - Header: icon + title in Audiowide (cyan by default, orange for the Burn dialog, red for destructive confirms) and a close icon button.
 - Body: 22px gaps between groups.
 - Footer: a status or reason line on the left, actions on the right (secondary, then primary or Burn, rightmost).
-- 720px max width; `--sm` (480px) for confirms. See [Dialogs](patterns.md#dialogs) for behaviour.
+- 720px max width; `--sm` (480px) for confirms, `--md` (560px) for prompts with three answers. Footer buttons sit in one row; ones that can't fit wrap, never overflow. See [Dialogs](patterns.md#dialogs) for behaviour.
 - The `.scrim` covers the window below the title bar only, so the window can still be dragged, minimised, maximised and closed while a dialog is open.
 - A title that may not fit on one line (a prompt's question carries the project's name) wraps and goes without its glow: the app can't draw glowing text across lines.
 
 ### Prompts
 
-A prompt is a `.dialog--sm` for one short question with two or three answers: "Save changes to Summer mix?" with **Don't save**, **Cancel** and **Save**. In the app, every `window.prompt(..)` draws as one (`burnarr_ui::install_prompts`).
+A prompt is a `.dialog--sm` (`.dialog--md` with three answers) for one short question with two or three answers: "Save changes to Summer mix?" with **Don't save**, **Cancel** and **Save**. In the app, every `window.prompt(..)` draws as one (`burnarr_ui::install_prompts`).
 
 - Header: the level's icon (info, warning, or error in red for a critical prompt) and the question as the title. No close button; Escape and Cancel close it.
 - Body: the detail, if any, in `type-body` `text-body`. With no detail there is no body, and the footer has no top border.

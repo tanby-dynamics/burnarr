@@ -315,9 +315,9 @@
       </div>
     </div>
   </div>
-  <!-- A prompt: window.prompt(..) drawn as a small dialog. The question is the title, the Ok answer is primary and rightmost, Escape is Cancel. No close button. -->
+  <!-- A prompt: window.prompt(..) drawn as a small dialog (--md with three answers). The question is the title, the Ok answer is primary and rightmost, Escape is Cancel. No close button. -->
   <div class="demo-dialog" style="margin-top:24px">
-    <div class="dialog dialog--sm" role="dialog" aria-modal="true" aria-labelledby="p-title" style="margin:0 auto">
+    <div class="dialog dialog--md" role="dialog" aria-modal="true" aria-labelledby="p-title" style="margin:0 auto">
       <div class="dialog__header" style="justify-content:flex-start">
         <svg width="30" height="30" aria-hidden="true" style="color:var(--neon-cyan); flex:none"><use href="#i-warn"/></svg>
         <h3 id="p-title" class="dialog__title" style="text-shadow:none">Save changes to Summer mix?</h3>
@@ -348,6 +348,8 @@
     <div class="titlebar__brand">
       <svg width="22" height="22" aria-hidden="true" style="color:var(--neon-cyan)"><use href="#i-logo"/></svg>
       <span class="wordmark">BURNARR</span>
+      <!-- "latest" when up to date; the version alone when that isn't known. -->
+      <span class="titlebar__version"><span>1.0.1</span> <a href="#">update available</a></span>
       <div class="titlebar__document">
         <span class="titlebar__name">— Summer mix.burn</span><span class="titlebar__unsaved">•</span>
         <button class="titlebar__btn" type="button" aria-label="Save project"><svg aria-hidden="true"><use href="#i-save"/></svg></button>

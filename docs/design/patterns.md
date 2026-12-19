@@ -8,7 +8,7 @@ How components combine into screens and flows, and how Burnarr behaves and speak
 
 Every Burnarr window stacks the same regions, top to bottom, on the **ground**:
 
-1. **Title bar** (`.titlebar`, well colour, full width): logo + wordmark + document name (and a button that acts on the document, such as Save) on the left, menu bar on the right. Burnarr draws its own title bar on every OS. Window controls follow the OS: left on macOS, right on Windows and Linux.
+1. **Title bar** (`.titlebar`, well colour, full width): logo + wordmark + version + document name (and a button that acts on the document, such as Save) on the left, menu bar on the right. Burnarr draws its own title bar on every OS. Window controls follow the OS: left on macOS, right on Windows and Linux.
 2. **Header** (`.window__header`, 20px × 28px padding): a `.label` kind ("AUDIO CD PROJECT") over a `type-title` name on the left; the region's actions on the right (primary button, then toolbar groups).
 3. **Body** (`.window__body`, 28px side padding): one panel that grows to fill the height and scrolls internally.
 4. **Footer bar** (`.footerbar`, well colour, full width): live status on the left (preview deck, meters), the window's main action on the right.

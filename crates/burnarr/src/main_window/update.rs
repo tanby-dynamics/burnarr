@@ -1,13 +1,14 @@
 //! Telling the user about an Update: the quiet check when Burnarr starts,
-//! and Check now in Settings. Burnarr never downloads or installs anything
+//! Check now in Settings, and the title bar's version. Burnarr never downloads or installs anything
 //! itself (ADR 0003).
 
 use std::sync::Arc;
 
+use burnarr_ui::TitleBarVersion;
 use burnarr_update::{
     Check, CheckError, FakeReleaseSource, GitHubReleases, Outcome, Release, ReleaseSource, Version,
 };
-use gpui::{Context, Entity, PromptButton, PromptLevel, Task, Window, prelude::*};
+use gpui::{ClickEvent, Context, Entity, PromptButton, PromptLevel, Task, Window, prelude::*};
 
 use crate::settings_dialog::SettingsDialog;
 
@@ -69,6 +70,42 @@ impl MainWindow {
         self
     }
 
+    /// The running version for the title bar and, when Settings allow
+    /// checking and a check has worked, whether there's an Update, linked to
+    /// its page. The Skipped version is still an Update here.
+    pub(super) fn title_bar_version(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> TitleBarVersion {
+        let version = TitleBarVersion::new(self.updates.running.to_string());
+        if !self.settings().check_for_updates {
+            return version;
+        }
+        match &self.last_check {
+            None => version,
+            Some(Outcome::UpToDate) => version.note("latest"),
+            Some(Outcome::Update(release) | Outcome::Skipped(release)) => {
+                let url = release.url.clone();
+                version
+                    .link(
+                        "update available",
+                        cx.listener(move |_, _: &ClickEvent, _, cx| cx.open_url(&url)),
+                    )
+                    .inert(self.modal_open(window))
+            }
+        }
+    }
+
+    /// Keeps what a check found for the title bar. A failed check leaves
+    /// what the last one found.
+    fn remember_check(&mut self, outcome: &Result<Outcome, CheckError>, cx: &mut Context<Self>) {
+        if let Ok(outcome) = outcome {
+            self.last_check = Some(outcome.clone());
+            cx.notify();
+        }
+    }
+
     /// Asks the Release source off the UI thread.
     fn run_check(
         &self,
@@ -94,13 +131,16 @@ impl MainWindow {
         let check = self.run_check(Check::Startup, skipped, cx);
         cx.spawn_in(window, async move |this, cx| {
             let outcome = check.await;
-            this.update_in(cx, |this, window, cx| match outcome {
-                Ok(Outcome::Update(release)) => {
-                    this.pending_update = Some(release);
-                    this.show_pending_update(window, cx);
+            this.update_in(cx, |this, window, cx| {
+                this.remember_check(&outcome, cx);
+                match outcome {
+                    Ok(Outcome::Update(release)) => {
+                        this.pending_update = Some(release);
+                        this.show_pending_update(window, cx);
+                    }
+                    Ok(Outcome::Skipped(_) | Outcome::UpToDate) => {}
+                    Err(error) => eprintln!("burnarr: couldn't check for updates: {error}"),
                 }
-                Ok(Outcome::UpToDate) => {}
-                Err(error) => eprintln!("burnarr: couldn't check for updates: {error}"),
             })
             .ok();
         })
@@ -172,8 +212,9 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.remember_check(&outcome, cx);
         match outcome {
-            Ok(Outcome::Update(release)) => {
+            Ok(Outcome::Update(release) | Outcome::Skipped(release)) => {
                 let answer =
                     ask_about(&release, &self.updates.running, Answer::BY_HAND, window, cx);
                 cx.spawn(async move |_, cx| {
@@ -426,6 +467,133 @@ mod tests {
         assert!(!prompting(cx), "About isn't interrupted");
         click(cx, "about-close");
         assert!(shown(cx, "prompt: Burnarr 0.3.0 is available"));
+    }
+
+    const LATEST: &str = "title-bar-version-note: latest";
+    const LINK: &str = "title-bar-version-link";
+
+    #[gpui::test]
+    fn the_title_bar_shows_only_the_version_until_a_check_works(cx: &mut TestAppContext) {
+        let (view, cx) = open_window(
+            cx,
+            &FakeSettingsFile::missing(),
+            FakeReleaseSource::failing("Burnarr couldn't reach GitHub."),
+        );
+        assert!(shown(cx, "title-bar-version: 0.2.0"));
+        assert!(!shown(cx, LATEST) && !shown(cx, LINK));
+        start(&view, cx);
+        assert!(shown(cx, "title-bar-version: 0.2.0"));
+        assert!(!shown(cx, LATEST) && !shown(cx, LINK), "the check failed");
+    }
+
+    #[gpui::test]
+    fn the_title_bar_says_latest_when_up_to_date(cx: &mut TestAppContext) {
+        for source in [
+            FakeReleaseSource::release("0.2.0"),
+            FakeReleaseSource::none(),
+        ] {
+            let (view, cx) = open_window(cx, &FakeSettingsFile::missing(), source);
+            start(&view, cx);
+            assert!(shown(cx, LATEST));
+            assert!(!shown(cx, LINK));
+        }
+    }
+
+    #[gpui::test]
+    fn the_title_bar_links_to_an_update_once_its_prompt_closes(cx: &mut TestAppContext) {
+        let (view, cx) = open_window(
+            cx,
+            &FakeSettingsFile::missing(),
+            FakeReleaseSource::release("0.3.0"),
+        );
+        start(&view, cx);
+        assert!(prompting(cx));
+        assert!(!shown(cx, LATEST));
+        click(cx, LINK);
+        assert_eq!(cx.opened_url(), None, "inert under the prompt");
+
+        click(cx, "prompt-Remind me later");
+        click(cx, LINK);
+        assert_eq!(cx.opened_url().as_deref(), Some(PAGE));
+    }
+
+    #[gpui::test]
+    fn the_title_bar_still_links_to_the_skipped_version(cx: &mut TestAppContext) {
+        let file = FakeSettingsFile::with(r#"{ "skipped_version": "0.3.0" }"#);
+        let (view, cx) = open_window(cx, &file, FakeReleaseSource::release("0.3.0"));
+        start(&view, cx);
+        assert!(!prompting(cx));
+        assert!(!shown(cx, LATEST));
+        click(cx, LINK);
+        assert_eq!(cx.opened_url().as_deref(), Some(PAGE));
+    }
+
+    #[gpui::test]
+    fn the_title_bar_follows_check_now_only_while_checking_is_on(cx: &mut TestAppContext) {
+        let file = FakeSettingsFile::with(r#"{ "check_for_updates": false }"#);
+        let (_view, cx) = open_window(cx, &file, FakeReleaseSource::release("0.3.0"));
+        check_now(cx);
+        click(cx, "prompt-Close");
+        assert!(shown(cx, "title-bar-version: 0.2.0"));
+        assert!(!shown(cx, LINK), "checking is off");
+
+        // Turning it on shows what Check now found; turning it off hides it.
+        click(cx, "settings-check-for-updates");
+        assert!(!shown(cx, LINK), "not saved yet");
+        click(cx, "settings-save");
+        assert!(shown(cx, LINK));
+        cx.simulate_keystrokes("ctrl-,");
+        click(cx, "settings-check-for-updates");
+        click(cx, "settings-save");
+        assert!(!shown(cx, LINK));
+    }
+
+    /// Answers the first check with 0.2.0, then fails.
+    struct OnceThenUnreachable(std::sync::atomic::AtomicBool);
+
+    impl ReleaseSource for OnceThenUnreachable {
+        fn latest(&self) -> Result<Option<Release>, CheckError> {
+            if self.0.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                return Unreachable.latest();
+            }
+            FakeReleaseSource::release("0.2.0").latest()
+        }
+    }
+
+    #[gpui::test]
+    fn a_failed_check_leaves_what_the_title_bar_says(cx: &mut TestAppContext) {
+        let source = OnceThenUnreachable(false.into());
+        let (view, cx) = open_window(cx, &FakeSettingsFile::missing(), source);
+        start(&view, cx);
+        assert!(shown(cx, LATEST));
+        check_now(cx);
+        assert!(shown(cx, "prompt: Couldn't check for updates"));
+        assert!(shown(cx, LATEST));
+    }
+
+    #[gpui::test]
+    fn the_title_bar_fits_the_version_and_a_long_name_at_the_smallest_size(
+        cx: &mut TestAppContext,
+    ) {
+        let file = FakeSettingsFile::with(r#"{ "skipped_version": "0.3.0" }"#);
+        let (view, cx) = open_window(cx, &file, FakeReleaseSource::release("0.3.0"));
+        start(&view, cx);
+        cx.simulate_resize(gpui::size(gpui::px(960.), gpui::px(640.)));
+        let width = cx.debug_bounds(LINK).expect(LINK).size.width;
+        view.update(cx, |this, cx| {
+            this.file = Some(format!("D:/{}.burn", "long ".repeat(40)).into());
+            cx.notify();
+        });
+        cx.run_until_parked();
+
+        let mut bounds = |selector| cx.debug_bounds(selector).expect(selector);
+        let (version, link) = (bounds("title-bar-version: 0.2.0"), bounds(LINK));
+        let (name, menu) = (bounds("document-name"), bounds("menu-File"));
+        assert_eq!(link.size.width, width, "the status never shortens");
+        assert!(version.right() <= link.left());
+        assert!(link.right() <= name.left());
+        assert!(name.size.width > gpui::px(100.), "{name:?}");
+        assert!(name.right() <= menu.left());
     }
 
     fn check_now(cx: &mut VisualTestContext) {

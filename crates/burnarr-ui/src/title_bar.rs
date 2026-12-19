@@ -6,7 +6,7 @@ use gpui::{
 
 use crate::{
     Icon, TrackedText, TypeStyle,
-    tokens::{color, font, glow, size, space},
+    tokens::{color, font, glow, size, space, typography},
 };
 
 /// The title-bar wordmark (`.wordmark` in `components.css`): Audiowide at
@@ -28,6 +28,7 @@ const WORDMARK: TypeStyle = TypeStyle {
 /// `docs/design/components.md`.
 #[derive(IntoElement, Default)]
 pub struct TitleBar {
+    version: Option<TitleBarVersion>,
     document: Option<SharedString>,
     unsaved: bool,
     document_button: Option<TitleBarButton>,
@@ -40,8 +41,15 @@ impl TitleBar {
         Self::default()
     }
 
-    /// The open document's name, shown after the wordmark and shortened with
-    /// an ellipsis when the bar is too narrow for it.
+    /// The app's version, shown straight after the wordmark. It never
+    /// shortens.
+    pub fn version(mut self, version: TitleBarVersion) -> Self {
+        self.version = Some(version);
+        self
+    }
+
+    /// The open document's name, shown after the wordmark and version, and
+    /// shortened with an ellipsis when the bar is too narrow for it.
     pub fn document(mut self, name: impl Into<SharedString>) -> Self {
         self.document = Some(name.into());
         self
@@ -118,6 +126,7 @@ impl RenderOnce for TitleBar {
                                 .glow(color::NEON_CYAN_GLOW, glow::SOFT_BLUR),
                         ),
                     )
+                    .children(self.version)
                     .when_some(self.document, |el, name| {
                         el.child(
                             div()
@@ -269,6 +278,97 @@ impl RenderOnce for TitleBarButton {
             .when(!self.inert, |el| {
                 el.cursor_pointer()
                     .when_some(self.on_click, |el, handler| el.on_click(handler))
+            })
+    }
+}
+
+/// The app's version in the title bar, after the wordmark, and what's known
+/// about it (`.titlebar__version` in `components.css`). See "Title-bar
+/// version" in `docs/design/components.md`.
+#[derive(IntoElement)]
+pub struct TitleBarVersion {
+    version: SharedString,
+    status: Option<VersionStatus>,
+    inert: bool,
+}
+
+enum VersionStatus {
+    Note(SharedString),
+    Link(SharedString, ClickHandler),
+}
+
+impl TitleBarVersion {
+    pub fn new(version: impl Into<SharedString>) -> Self {
+        Self {
+            version: version.into(),
+            status: None,
+            inert: false,
+        }
+    }
+
+    /// A muted word after the version, such as "latest".
+    pub fn note(mut self, text: impl Into<SharedString>) -> Self {
+        self.status = Some(VersionStatus::Note(text.into()));
+        self
+    }
+
+    /// A link after the version, such as "update available".
+    pub fn link(
+        mut self,
+        text: impl Into<SharedString>,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.status = Some(VersionStatus::Link(text.into(), Box::new(handler)));
+        self
+    }
+
+    /// While a modal is open the link looks the same but does nothing, as
+    /// [`TitleBarButton`]s do.
+    pub fn inert(mut self, inert: bool) -> Self {
+        self.inert = inert;
+        self
+    }
+}
+
+impl RenderOnce for TitleBarVersion {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        let selector = format!("title-bar-version: {}", self.version);
+        typography::SMALL
+            .apply(div())
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(4.))
+            .h_full()
+            .whitespace_nowrap()
+            .font_family(font::UI)
+            .text_color(color::TEXT_MUTED)
+            .child(div().debug_selector(move || selector).child(self.version))
+            .when_some(self.status, |el, status| match status {
+                VersionStatus::Note(text) => {
+                    let selector = format!("title-bar-version-note: {text}");
+                    el.child(div().debug_selector(move || selector).child(text))
+                }
+                VersionStatus::Link(text, handler) => el.child(
+                    // Occludes the bar's drag area, or a click would only
+                    // drag the window (see `control`).
+                    div()
+                        .id("title-bar-version-link")
+                        .debug_selector(|| "title-bar-version-link".into())
+                        .role(gpui::Role::Link)
+                        .aria_label(text.clone())
+                        .flex()
+                        .items_center()
+                        .h_full()
+                        .occlude()
+                        .text_color(color::NEON_CYAN)
+                        .when(!self.inert, |el| {
+                            el.cursor_pointer()
+                                .hover(|style| style.underline())
+                                .on_click(handler)
+                        })
+                        .child(text),
+                ),
             })
     }
 }

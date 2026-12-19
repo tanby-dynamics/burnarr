@@ -1,5 +1,6 @@
 //! `window.prompt(..)` drawn in the Burnarr design: [`install_prompts`]
-//! makes every prompt a small dialog over a [`ModalOverlay`].
+//! makes every prompt a small dialog (wider with three answers) over a
+//! [`ModalOverlay`].
 
 use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
@@ -142,7 +143,10 @@ impl Render for PromptView {
         };
         let message = self.message.to_string();
         let mut dialog = Dialog::new(self.message.clone())
-            .small()
+            .map(|dialog| match self.labels.len() {
+                0..=2 => dialog.small(),
+                _ => dialog.medium(),
+            })
             .tone(tone)
             .icon(icon)
             .title_selector(format!("prompt: {message}"));
@@ -324,6 +328,34 @@ mod tests {
             cx.run_until_parked();
             assert_eq!(*answer.borrow(), Some(1));
             assert!(!is_open(cx));
+        }
+
+        #[gpui::test]
+        fn answers_too_wide_for_one_row_stay_inside_the_dialog(cx: &mut TestAppContext) {
+            cx.update(install_prompts);
+            let (_, cx) = cx.add_window_view(|_, _| Host);
+            cx.simulate_resize(gpui::size(gpui::px(960.), gpui::px(640.)));
+            const ANSWERS: [&str; 3] = [
+                "A first answer with a very long label",
+                "A second answer with a very long label",
+                "A third answer with a very long label",
+            ];
+            cx.update(|window, cx| {
+                drop(window.prompt(PromptLevel::Info, "Which?", None, &ANSWERS, cx))
+            });
+            cx.run_until_parked();
+            let dialog = cx.debug_bounds("dialog").expect("dialog");
+            assert_eq!(dialog.size.width, gpui::px(560.));
+            for answer in ANSWERS {
+                let selector: &'static str = Box::leak(format!("prompt-{answer}").into());
+                let button = cx.debug_bounds(selector).expect(selector);
+                assert!(button.left() >= dialog.left() + gpui::px(28.), "{button:?}");
+                assert!(
+                    button.right() <= dialog.right() - gpui::px(28.),
+                    "{button:?}"
+                );
+                assert!(button.bottom() <= dialog.bottom(), "{button:?}");
+            }
         }
 
         #[gpui::test]
