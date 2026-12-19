@@ -95,15 +95,18 @@ pub struct TextInput {
     invalid: bool,
     selector: Option<SharedString>,
     label: Option<SharedString>,
+    /// What shows, dim, while the text is empty.
+    placeholder: Option<SharedString>,
     selecting: bool,
     last_layout: Option<ShapedLine>,
     last_bounds: Option<Bounds<Pixels>>,
 }
 
 impl TextInput {
-    /// An input holding `text`, all of it selected, so typing replaces it.
-    pub fn new(text: impl Into<String>, cx: &mut Context<Self>) -> Self {
-        let text = text.into();
+    /// An input holding `text`, put on one line and all of it selected, so
+    /// typing replaces it.
+    pub fn new(text: impl AsRef<str>, cx: &mut Context<Self>) -> Self {
+        let text = one_line(text.as_ref());
         Self {
             focus: cx.focus_handle(),
             selected: 0..text.len(),
@@ -113,19 +116,21 @@ impl TextInput {
             invalid: false,
             selector: None,
             label: None,
+            placeholder: None,
             selecting: false,
             last_layout: None,
             last_bounds: None,
         }
     }
 
-    /// Names the input for tests (`debug_selector`).
     /// The accessible name: the field's label.
     pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
 
+    /// Names the input for tests (`debug_selector`), and its placeholder,
+    /// while that shows: `"{selector}-placeholder: {placeholder}"`.
     pub fn selector(mut self, selector: impl Into<SharedString>) -> Self {
         self.selector = Some(selector.into());
         self
@@ -133,6 +138,23 @@ impl TextInput {
 
     pub fn text(&self) -> &str {
         &self.text
+    }
+
+    /// `.input::placeholder`: what an empty field stands for, dim, on one
+    /// line. It shows only while the text is empty, and is never the text.
+    pub fn set_placeholder(&mut self, placeholder: &str, cx: &mut Context<Self>) {
+        let placeholder = Some(one_line(placeholder))
+            .filter(|text| !text.is_empty())
+            .map(SharedString::from);
+        if self.placeholder != placeholder {
+            self.placeholder = placeholder;
+            cx.notify();
+        }
+    }
+
+    /// The placeholder while it shows.
+    fn shown_placeholder(&self) -> Option<SharedString> {
+        self.placeholder.clone().filter(|_| self.text.is_empty())
     }
 
     /// Whether the text is in error: a red border (`aria-invalid`).
@@ -286,8 +308,7 @@ impl TextInput {
     /// becomes a space.
     fn paste(&mut self, _: &Paste, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-            let text = text.replace("\r\n", " ").replace(['\r', '\n', '\t'], " ");
-            self.replace(self.selected.clone(), &text, cx);
+            self.replace(self.selected.clone(), &one_line(&text), cx);
         }
     }
 
@@ -351,6 +372,11 @@ impl TextInput {
     fn range_from_utf16(&self, range: &Range<usize>) -> Range<usize> {
         self.offset_from_utf16(range.start)..self.offset_from_utf16(range.end)
     }
+}
+
+/// `text` as a [`TextInput`] holds it: each line break or tab is a space.
+pub fn one_line(text: &str) -> String {
+    text.replace("\r\n", " ").replace(['\r', '\n', '\t'], " ")
 }
 
 impl EventEmitter<TextInputEvent> for TextInput {}
@@ -492,6 +518,9 @@ impl Render for TextInput {
             .role(gpui::Role::TextInput)
             .when_some(self.label.clone(), |el, label| el.aria_label(label))
             .aria_value(SharedString::from(self.text.clone()))
+            .when_some(self.placeholder.clone(), |el, text| {
+                el.aria_placeholder(text)
+            })
             .key_context(TEXT_INPUT_CONTEXT)
             .track_focus(&self.focus)
             .relative()
@@ -530,6 +559,12 @@ impl Render for TextInput {
                     .flex_1()
                     .min_w_0()
                     .overflow_hidden()
+                    .when_some(
+                        self.selector.clone().zip(self.shown_placeholder()),
+                        |el, (selector, text)| {
+                            el.debug_selector(move || format!("{selector}-placeholder: {text}"))
+                        },
+                    )
                     .child(TextLine { input: cx.entity() }),
             )
             .when(ring, |el| el.child(focus_ring(radius::MD)))
@@ -543,6 +578,9 @@ struct TextLine {
 
 struct LinePaint {
     line: ShapedLine,
+    /// Drawn in place of an empty line. Kept apart from it, so the mouse and
+    /// the caret still work on the text.
+    placeholder: Option<ShapedLine>,
     caret: Option<PaintQuad>,
     selection: Option<PaintQuad>,
     /// How far the line is shifted left to keep the caret in view.
@@ -625,6 +663,19 @@ impl Element for TextLine {
             &runs,
             None,
         );
+        let placeholder = input.shown_placeholder().map(|text| {
+            let run = TextRun {
+                len: text.len(),
+                font: style.font(),
+                color: color::TEXT_DIM.into(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            window
+                .text_system()
+                .shape_line(text, font_size, &[run], None)
+        });
         // Keep the caret inside the box when the text is wider than it.
         let caret_x = line.x_for_index(input.caret());
         let scroll = (caret_x + px(2.) - bounds.size.width).max(px(0.));
@@ -653,6 +704,7 @@ impl Element for TextLine {
         };
         Some(LinePaint {
             line,
+            placeholder,
             caret,
             selection,
             scroll,
@@ -683,7 +735,9 @@ impl Element for TextLine {
         }
         let origin = point(bounds.left() - paint.scroll, bounds.top());
         paint
-            .line
+            .placeholder
+            .as_ref()
+            .unwrap_or(&paint.line)
             .paint(
                 origin,
                 window.line_height(),
@@ -808,5 +862,41 @@ mod tests {
         cx.write_to_clipboard(ClipboardItem::new_string("Side\tA\r\nSide B\n".to_owned()));
         cx.simulate_keystrokes("ctrl-v");
         assert_eq!(text(&input, cx), "Side A Side B ");
+    }
+
+    #[gpui::test]
+    fn the_placeholder_shows_only_while_the_input_is_empty_and_is_never_its_text(
+        cx: &mut TestAppContext,
+    ) {
+        let (input, changes, cx) = input_with(cx, "");
+        input.update(cx, |input, cx| {
+            input.selector = Some("title".into());
+            input.set_placeholder("03 denim\nheart.wav", cx);
+        });
+        let shown = |cx: &mut VisualTestContext| {
+            cx.run_until_parked();
+            cx.debug_bounds("title-placeholder: 03 denim heart.wav")
+                .is_some()
+        };
+        assert!(shown(cx), "on one line");
+        assert_eq!(text(&input, cx), "");
+        assert_eq!(changes.get(), 0);
+
+        // Nothing in it can be clicked, selected or copied.
+        cx.simulate_click(point(px(60.), px(22.)), gpui::Modifiers::none());
+        cx.simulate_keystrokes("ctrl-a ctrl-c end");
+        assert!(cx.read_from_clipboard().is_none());
+
+        cx.simulate_input("D");
+        assert_eq!(text(&input, cx), "D");
+        assert!(!shown(cx));
+        cx.simulate_keystrokes("backspace");
+        assert!(shown(cx), "back once the text is cleared");
+    }
+
+    #[gpui::test]
+    fn text_it_starts_with_is_put_on_one_line(cx: &mut TestAppContext) {
+        let (input, _, cx) = input_with(cx, "Side\tA\r\nSide B");
+        assert_eq!(text(&input, cx), "Side A Side B");
     }
 }

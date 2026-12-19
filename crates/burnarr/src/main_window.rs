@@ -10,6 +10,7 @@ mod properties;
 mod settings;
 #[cfg(test)]
 mod test_support;
+mod track_details;
 mod update;
 
 pub use burn::BurnSetup;
@@ -55,8 +56,8 @@ actions!(
     ]
 );
 
-/// The main window's keyboard shortcuts. Space, Enter and F2 are left
-/// unbound on purpose: they do nothing in the MVP.
+/// The main window's keyboard shortcuts. Space is left unbound on purpose:
+/// it does nothing in the MVP.
 pub fn bind_keys(cx: &mut App) {
     let list = Some("MainWindow");
     let bindings = [
@@ -80,6 +81,7 @@ pub fn bind_keys(cx: &mut App) {
     project_file::bind_keys(cx);
     settings::bind_keys(cx);
     properties::bind_keys(cx);
+    track_details::bind_keys(cx);
     menus::bind_keys(cx);
 }
 
@@ -160,6 +162,8 @@ pub struct MainWindow {
     settings_dialog: Option<Entity<crate::settings_dialog::SettingsDialog>>,
     /// The Project properties dialog, while it's open.
     properties_dialog: Option<Entity<crate::properties_dialog::PropertiesDialog>>,
+    /// The Track details dialog, while it's open.
+    track_details_dialog: Option<Entity<crate::track_details_dialog::TrackDetailsDialog>>,
     updates: update::UpdateChecks,
     /// An Update found at startup, waiting for the open modal to close.
     pending_update: Option<burnarr_update::Release>,
@@ -207,6 +211,7 @@ impl MainWindow {
             settings_io,
             settings_dialog: None,
             properties_dialog: None,
+            track_details_dialog: None,
             updates: update::UpdateChecks::system(),
             pending_update: None,
             _activation: activation,
@@ -332,8 +337,15 @@ impl MainWindow {
             }))
     }
 
-    /// A row clicked with or without Ctrl or Shift.
-    fn click_row(&mut self, id: TrackId, event: &ClickEvent, cx: &mut Context<Self>) {
+    /// A row clicked with or without Ctrl or Shift. A plain double-click
+    /// opens Track details.
+    fn click_row(
+        &mut self,
+        id: TrackId,
+        event: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let modifiers = event.modifiers();
         if modifiers.shift {
             self.selection.extend_to(&self.order(), id);
@@ -341,6 +353,9 @@ impl MainWindow {
             self.selection.toggle(id);
         } else {
             self.selection.click(id);
+            if event.click_count() == 2 {
+                self.open_track_details(window, cx);
+            }
         }
         self.keyboard_focus = false;
         cx.notify();
@@ -692,6 +707,7 @@ impl Render for MainWindow {
             .children(self.about.clone())
             .children(self.settings_dialog.clone())
             .children(self.properties_dialog.clone())
+            .children(self.track_details_dialog.clone())
             .children(self.burn_dialog.clone())
     }
 }
@@ -1316,8 +1332,8 @@ impl MainWindow {
                         .border_color(focus::COLOR),
                 )
             })
-            .on_click(cx.listener(move |this, event: &ClickEvent, _window, cx| {
-                this.click_row(id, event, cx)
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                this.click_row(id, event, window, cx)
             }))
             .on_mouse_down(
                 MouseButton::Right,
@@ -1956,10 +1972,10 @@ mod tests {
     }
 
     #[gpui::test]
-    fn space_enter_and_f2_do_nothing(cx: &mut TestAppContext) {
+    fn space_does_nothing(cx: &mut TestAppContext) {
         let (view, cx) = with_tracks(cx, 3);
         click_row(cx, 1, Modifiers::none());
-        cx.simulate_keystrokes("space enter f2");
+        cx.simulate_keystrokes("space");
         assert_eq!(order(&view, cx), [1, 2, 3]);
         assert_eq!(selected(&view, cx), [2]);
     }

@@ -1,0 +1,398 @@
+//! Edit › Track details…, the track context menu's, F2, Enter and a
+//! double-click on a row: the Track details dialog, and setting what it
+//! applies.
+
+use gpui::{App, Context, Focusable, KeyBinding, Window, actions, prelude::*};
+
+use crate::track_details_dialog::{TrackDetailsDialog, TrackDetailsEvent, TrackTexts};
+
+use super::MainWindow;
+
+actions!(
+    burnarr,
+    [
+        /// Edit › Track details…, F2 and Enter.
+        OpenTrackDetails,
+    ]
+);
+
+/// F2 and Enter open Track details. Bound to the main window's context, so a
+/// modal leaves them inert.
+pub fn bind_keys(cx: &mut App) {
+    let main = Some("MainWindow");
+    cx.bind_keys([
+        KeyBinding::new("enter", OpenTrackDetails, main),
+        KeyBinding::new("f2", OpenTrackDetails, main),
+    ]);
+}
+
+impl MainWindow {
+    /// Opens the Track details dialog on the selected track with its title
+    /// focused, unless it's off. Closing it gives focus back to the window,
+    /// whose focused row hasn't changed.
+    pub(super) fn open_track_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let selected = self.selection();
+        if self.modal_open(window) || self.project.details_blocked(&selected).is_some() {
+            return;
+        }
+        let Some(track) = self
+            .project
+            .tracks()
+            .iter()
+            .find(|track| selected.contains(&track.id()))
+        else {
+            return;
+        };
+        let (id, texts) = (track.id(), TrackTexts::of(&self.project, track));
+        let dialog = cx.new(|cx| TrackDetailsDialog::new(id, texts, window, cx));
+        cx.subscribe_in(&dialog, window, |this, dialog, event, window, cx| {
+            if let TrackDetailsEvent::Apply(details) = event {
+                let id = dialog.read(cx).track();
+                this.project.set_track_title(id, details.title.clone());
+                this.project.set_track_artist(id, details.artist.clone());
+            }
+            this.track_details_dialog = None;
+            window.focus(&this.focus, cx);
+            cx.notify();
+        })
+        .detach();
+        window.focus(&dialog.focus_handle(cx), cx);
+        self.track_details_dialog = Some(dialog);
+        cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::path::PathBuf;
+    use std::rc::Rc;
+
+    use burnarr_project::{Length, ReadError, ReadState, TrackInfo};
+    use gpui::{
+        Entity, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Task, TestAppContext,
+        VisualTestContext,
+    };
+
+    use super::super::test_support::{click, leak, open_window_with, shown};
+    use super::super::{MainWindow, TrackIo};
+
+    /// What reading each file finds, by file name. A file not in it is never
+    /// read.
+    type Reads = Rc<RefCell<Vec<(&'static str, ReadState)>>>;
+
+    fn tagged(title: Option<&str>, artist: Option<&str>) -> ReadState {
+        ReadState::Ready(TrackInfo {
+            title: title.map(str::to_owned),
+            artist: artist.map(str::to_owned),
+            length: Length::new(200 * 44_100, 44_100),
+            channels: 2,
+        })
+    }
+
+    /// Opens the window, active as it is while the user types, with one
+    /// track per entry of `files`, read as it says, and the first selected.
+    fn open<'a>(
+        cx: &'a mut TestAppContext,
+        files: &[(&'static str, Option<ReadState>)],
+    ) -> (Entity<MainWindow>, Reads, &'a mut VisualTestContext) {
+        let paths: Vec<PathBuf> = files
+            .iter()
+            .map(|(name, _)| PathBuf::from(format!("D:/{name}")))
+            .collect();
+        let reads: Reads = Rc::new(RefCell::new(
+            files
+                .iter()
+                .filter_map(|(name, state)| Some((*name, state.clone()?)))
+                .collect(),
+        ));
+        let lookup = reads.clone();
+        let io = TrackIo {
+            pick_tracks: Rc::new(move |_, _| Task::ready(Some(paths.clone()))),
+            pick_folder: Rc::new(|_, _| Task::ready(None)),
+            read_track: Rc::new(move |path, cx| {
+                let found = lookup
+                    .borrow()
+                    .iter()
+                    .find(|(name, _)| path.ends_with(name))
+                    .map(|(_, state)| state.clone());
+                match found {
+                    Some(state) => Task::ready(state),
+                    None => cx.background_executor().spawn(std::future::pending()),
+                }
+            }),
+        };
+        let (view, cx) = open_window_with(cx, io, |window| window);
+        cx.deactivate_window();
+        cx.update(|window, _| window.activate_window());
+        cx.simulate_keystrokes("ctrl-o");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("home");
+        view.update(cx, |this, _| this.project.mark_saved());
+        (view, reads, cx)
+    }
+
+    /// Three tracks with neither tags nor anything typed.
+    fn three(cx: &mut TestAppContext) -> (Entity<MainWindow>, Reads, &mut VisualTestContext) {
+        let plain = || Some(tagged(None, None));
+        open(
+            cx,
+            &[("1.wav", plain()), ("2.wav", plain()), ("3.wav", plain())],
+        )
+    }
+
+    /// The selected rows' numbers.
+    fn selected(view: &Entity<MainWindow>, cx: &mut VisualTestContext) -> Vec<usize> {
+        view.read_with(cx, |this, _| {
+            let order = this.order();
+            let place = |id| order.iter().position(|o| *o == id).unwrap() + 1;
+            this.selection().into_iter().map(place).collect()
+        })
+    }
+
+    /// Row `ix`'s Track title and Track artist, as the list shows them.
+    fn row(
+        view: &Entity<MainWindow>,
+        cx: &mut VisualTestContext,
+        ix: usize,
+    ) -> (String, Option<String>) {
+        view.read_with(cx, |this, _| {
+            let track = &this.project().tracks()[ix];
+            let artist = this.project().track_artist(track);
+            (track.title().to_owned(), artist.map(str::to_owned))
+        })
+    }
+
+    fn changed(view: &Entity<MainWindow>, cx: &mut VisualTestContext) -> bool {
+        view.read_with(cx, |this, _| this.project().is_changed())
+    }
+
+    /// Clicks row `ix` as the `count`th click of a run in one place.
+    fn nth_click(cx: &mut VisualTestContext, ix: usize, count: usize, modifiers: Modifiers) {
+        let row = cx.debug_bounds(leak(format!("track-row-{ix}"))).unwrap();
+        cx.simulate_event(MouseDownEvent {
+            position: row.center(),
+            modifiers,
+            button: MouseButton::Left,
+            click_count: count,
+            first_mouse: false,
+        });
+        cx.simulate_event(MouseUpEvent {
+            position: row.center(),
+            modifiers,
+            button: MouseButton::Left,
+            click_count: count,
+        });
+        cx.run_until_parked();
+    }
+
+    fn double_click(cx: &mut VisualTestContext, ix: usize, modifiers: Modifiers) {
+        nth_click(cx, ix, 1, modifiers);
+        nth_click(cx, ix, 2, modifiers);
+    }
+
+    fn right_click(cx: &mut VisualTestContext, ix: usize) {
+        let row = cx.debug_bounds(leak(format!("track-row-{ix}"))).unwrap();
+        cx.simulate_mouse_down(row.center(), MouseButton::Right, Modifiers::none());
+        cx.simulate_mouse_up(row.center(), MouseButton::Right, Modifiers::none());
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn f2_enter_double_click_and_both_menus_open_it(cx: &mut TestAppContext) {
+        let (view, _, cx) = three(cx);
+        let close = |cx: &mut VisualTestContext, how: &str| {
+            assert!(shown(cx, "track-details-dialog"), "{how}");
+            cx.simulate_keystrokes("escape");
+            assert!(!shown(cx, "track-details-dialog"));
+        };
+        cx.simulate_keystrokes("f2");
+        close(cx, "F2");
+        cx.simulate_keystrokes("enter");
+        close(cx, "Enter");
+        double_click(cx, 1, Modifiers::none());
+        assert_eq!(selected(&view, cx), [2]);
+        close(cx, "double-click");
+        click(cx, "menu-Edit");
+        click(cx, "menu-item-Track details…");
+        close(cx, "Edit menu");
+        right_click(cx, 2);
+        click(cx, "menu-item-Track details…");
+        assert_eq!(selected(&view, cx), [3]);
+        close(cx, "context menu");
+    }
+
+    #[gpui::test]
+    fn a_double_click_among_several_selected_rows_edits_the_one_clicked(cx: &mut TestAppContext) {
+        let (view, _, cx) = three(cx);
+        cx.simulate_keystrokes("ctrl-a");
+        double_click(cx, 1, Modifiers::none());
+        assert!(shown(cx, "track-details-dialog"));
+        assert_eq!(selected(&view, cx), [2]);
+    }
+
+    #[gpui::test]
+    fn clicks_with_ctrl_or_shift_and_drags_still_only_select_and_move(cx: &mut TestAppContext) {
+        let (view, _, cx) = three(cx);
+        double_click(cx, 1, Modifiers::control());
+        assert!(!shown(cx, "track-details-dialog"));
+        assert_eq!(selected(&view, cx), [1], "toggled on, then off");
+        double_click(cx, 2, Modifiers::shift());
+        assert!(!shown(cx, "track-details-dialog"));
+        assert_eq!(selected(&view, cx), [2, 3], "from the last click");
+
+        // A click, then a press that turns into a drag.
+        nth_click(cx, 0, 1, Modifiers::none());
+        let first = cx.debug_bounds("track-row-0").unwrap();
+        let last = cx.debug_bounds("track-row-2").unwrap();
+        let end = last.bottom_left() + gpui::point(gpui::px(40.), gpui::px(-4.));
+        cx.simulate_event(MouseDownEvent {
+            position: first.center(),
+            modifiers: Modifiers::none(),
+            button: MouseButton::Left,
+            click_count: 2,
+            first_mouse: false,
+        });
+        for to in [
+            first.center() + gpui::point(gpui::px(0.), gpui::px(8.)),
+            end,
+        ] {
+            cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+        }
+        cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+        assert!(!shown(cx, "track-details-dialog"));
+        assert_eq!(selected(&view, cx), [3], "moved to the end");
+    }
+
+    #[gpui::test]
+    fn it_doesnt_open_while_a_modal_is_open(cx: &mut TestAppContext) {
+        let (_view, _, cx) = three(cx);
+        cx.simulate_keystrokes("ctrl-,");
+        assert!(shown(cx, "settings-dialog"));
+        cx.simulate_keystrokes("f2 enter");
+        double_click(cx, 0, Modifiers::none());
+        assert!(!shown(cx, "track-details-dialog"));
+        assert!(shown(cx, "settings-dialog"));
+    }
+
+    #[gpui::test]
+    fn it_makes_the_rest_of_the_app_inert(cx: &mut TestAppContext) {
+        let (view, _, cx) = three(cx);
+        cx.simulate_keystrokes("f2 ctrl-p ctrl-, ctrl-b alt-e");
+        assert!(shown(cx, "track-details-dialog"));
+        for other in ["properties-dialog", "settings-dialog", "menu-open-Edit"] {
+            assert!(!shown(cx, other), "{other}");
+        }
+        cx.simulate_keystrokes("down delete");
+        assert_eq!(selected(&view, cx), [1]);
+        assert_eq!(view.read_with(cx, |this, _| this.order().len()), 3);
+    }
+
+    /// Whether F2 and the Edit menu's item open the dialog, and the reason
+    /// the menu shows if not.
+    fn off(cx: &mut VisualTestContext) -> bool {
+        cx.simulate_keystrokes("f2 enter");
+        let keys = shown(cx, "track-details-dialog");
+        click(cx, "menu-Edit");
+        let reason = shown(cx, "menu-reason-Track details…");
+        cx.simulate_keystrokes("escape");
+        assert!(keys != reason, "off in the menu and for the keys alike");
+        reason
+    }
+
+    #[gpui::test]
+    fn it_is_off_for_no_track_several_tracks_and_a_reading_one(cx: &mut TestAppContext) {
+        let (view, _, cx) = open(cx, &[("1.wav", Some(tagged(None, None))), ("2.wav", None)]);
+        let reason = |cx: &mut VisualTestContext| {
+            view.read_with(cx, |this, _| {
+                let blocked = this.project().details_blocked(&this.selection());
+                blocked.map(|reason| reason.to_string())
+            })
+        };
+        cx.simulate_keystrokes("ctrl-a");
+        assert!(off(cx), "several");
+        assert_eq!(reason(cx).as_deref(), Some("Select one track to edit"));
+        cx.simulate_keystrokes("end");
+        assert!(off(cx), "reading");
+        assert_eq!(reason(cx).as_deref(), Some("Still reading this track"));
+        double_click(cx, 1, Modifiers::none());
+        assert!(!shown(cx, "track-details-dialog"), "reading");
+        cx.simulate_keystrokes("ctrl-space");
+        assert!(selected(&view, cx).is_empty());
+        assert!(off(cx), "none");
+        assert_eq!(reason(cx).as_deref(), Some("Select one track to edit"));
+    }
+
+    #[gpui::test]
+    fn an_error_row_can_be_edited(cx: &mut TestAppContext) {
+        let missing = ReadState::Error(ReadError::Missing);
+        let (view, _, cx) = open(cx, &[("gone.wav", Some(missing))]);
+        cx.simulate_keystrokes("f2");
+        cx.simulate_input("Denim Heart");
+        cx.simulate_keystrokes("enter");
+        assert_eq!(row(&view, cx, 0), ("Denim Heart".to_owned(), None));
+    }
+
+    #[gpui::test]
+    fn apply_sets_the_title_and_artist_and_the_list_shows_them(cx: &mut TestAppContext) {
+        let (view, _, cx) = three(cx);
+        cx.simulate_keystrokes("f2");
+        cx.simulate_input("  Denim Heart ");
+        cx.simulate_keystrokes("tab");
+        cx.simulate_input("Polaroid Sun");
+        click(cx, "track-details-apply");
+
+        assert!(!shown(cx, "track-details-dialog"));
+        assert_eq!(
+            row(&view, cx, 0),
+            ("Denim Heart".to_owned(), Some("Polaroid Sun".to_owned()))
+        );
+        assert!(shown(cx, "track-artist-0: Polaroid Sun"));
+        assert_eq!(row(&view, cx, 1), ("2.wav".to_owned(), None));
+        assert!(changed(&view, cx));
+
+        view.update(cx, |this, _| this.project.mark_saved());
+        cx.simulate_keystrokes("f2 enter");
+        assert!(!shown(cx, "track-details-dialog"));
+        assert_eq!(row(&view, cx, 0).0, "Denim Heart", "it opened with it");
+        assert!(!changed(&view, cx), "nothing changed");
+    }
+
+    #[gpui::test]
+    fn cancel_and_escape_change_nothing(cx: &mut TestAppContext) {
+        let (view, _, cx) = three(cx);
+        cx.simulate_keystrokes("f2");
+        cx.simulate_input("Denim Heart");
+        click(cx, "track-details-cancel");
+        assert!(!shown(cx, "track-details-dialog"));
+        cx.simulate_keystrokes("f2");
+        cx.simulate_input("Denim Heart");
+        cx.simulate_keystrokes("escape");
+        assert!(!shown(cx, "track-details-dialog"));
+        assert_eq!(row(&view, cx, 0), ("1.wav".to_owned(), None));
+        assert!(!changed(&view, cx));
+    }
+
+    #[gpui::test]
+    fn focus_goes_back_to_the_same_row_so_the_keys_carry_on_from_it(cx: &mut TestAppContext) {
+        let (view, _, cx) = three(cx);
+        cx.simulate_keystrokes("f2");
+        cx.simulate_input("One");
+        cx.simulate_keystrokes("enter down f2");
+        assert!(shown(cx, "track-details-dialog"));
+        cx.simulate_input("Two");
+        cx.simulate_keystrokes("enter");
+        assert_eq!(row(&view, cx, 0).0, "One");
+        assert_eq!(row(&view, cx, 1).0, "Two");
+
+        cx.simulate_keystrokes("f2 escape");
+        assert_eq!(selected(&view, cx), [2]);
+        cx.simulate_keystrokes("down");
+        assert_eq!(selected(&view, cx), [3]);
+        right_click(cx, 0);
+        click(cx, "menu-item-Track details…");
+        click(cx, "track-details-cancel");
+        cx.simulate_keystrokes("down");
+        assert_eq!(selected(&view, cx), [2], "from the context menu too");
+    }
+}

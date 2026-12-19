@@ -125,6 +125,14 @@ impl Track {
             .unwrap_or_default()
     }
 
+    /// The file's name, without its folder or extension.
+    pub fn file_stem(&self) -> &str {
+        self.path
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+    }
+
     /// The length once known.
     pub fn length(&self) -> Option<Length> {
         match &self.read_state {
@@ -333,6 +341,25 @@ impl std::fmt::Display for MoveBlocked {
     }
 }
 
+/// Why Track details is unavailable. Displays as the reason shown under the
+/// disabled menu item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DetailsBlocked {
+    /// No track is selected, or several are.
+    NotOneSelected,
+    /// The track's tags aren't known yet.
+    Reading,
+}
+
+impl std::fmt::Display for DetailsBlocked {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::NotOneSelected => "Select one track to edit",
+            Self::Reading => "Still reading this track",
+        })
+    }
+}
+
 /// An ordered list of tracks, a gap mode, and an optional Album title and
 /// Album artist.
 #[derive(Clone, Debug, Default)]
@@ -533,6 +560,18 @@ impl Project {
         })
     }
 
+    /// Why the `selected` tracks' title and artist can't be edited, if they
+    /// can't: one track at a time, once it has been read. An error row can.
+    pub fn details_blocked(&self, selected: &[TrackId]) -> Option<DetailsBlocked> {
+        let mut tracks = self.tracks.iter().filter(|t| selected.contains(&t.id));
+        match (tracks.next(), tracks.next()) {
+            (Some(track), None) => {
+                matches!(track.read_state, ReadState::Reading).then_some(DetailsBlocked::Reading)
+            }
+            _ => Some(DetailsBlocked::NotOneSelected),
+        }
+    }
+
     /// Removes the given tracks from the project (their files are left
     /// alone) and returns the index the first of them had, or `None` if none
     /// of them was in the project.
@@ -580,6 +619,33 @@ impl Project {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tracks_file_stem_is_its_files_name_without_folder_or_extension() {
+        let mut project = Project::new();
+        project.add(["D:/Mix/03 denim heart.v2.flac", "D:/Mix/untitled"].map(PathBuf::from));
+        let stems: Vec<&str> = project.tracks().iter().map(Track::file_stem).collect();
+        assert_eq!(stems, ["03 denim heart.v2", "untitled"]);
+    }
+
+    #[test]
+    fn track_details_need_one_track_that_has_been_read() {
+        let mut project = Project::new();
+        let ids = project.add(["D:/1.wav", "D:/2.wav"].map(PathBuf::from));
+        project.set_read_state(ids[1], ReadState::Error(ReadError::Missing));
+        let reason = |selected: &[TrackId]| {
+            project
+                .details_blocked(selected)
+                .map(|reason| reason.to_string())
+        };
+        assert_eq!(reason(&[]).as_deref(), Some("Select one track to edit"));
+        assert_eq!(reason(&ids).as_deref(), Some("Select one track to edit"));
+        assert_eq!(
+            reason(&ids[..1]).as_deref(),
+            Some("Still reading this track")
+        );
+        assert_eq!(reason(&ids[1..]), None, "an error row can be edited");
+    }
 
     fn paths(project: &Project) -> Vec<&str> {
         project
