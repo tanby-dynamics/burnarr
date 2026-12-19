@@ -231,7 +231,7 @@ Backs: FakeDrive `failing_at` in `a_drive_failure_mid_write_ruins_the_disc`, `a_
 
 ### HW-18 Close during Converting
 
-No disc is written, so any blank disc will do. Open `slow to convert.burn`, change the gap mode to 2-second gaps in Project properties (Ctrl+P; so there are unsaved changes), Burn, and close the window (×, or Alt+F4) while the dialog says "Converting track N of 8", whichever track it's on. If "Stop burning and close?" appears, Converting had already ended: choose **Keep burning**, because the drive already has the disc, and repeat the step with another blank.
+No disc is written, so any blank disc will do. Open `slow to convert.burn`, change the gap mode to 2-second gaps in Project properties (Ctrl+P; so there are unsaved changes), Burn, and close the window (×, or Alt+F4) while the dialog says "Converting track N of 8", whichever track it's on. If "Stop burning and close?" appears, Converting had already ended: choose **Keep burning**, because the drive already has the disc and stopping would ruin it. Let the burn finish (it makes a silent disc), then repeat the step with another blank.
 
 Expected: no "Stop burning and close?" confirm. The dialog goes back to setup and the "Save changes to slow to convert?" prompt appears; Don't save closes burnarr. `%TEMP%\burnarr` holds no cache folder afterwards, and the disc still reads READY.
 
@@ -249,7 +249,7 @@ Backs: `the_machine_stays_awake_from_burn_until_the_result`, FakeDrive `cancel_w
 
 ### HW-20 Close while writing (CD-RW)
 
-Erased CD-RW in. Burn, and close the window while "Writing track 1 of 8".
+Erased CD-RW in. Burn `full length.burn`, and close the window while "Writing track 1 of 8".
 
 Expected: the confirm "Stop burning and close?", "This CD-R will be unusable.", with **Stop and close** and **Keep burning**. Keep burning carries on. Close again and choose Stop and close: the close button dims, the dialog shows "Stopping", and burnarr exits once the drive lets go (after any save prompt). The next launch shows no interrupted-burn alert; the CD-RW reads NOT BLANK and `ExclusiveAccessOwner` is empty.
 
@@ -257,7 +257,7 @@ Backs: FakeDrive `closing_while_writing_asks_and_keep_burning_carries_on`, `stop
 
 ### HW-21 Shut down anyway while writing (CD-RW)
 
-Save your work elsewhere first. Erased CD-RW in. Burn, and while Writing choose Start › Shut down, then **Shut down anyway** on Windows' closing-apps screen.
+Save your work elsewhere first. Erased CD-RW in. Burn `full length.burn`, and while Writing choose Start › Shut down, then **Shut down anyway** on Windows' closing-apps screen.
 
 Expected: burnarr is gone within a few seconds and Windows shuts down. After starting the machine and burnarr again, the main window shows "The last burn was interrupted · that CD-R can't be used", "If drive H: stays busy, eject the disc." until dismissed; `%TEMP%\burnarr` is empty. The drive may need ejecting before the CD-RW reads NOT BLANK. Signing out instead of shutting down behaves the same (full run, optional).
 
@@ -265,7 +265,7 @@ Backs: FakeDrive `a_session_that_ends_mid_write_cancels_the_burn`, `a_session_en
 
 ### HW-22 Kill burnarr mid-write (CD-RW)
 
-Erased CD-RW in. Burn, and while Writing end burnarr in Task Manager (End task).
+Erased CD-RW in. Burn `full length.burn`, and while Writing end burnarr in Task Manager (End task).
 
 Expected: start burnarr again: the interrupted-burn alert shows (a kill and a forced shutdown leave the same marker). Open the Burn dialog while the drive is still finishing: `disc-info` reads `0xc0aa0207`, the card has a BUSY badge, "In use", and the footer says "Drive H: is still finishing an earlier job · if it stays busy, eject the disc". Eject the disc and put it back: the BUSY badge clears (NOT BLANK).
 

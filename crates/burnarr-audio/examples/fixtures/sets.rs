@@ -15,7 +15,7 @@ pub enum Sound {
     Silence,
 }
 
-/// One track's file: where it sits in the tone and how it's stored.
+/// One track's file: where it sits in its set and how it's stored.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Piece {
     /// The file's path, relative to the output folder.
@@ -23,7 +23,7 @@ pub struct Piece {
     pub format: Format,
     pub sound: Sound,
     pub sample_rate: u32,
-    /// Where the piece starts in the tone, in seconds.
+    /// Where the piece starts in its set's audio, in seconds.
     pub start_seconds: u32,
     pub seconds: u32,
 }

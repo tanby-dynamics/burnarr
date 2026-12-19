@@ -53,8 +53,8 @@ fn wav(piece: &Piece, out: &mut impl Write) -> io::Result<()> {
 const BLOCK: usize = 4096;
 
 /// A 16-bit stereo FLAC with every subframe stored verbatim, or as one
-/// value when its samples are all the same (silence): hardly any
-/// compression, but nothing to get wrong, and any decoder reads it.
+/// value when its samples are all the same: silence takes almost no space,
+/// the tone isn't compressed, and any decoder reads both.
 fn flac(piece: &Piece, out: &mut impl Write) -> io::Result<()> {
     let total = piece.frames();
     out.write_all(b"fLaC")?;
