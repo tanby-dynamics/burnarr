@@ -37,8 +37,9 @@ Steps, setup and expected results: [docs/testing/hardware-burn-checklist.md](htt
 - [ ] HW-10 Gapless tone burn (**Smoke**)
 - [ ] HW-11 2-second-gap tone burn, with shutdown blocked
 - [ ] HW-12 Full-length burn, with a second burnarr and `powercfg`
-- [ ] HW-23 Gapless tone burn with an Album title (**Smoke**)
-- [ ] HW-24 The Album title in a CD-Text player (name the player, or say it wasn't done)
+- [ ] HW-23 Gapless tone burn with titles and artists (**Smoke**)
+- [ ] HW-25 Write CD-Text unticked (CD-RW)
+- [ ] HW-24 The titles and artists in a CD-Text player (name the player, or say it wasn't done)
 
 ## NOT BLANK
 

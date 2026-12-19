@@ -125,6 +125,14 @@ impl Track {
             .unwrap_or_default()
     }
 
+    /// The file's name, without its folder or extension.
+    pub fn file_stem(&self) -> &str {
+        self.path
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+    }
+
     /// The length once known.
     pub fn length(&self) -> Option<Length> {
         match &self.read_state {
