@@ -1,10 +1,8 @@
 use std::path::PathBuf;
 
-use burnarr_project::{
-    AdaptedText, AlbumTitle, Artist, BurnBlocked, DiscLayout, Project, TrackId, layout,
-};
+use burnarr_project::{AdaptedText, BurnBlocked, DiscLayout, Project, TrackId, layout};
 
-use crate::cd_text::{CdText, DiscText, Names};
+use crate::cd_text::{CdText, DiscText, TitleAndArtist};
 
 /// The project as it was when Burn was pressed: the burn works from this,
 /// never from the live project.
@@ -59,9 +57,8 @@ impl BurnSnapshot {
         &self.layout
     }
 
-    /// The project's titles and artists as CD-Text. `None` when it has only
-    /// its files' names to go by: no Album title, no Album artist, and no
-    /// track with a typed or tagged title or artist.
+    /// The project's titles and artists as CD-Text, if it
+    /// [has any](Project::has_cd_text).
     pub fn cd_text(&self) -> Option<&CdText> {
         self.cd_text.as_ref()
     }
@@ -81,41 +78,35 @@ impl BurnSnapshot {
 /// tracks, so encoding can't fail; should it ever, the burn goes ahead
 /// without.
 fn cd_text(project: &Project) -> Option<CdText> {
-    let tracks = project.tracks();
-    let has_names = project.album_title().is_some()
-        || project.album_artist().is_some()
-        || tracks
-            .iter()
-            .any(|track| !track.title_is_file_name() || track.own_artist().is_some());
-    if !has_names {
+    if !project.has_cd_text() {
         return None;
     }
-    let names = |title: Option<&str>, artist: Option<&str>| Names {
-        title: AdaptedText::adapt(title.unwrap_or_default()),
-        artist: AdaptedText::adapt(artist.unwrap_or_default()),
-    };
     let disc = DiscText {
-        album: names(
-            project.album_title().map(AlbumTitle::as_str),
-            project.album_artist().map(Artist::as_str),
-        ),
-        tracks: tracks
+        album: TitleAndArtist {
+            title: project
+                .album_title()
+                .map(AdaptedText::from)
+                .unwrap_or_default(),
+            artist: project
+                .album_artist()
+                .map(AdaptedText::from)
+                .unwrap_or_default(),
+        },
+        tracks: project
+            .tracks()
             .iter()
-            .map(|track| {
-                let title = if track.title_is_file_name() {
-                    track.file_stem()
-                } else {
-                    track.title()
-                };
-                names(Some(title), project.track_artist(track))
+            .map(|track| TitleAndArtist {
+                title: AdaptedText::adapt(track.disc_title()),
+                artist: AdaptedText::adapt(project.track_artist(track).unwrap_or_default()),
             })
             .collect(),
     };
     CdText::encode(&disc).ok()
 }
+
 #[cfg(test)]
 mod tests {
-    use burnarr_project::{Length, ReadState, TrackInfo, TrackTitle};
+    use burnarr_project::{AlbumTitle, Artist, Length, ReadState, TrackInfo, TrackTitle};
 
     use super::*;
     use crate::cd_text;

@@ -22,7 +22,7 @@ const SYMBOLS_PER_PACK: usize = 24;
 /// A title and an artist, each blank when there is none: the album's, or one
 /// track's. As [`AdaptedText`] to encode, or as `String`s when read.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Names<T = AdaptedText> {
+pub struct TitleAndArtist<T = AdaptedText> {
     pub title: T,
     pub artist: T,
 }
@@ -31,8 +31,8 @@ pub struct Names<T = AdaptedText> {
 /// track's, in track order from track 1.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DiscText<T = AdaptedText> {
-    pub album: Names<T>,
-    pub tracks: Vec<Names<T>>,
+    pub album: TitleAndArtist<T>,
+    pub tracks: Vec<TitleAndArtist<T>>,
 }
 
 /// The CD-Text to burn: block 0's packs, in order.
@@ -59,11 +59,11 @@ impl CdText {
         if !(1..=MAX_TRACKS).contains(&tracks) {
             return Err(CdTextError::Tracks(tracks));
         }
-        let names = || std::iter::once(&disc.album).chain(&disc.tracks);
+        let texts = || std::iter::once(&disc.album).chain(&disc.tracks);
         let mut types: Vec<(u8, Vec<Vec<u8>>)> =
-            vec![(TITLE, names().map(|n| latin_1(&n.title)).collect())];
-        if names().any(|n| !n.artist.is_blank()) {
-            types.push((PERFORMER, names().map(|n| latin_1(&n.artist)).collect()));
+            vec![(TITLE, texts().map(|t| latin_1(&t.title)).collect())];
+        if texts().any(|t| !t.artist.is_blank()) {
+            types.push((PERFORMER, texts().map(|t| latin_1(&t.artist)).collect()));
         }
         let shortened = fit(&mut types);
         let mut text = CdText {
@@ -207,13 +207,13 @@ pub fn read(packs: &[u8]) -> DiscText<String> {
         .min(MAX_TRACKS);
     titles.resize(tracks + 1, String::new());
     artists.resize(tracks + 1, String::new());
-    let mut names = titles
+    let mut texts = titles
         .into_iter()
         .zip(artists)
-        .map(|(title, artist)| Names { title, artist });
+        .map(|(title, artist)| TitleAndArtist { title, artist });
     DiscText {
-        album: names.next().unwrap_or_default(),
-        tracks: names.collect(),
+        album: texts.next().unwrap_or_default(),
+        tracks: texts.collect(),
     }
 }
 
@@ -411,14 +411,14 @@ mod tests {
     }
 
     /// A title and artist, adapted.
-    fn names(title: &str, artist: &str) -> Names {
-        Names {
+    fn pair(title: &str, artist: &str) -> TitleAndArtist {
+        TitleAndArtist {
             title: AdaptedText::adapt(title),
             artist: AdaptedText::adapt(artist),
         }
     }
 
-    fn disc(album: Names, tracks: &[Names]) -> DiscText {
+    fn disc(album: TitleAndArtist, tracks: &[TitleAndArtist]) -> DiscText {
         DiscText {
             album,
             tracks: tracks.to_vec(),
@@ -426,26 +426,26 @@ mod tests {
     }
 
     /// NIGHTCATS.CUE's titles and performers: the album has no performer.
-    fn nightcats_names() -> DiscText {
+    fn nightcats_disc() -> DiscText {
         disc(
-            names("Joyful Nights", ""),
+            pair("Joyful Nights", ""),
             &[
-                names("Song of Joy", "Felix and The Purrs"),
-                names("Humpty Dumpty", "Catwalk Beauties"),
-                names("Mee Owwww", "Mia Kitten"),
+                pair("Song of Joy", "Felix and The Purrs"),
+                pair("Humpty Dumpty", "Catwalk Beauties"),
+                pair("Mee Owwww", "Mia Kitten"),
             ],
         )
     }
 
     #[test]
     fn titles_then_performers_are_packed_as_cdrskin_wrote_them() {
-        let text = CdText::encode(&nightcats_names()).unwrap();
+        let text = CdText::encode(&nightcats_disc()).unwrap();
         assert_eq!(text.packs()[..10], nightcats()[..10]);
     }
 
     #[test]
     fn size_information_counts_titles_and_performers() {
-        let text = CdText::encode(&nightcats_names()).unwrap();
+        let text = CdText::encode(&nightcats_disc()).unwrap();
         assert_eq!(
             headers_and_text(&text)[10..],
             [
@@ -461,8 +461,8 @@ mod tests {
     #[test]
     fn without_artists_there_are_no_performer_packs() {
         let text = CdText::encode(&disc(
-            names("Joyful Nights", ""),
-            &[names("Song of Joy", ""), names("Humpty Dumpty", "東京")],
+            pair("Joyful Nights", ""),
+            &[pair("Song of Joy", ""), pair("Humpty Dumpty", "東京")],
         ))
         .unwrap();
         assert!(text.packs().iter().all(|p| p[0] != 0x81));
@@ -470,7 +470,7 @@ mod tests {
 
     #[test]
     fn an_album_artist_alone_gives_every_track_a_performer() {
-        let text = CdText::encode(&disc(names("", "Mia"), &[names("", ""), names("", "")]));
+        let text = CdText::encode(&disc(pair("", "Mia"), &[pair("", ""), pair("", "")]));
         assert_eq!(
             headers_and_text(&text.unwrap())[..2],
             [
@@ -517,7 +517,7 @@ mod tests {
 
     /// A disc of `tracks` tracks with only an album title.
     fn titled(title: &str, tracks: usize) -> DiscText {
-        disc(names(title, ""), &vec![names("", ""); tracks])
+        disc(pair(title, ""), &vec![pair("", ""); tracks])
     }
 
     #[test]
@@ -573,10 +573,10 @@ mod tests {
 
     #[test]
     fn the_longest_texts_are_shortened_until_the_block_holds_them() {
-        let long = names(&"t".repeat(80), &"a".repeat(80));
+        let long = pair(&"t".repeat(80), &"a".repeat(80));
         let mut tracks = vec![long; 99];
-        tracks[4] = names("Short", "Mia");
-        let text = CdText::encode(&disc(names("Album", "Various"), &tracks)).unwrap();
+        tracks[4] = pair("Short", "Mia");
+        let text = CdText::encode(&disc(pair("Album", "Various"), &tracks)).unwrap();
         assert!(text.is_shortened());
         // 98 long titles of n characters, their zeros, "Album" and "Short"
         // and their zeros: 98n + 110 bytes, and 98n + 110 of artists
@@ -598,10 +598,10 @@ mod tests {
     /// `last`, 2,880 + `last` characters and 100 zeros. 253 packs hold
     /// 3,036 bytes, so `last` can be 56.
     fn nearly_full(last: usize) -> DiscText {
-        let mut tracks = vec![names(&"x".repeat(80), ""); 36];
-        tracks.push(names(&"y".repeat(last), ""));
-        tracks.resize(99, names("", ""));
-        disc(names("", ""), &tracks)
+        let mut tracks = vec![pair(&"x".repeat(80), ""); 36];
+        tracks.push(pair(&"y".repeat(last), ""));
+        tracks.resize(99, pair("", ""));
+        disc(pair("", ""), &tracks)
     }
 
     #[test]
@@ -628,7 +628,7 @@ mod tests {
     #[test]
     fn a_shortened_text_doesnt_end_in_a_space() {
         let name = format!("{} {}", "t".repeat(13), "u".repeat(66));
-        let text = CdText::encode(&disc(names("", ""), &vec![names(&name, &name); 99])).unwrap();
+        let text = CdText::encode(&disc(pair("", ""), &vec![pair(&name, &name); 99])).unwrap();
         // 14 characters fit, the last of them the space.
         assert_eq!(texts(&text, 0x80)[1], "t".repeat(13));
     }
@@ -664,13 +664,13 @@ mod tests {
 
     /// A disc's titles and artists as `read` gives them.
     fn as_read(disc: &DiscText) -> DiscText<String> {
-        let names = |n: &Names| Names {
-            title: n.title.as_str().to_owned(),
-            artist: n.artist.as_str().to_owned(),
+        let read = |text: &TitleAndArtist| TitleAndArtist {
+            title: text.title.as_str().to_owned(),
+            artist: text.artist.as_str().to_owned(),
         };
         DiscText {
-            album: names(&disc.album),
-            tracks: disc.tracks.iter().map(names).collect(),
+            album: read(&disc.album),
+            tracks: disc.tracks.iter().map(read).collect(),
         }
     }
 
@@ -678,25 +678,25 @@ mod tests {
     fn a_discs_titles_and_artists_read_from_its_packs() {
         // With songwriters and catalogue numbers, which aren't read.
         let bytes = nightcats().concat();
-        assert_eq!(read(&bytes), as_read(&nightcats_names()));
+        assert_eq!(read(&bytes), as_read(&nightcats_disc()));
     }
 
     #[test]
     fn without_size_information_the_tracks_with_text_are_read() {
         let bytes = nightcats()[..10].concat();
-        assert_eq!(read(&bytes), as_read(&nightcats_names()));
+        assert_eq!(read(&bytes), as_read(&nightcats_disc()));
     }
 
     #[test]
     fn what_was_encoded_reads_back() {
-        let mut tracks = vec![names("", ""); 12];
-        tracks[0] = names("Café del Mar: the long and winding road", "Señor Müller");
-        tracks[6] = names(&"é".repeat(80), "");
+        let mut tracks = vec![pair("", ""); 12];
+        tracks[0] = pair("Café del Mar: the long and winding road", "Señor Müller");
+        tracks[6] = pair(&"é".repeat(80), "");
         for disc in [
-            disc(names("Road Trip '26", "Various"), &tracks),
-            disc(names("", ""), &tracks),
-            disc(names("Album title only", ""), &vec![names("", ""); 99]),
-            disc(names("", "Album artist only"), &[names("", "")]),
+            disc(pair("Road Trip '26", "Various"), &tracks),
+            disc(pair("", ""), &tracks),
+            disc(pair("Album title only", ""), &vec![pair("", ""); 99]),
+            disc(pair("", "Album artist only"), &[pair("", "")]),
         ] {
             let text = CdText::encode(&disc).unwrap();
             assert!(!text.is_shortened());
@@ -708,8 +708,8 @@ mod tests {
     fn a_full_block_reads_back() {
         let long = "x".repeat(80);
         let text = CdText::encode(&disc(
-            names("Album", "Various"),
-            &vec![names(&long, &long); 99],
+            pair("Album", "Various"),
+            &vec![pair(&long, &long); 99],
         ))
         .unwrap();
         let read = read(&text.packs().concat());

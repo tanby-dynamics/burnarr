@@ -210,11 +210,11 @@ It is off, with the reason in the menus, when no track or several are selected (
 | Body | The **Title** [field](components.md#form-controls), all of it selected, focused when the dialog opens, then the **Artist** field. Each starts with the text the user typed before, else the file's tag. With neither it's empty. An empty field shows what it falls back to as its placeholder: the tag, else the file's name for the title and the Album artist for the artist (nothing if there isn't one). |
 | Footer | **Cancel** (secondary), then **Apply** (primary). |
 
-**Apply**, or Enter in either field, sets both and closes the dialog; the list shows them at once. Clearing a field goes back to the tag or fallback. Text the same as the tag isn't stored as typed, so the track keeps following its file. It marks the project changed only if something changed. **Cancel** or Escape closes it and changes nothing. Either way focus goes back to the same row, so Enter, ↓, F2 moves on to the next track.
+**Apply**, or Enter in either field, sets both and closes the dialog; the list shows them at once. Clearing a field goes back to the tag or fallback. Text the same as the tag isn't stored as typed, so the track keeps following its file; text typed before the file was given that tag stays stored until it's changed. It marks the project changed only if something changed. **Cancel** or Escape closes it and changes nothing. Either way focus goes back to the same row, so Enter, ↓, F2 moves on to the next track.
 
 Typed text follows the Album title's rules, with the same field errors shown at the same times ([Project properties](#project-properties-dialog)); the artist's say "artists". A tag left as it is never shows an error, even one that breaks the rules.
 
-When CD-Text would carry a title or artist differently from how it reads, the field's hint (`.field__hint`) says what will be written. That happens only to tags and file names, since typed text is carried as it is:
+When adapting a title or artist to CD-Text changes how it reads, the field's hint (`.field__hint`) says what will be written. It shows only when the project, with the text now in the fields, has [CD-Text to write](#cd-text), so never when there are only file names to go by. Typed text needs no adapting, so only tags and file names get one:
 
 | Case | Hint |
 |---|---|
@@ -222,7 +222,9 @@ When CD-Text would carry a title or artist differently from how it reads, the fi
 | The title comes from the file's name, which loses its extension | "CD-Text will read “03 denim heart”" |
 | Nothing readable is left | "CD-Text can't hold this title, so it will be blank" ("this artist" for the artist) |
 
-A field error takes the hint's place. If the track's file is read again while the dialog is open, the placeholders and hints follow it and the fields keep their text.
+The hint doesn't account for shortening to fit the whole disc, which can cut typed text too; the Burn dialog's [CD-Text note](#burn-dialog) covers that.
+
+A field error takes the hint's place. If a file is read again while the dialog is open, the placeholders and hints follow it and the fields keep their text.
 
 ## Update prompt
 

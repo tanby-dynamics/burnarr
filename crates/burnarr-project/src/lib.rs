@@ -67,10 +67,15 @@ impl Track {
         self.own_title().unwrap_or_else(|| self.file_name())
     }
 
-    /// Whether [`title`](Self::title) is only the file's name, because
-    /// there is neither a typed title nor a tag title.
-    pub fn title_is_file_name(&self) -> bool {
-        self.own_title().is_none()
+    /// The Track title as the Disc gets it, before CD-Text adapts it: a
+    /// title from the file's name has no extension there.
+    pub fn disc_title(&self) -> &str {
+        self.own_title().unwrap_or_else(|| self.file_name_on_disc())
+    }
+
+    /// Whether the track has a typed or tagged title or artist.
+    fn has_own_text(&self) -> bool {
+        self.own_title().is_some() || self.own_artist().is_some()
     }
 
     fn own_title(&self) -> Option<&str> {
@@ -125,8 +130,9 @@ impl Track {
             .unwrap_or_default()
     }
 
-    /// The file's name, without its folder or extension.
-    pub fn file_stem(&self) -> &str {
+    /// What the Disc gets for a title that comes from the file's name: the
+    /// name without its folder or extension.
+    pub fn file_name_on_disc(&self) -> &str {
         self.path
             .file_stem()
             .and_then(|name| name.to_str())
@@ -428,6 +434,31 @@ impl Project {
             .or_else(|| self.album_artist().map(Artist::as_str))
     }
 
+    /// Whether there is CD-Text to write: an Album title, an Album artist,
+    /// or any track with a typed or tagged title or artist. File names alone
+    /// don't cause it.
+    pub fn has_cd_text(&self) -> bool {
+        self.has_cd_text_where(Track::has_own_text)
+    }
+
+    /// [`has_cd_text`](Self::has_cd_text), were track `id` to have a title
+    /// or artist of its own, or neither, as `own_text` says.
+    pub fn has_cd_text_if(&self, id: TrackId, own_text: bool) -> bool {
+        self.has_cd_text_where(|track| {
+            if track.id == id {
+                own_text
+            } else {
+                track.has_own_text()
+            }
+        })
+    }
+
+    fn has_cd_text_where(&self, has_own_text: impl Fn(&Track) -> bool) -> bool {
+        self.album_title.is_some()
+            || self.album_artist.is_some()
+            || self.tracks.iter().any(has_own_text)
+    }
+
     /// Changes a track's typed title, marking the project changed if it
     /// differs. `None` goes back to the tag title or the file's name.
     pub fn set_track_title(&mut self, id: TrackId, title: Option<TrackTitle>) {
@@ -621,11 +652,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_tracks_file_stem_is_its_files_name_without_folder_or_extension() {
+    fn a_title_from_the_files_name_has_no_extension_on_the_disc() {
         let mut project = Project::new();
         project.add(["D:/Mix/03 denim heart.v2.flac", "D:/Mix/untitled"].map(PathBuf::from));
-        let stems: Vec<&str> = project.tracks().iter().map(Track::file_stem).collect();
-        assert_eq!(stems, ["03 denim heart.v2", "untitled"]);
+        let titles: Vec<&str> = project.tracks().iter().map(Track::disc_title).collect();
+        assert_eq!(titles, ["03 denim heart.v2", "untitled"]);
+
+        let id = project.tracks()[0].id();
+        project.set_read_state(id, tagged("Closer.flac", ""));
+        assert_eq!(project.tracks()[0].disc_title(), "Closer.flac", "a tag");
+        project.set_track_title(id, track_title("04 Closer.wav"));
+        assert_eq!(project.tracks()[0].disc_title(), "04 Closer.wav", "typed");
+    }
+
+    #[test]
+    fn a_track_may_decide_whether_there_is_cd_text() {
+        let mut project = Project::new();
+        let ids = project.add(["1.wav", "2.wav"].map(PathBuf::from));
+        assert!(!project.has_cd_text());
+        assert!(project.has_cd_text_if(ids[0], true));
+
+        project.set_track_artist(ids[0], artist("Mia"));
+        assert!(project.has_cd_text());
+        assert!(!project.has_cd_text_if(ids[0], false));
+        assert!(project.has_cd_text_if(ids[1], false), "the other's artist");
+
+        project.set_track_artist(ids[0], None);
+        project.set_album_title(title("Road Trip"));
+        assert!(project.has_cd_text_if(ids[0], false), "the Album title");
     }
 
     #[test]
@@ -1106,11 +1160,10 @@ mod tests {
     fn the_track_title_is_the_typed_one_then_the_tags_then_the_files_name() {
         let (mut project, id) = one_track("D:/Music/04 Closer.flac");
         assert_eq!(project.tracks()[0].title(), "04 Closer.flac");
-        assert!(project.tracks()[0].title_is_file_name());
+        assert_eq!(project.tracks()[0].disc_title(), "04 Closer");
 
         project.set_read_state(id, tagged("Closer", "Polaroid Sun"));
         assert_eq!(project.tracks()[0].title(), "Closer");
-        assert!(!project.tracks()[0].title_is_file_name());
 
         project.set_track_title(id, track_title("Closer (live)"));
         let track = &project.tracks()[0];
@@ -1123,8 +1176,9 @@ mod tests {
 
         project.set_read_state(id, ready(None, 1, 1));
         project.set_track_title(id, track_title("04 Closer.flac"));
-        assert!(
-            !project.tracks()[0].title_is_file_name(),
+        assert_eq!(
+            project.tracks()[0].disc_title(),
+            "04 Closer.flac",
             "typed, even if it reads the same"
         );
     }

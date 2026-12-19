@@ -201,6 +201,7 @@ Expected: HW-23's disc shows these (some players show capitals only), and HW-10'
 Skip HW-23's part if the drive takes only `PqOnly`. Nobody has yet seen burnarr's CD-Text read back, so record the result and the player either way. With no such player, say the check wasn't done.
 
 Backs: FakeDrive `the_album_title_is_written_as_cd_text`, `the_album_artist_is_written_for_each_track_without_its_own`, `untagged_tracks_alone_write_no_cd_text`; `cd_text.rs`'s encoder tests.
+
 ## NOT BLANK (burned discs)
 
 ### HW-13 The burned tone CD-R: NOT BLANK · **Smoke**

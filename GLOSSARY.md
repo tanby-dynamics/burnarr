@@ -27,7 +27,7 @@ One entry in a **Project**: an audio file at a position in the list, which becom
 _Avoid_: Song, file (except when talking about the audio file itself)
 
 **Track title**:
-What a **Track** is called in the **Project** and on the **Disc**: the title the user typed for it, else its audio file's tag title, else the file's name.
+What a **Track** is called in the **Project** and on the **Disc**: the title the user typed for it, else its audio file's tag title, else the file's name (without its extension on the **Disc**).
 _Avoid_: Song title, track name
 
 **Track artist**:

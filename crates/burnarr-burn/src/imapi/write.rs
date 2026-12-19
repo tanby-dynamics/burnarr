@@ -583,7 +583,7 @@ mod tests {
     use windows::Win32::System::Variant::VARIANT_0_0;
 
     use super::*;
-    use crate::cd_text::{DiscText, Names, PACK_LEN};
+    use crate::cd_text::{DiscText, PACK_LEN, TitleAndArtist};
     use crate::imapi::ComThread;
 
     /// A folder of its own under the temp folder, removed when dropped.
@@ -758,28 +758,28 @@ mod tests {
     /// What a disc of three tracks says: each title and artist as `read`
     /// gives it, so none of it needs adapting.
     fn disc_text() -> DiscText<String> {
-        let names = |title: &str, artist: &str| Names {
+        let pair = |title: &str, artist: &str| TitleAndArtist {
             title: title.to_owned(),
             artist: artist.to_owned(),
         };
         DiscText {
-            album: names("Road Trip '26", "Various"),
+            album: pair("Road Trip '26", "Various"),
             tracks: vec![
-                names("Café del Mar", "Señor Müller"),
-                names("02 denim heart", "Various"),
-                names("Closer", "Mia"),
+                pair("Café del Mar", "Señor Müller"),
+                pair("02 denim heart", "Various"),
+                pair("Closer", "Mia"),
             ],
         }
     }
 
     fn cd_text(disc: &DiscText<String>) -> CdText {
-        let names = |names: &Names<String>| Names {
-            title: AdaptedText::adapt(&names.title),
-            artist: AdaptedText::adapt(&names.artist),
+        let adapted = |text: &TitleAndArtist<String>| TitleAndArtist {
+            title: AdaptedText::adapt(&text.title),
+            artist: AdaptedText::adapt(&text.artist),
         };
         CdText::encode(&DiscText {
-            album: names(&disc.album),
-            tracks: disc.tracks.iter().map(names).collect(),
+            album: adapted(&disc.album),
+            tracks: disc.tracks.iter().map(adapted).collect(),
         })
         .unwrap()
     }

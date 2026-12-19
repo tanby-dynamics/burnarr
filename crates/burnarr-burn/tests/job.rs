@@ -1043,12 +1043,12 @@ fn text_written(drive: &FakeDrive) -> Vec<(String, String)> {
     let disc = cd_text::read(&text.expect("CD-Text").packs().concat());
     std::iter::once(disc.album)
         .chain(disc.tracks)
-        .map(|names| (names.title, names.artist))
+        .map(|text| (text.title, text.artist))
         .collect()
 }
 
 /// A title and artist as [`text_written`] gives them.
-fn names(title: &str, artist: &str) -> (String, String) {
+fn pair(title: &str, artist: &str) -> (String, String) {
     (title.to_owned(), artist.to_owned())
 }
 
@@ -1067,10 +1067,10 @@ fn tagged_tracks_are_written_as_cd_text_without_an_album_title() {
     assert_eq!(
         text_written(&drive),
         [
-            names("", ""),
-            names("Closer", "Mia"),
-            names("02 track", "Señor Müller"),
-            names("03 track", ""),
+            pair("", ""),
+            pair("Closer", "Mia"),
+            pair("02 track", "Señor Müller"),
+            pair("03 track", ""),
         ]
     );
 }
@@ -1092,10 +1092,10 @@ fn typed_titles_and_artists_are_written_over_the_tags() {
     assert_eq!(
         text_written(&drive),
         [
-            names("", ""),
-            names("Closer", "Tag artist"),
-            names("Tag title", "Mia"),
-            names("Tag title", "Tag artist"),
+            pair("", ""),
+            pair("Closer", "Tag artist"),
+            pair("Tag title", "Mia"),
+            pair("Tag title", "Tag artist"),
         ]
     );
 }
@@ -1114,10 +1114,10 @@ fn the_album_artist_is_written_for_each_track_without_its_own() {
     assert_eq!(
         text_written(&drive),
         [
-            names("", "Various"),
-            names("01 track", "Various"),
-            names("02 track", "Mia"),
-            names("03 track", "Various"),
+            pair("", "Various"),
+            pair("01 track", "Various"),
+            pair("02 track", "Mia"),
+            pair("03 track", "Various"),
         ]
     );
 }

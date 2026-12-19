@@ -1,5 +1,5 @@
 //! Titles and artists as the user types them. They share the Album title's
-//! rules, so whatever is typed can go on the disc as CD-Text unchanged.
+//! rules, so CD-Text can hold whatever is typed without adapting it.
 
 use crate::album_title::{MAX_CHARS, is_printable_latin_1};
 

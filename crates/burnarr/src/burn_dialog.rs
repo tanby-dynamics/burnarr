@@ -400,10 +400,22 @@ impl BurnDialog {
         }));
     }
 
-    /// The CD-Text to write: the project's, if it has any and Write CD-Text
-    /// is ticked.
+    /// What a burn started now runs with.
+    fn burn_options(&self) -> BurnOptions {
+        BurnOptions {
+            speed: self
+                .speeds()
+                .get(self.speed)
+                .map(|option| option.speed)
+                .unwrap_or_default(),
+            eject: self.eject,
+            cd_text: self.cd_text,
+        }
+    }
+
+    /// The CD-Text a burn started now would write.
     fn cd_text_to_write(&self) -> Option<&CdText> {
-        self.snapshot.cd_text().filter(|_| self.cd_text)
+        self.burn_options().cd_text_of(&self.snapshot)
     }
 
     /// Asks the chosen drive whether it can write CD-Text, once, off the UI
@@ -683,15 +695,7 @@ impl BurnDialog {
         if self.phase != Phase::Setup {
             return;
         }
-        let options = BurnOptions {
-            speed: self
-                .speeds()
-                .get(self.speed)
-                .map(|option| option.speed)
-                .unwrap_or_default(),
-            eject: self.eject,
-            cd_text: self.cd_text,
-        };
+        let options = self.burn_options();
         // Setup is gone: so is its polling.
         self._poll = None;
         self._check = None;

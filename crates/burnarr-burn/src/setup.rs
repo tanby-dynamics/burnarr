@@ -334,17 +334,17 @@ mod tests {
     use burnarr_project::AdaptedText;
 
     use super::*;
-    use crate::cd_text::{DiscText, Names};
+    use crate::cd_text::{DiscText, TitleAndArtist};
 
     /// CD-Text for 99 tracks whose titles and artists are all `text`.
     fn cd_text(text: &str) -> CdText {
-        let names = Names {
+        let track = TitleAndArtist {
             title: AdaptedText::adapt(text),
             artist: AdaptedText::adapt(text),
         };
         CdText::encode(&DiscText {
-            album: Names::default(),
-            tracks: vec![names; 99],
+            album: TitleAndArtist::default(),
+            tracks: vec![track; 99],
         })
         .unwrap()
     }

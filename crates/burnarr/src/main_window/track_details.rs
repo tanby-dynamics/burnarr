@@ -2,7 +2,6 @@
 //! double-click on a row: the Track details dialog, and setting what it
 //! applies.
 
-use burnarr_project::TrackId;
 use gpui::{App, Context, Focusable, KeyBinding, Window, actions, prelude::*};
 
 use crate::track_details_dialog::{TrackDetailsDialog, TrackDetailsEvent, TrackTexts};
@@ -44,8 +43,8 @@ impl MainWindow {
         else {
             return;
         };
-        let (id, texts) = (track.id(), TrackTexts::of(&self.project, track));
-        let dialog = cx.new(|cx| TrackDetailsDialog::new(id, texts, window, cx));
+        let texts = TrackTexts::of(&self.project, track);
+        let dialog = cx.new(|cx| TrackDetailsDialog::new(texts, window, cx));
         cx.subscribe_in(&dialog, window, |this, dialog, event, window, cx| {
             if let TrackDetailsEvent::Apply(details) = event {
                 let id = dialog.read(cx).track();
@@ -62,17 +61,17 @@ impl MainWindow {
         cx.notify();
     }
 
-    /// Track `id` was read again: if the dialog is open on it, its fields
-    /// fall back to what the file now says.
-    pub(super) fn refresh_track_details(&self, id: TrackId, cx: &mut Context<Self>) {
-        let track = self.project.tracks().iter().find(|track| track.id() == id);
-        if let (Some(dialog), Some(track)) = (&self.track_details_dialog, track) {
+    /// A track was read: if the dialog is open, its fields fall back to what
+    /// its own file now says, and its hints follow any track's tags, since
+    /// one can give the project CD-Text.
+    pub(super) fn refresh_track_details(&self, cx: &mut Context<Self>) {
+        let Some(dialog) = &self.track_details_dialog else {
+            return;
+        };
+        let id = dialog.read(cx).track();
+        if let Some(track) = self.project.tracks().iter().find(|track| track.id() == id) {
             let texts = TrackTexts::of(&self.project, track);
-            dialog.update(cx, |dialog, cx| {
-                if dialog.track() == id {
-                    dialog.set_texts(texts, cx);
-                }
-            });
+            dialog.update(cx, |dialog, cx| dialog.set_texts(texts, cx));
         }
     }
 }
@@ -562,7 +561,7 @@ mod tests {
             "track-details-artist-hint: CD-Text can't hold this artist, so it will be blank"
         ));
 
-        // Typed text is carried as it is, or refused.
+        // Typed text needs no adapting.
         cx.simulate_input("Don't Stop");
         assert!(!shown(cx, title));
         cx.simulate_keystrokes("ctrl-a backspace");
@@ -584,6 +583,58 @@ mod tests {
             ),
             "it's carried as it reads"
         );
+    }
+
+    const FROM_THE_FILES_NAME: &str = "track-details-title-hint: CD-Text will read “1”";
+
+    #[gpui::test]
+    fn the_hint_shows_only_while_the_fields_give_the_project_cd_text(cx: &mut TestAppContext) {
+        let (_view, _, cx) = three(cx);
+        cx.simulate_keystrokes("f2");
+        assert!(!shown(cx, FROM_THE_FILES_NAME), "only file names");
+        cx.simulate_keystrokes("tab");
+        cx.simulate_input("Mia");
+        assert!(shown(cx, FROM_THE_FILES_NAME), "a typed artist");
+        cx.simulate_keystrokes("ctrl-a backspace");
+        assert!(!shown(cx, FROM_THE_FILES_NAME), "cleared again");
+
+        // Applied, then cleared in the dialog: the stored artist no longer
+        // counts.
+        cx.simulate_input("Mia");
+        cx.simulate_keystrokes("enter f2");
+        assert!(shown(cx, FROM_THE_FILES_NAME));
+        cx.simulate_keystrokes("tab ctrl-a backspace");
+        assert!(!shown(cx, FROM_THE_FILES_NAME));
+    }
+
+    #[gpui::test]
+    fn the_hint_shows_when_the_rest_of_the_project_has_cd_text(cx: &mut TestAppContext) {
+        let (view, _, cx) = three(cx);
+        view.update(cx, |this, _| {
+            let title = burnarr_project::AlbumTitle::parse("Road Trip").unwrap();
+            this.project.set_album_title(title);
+        });
+        cx.simulate_keystrokes("f2");
+        assert!(shown(cx, FROM_THE_FILES_NAME), "an Album title");
+    }
+
+    #[gpui::test]
+    fn the_hint_follows_another_tracks_tags_once_read(cx: &mut TestAppContext) {
+        let missing = ReadState::Error(ReadError::Missing);
+        let (_view, reads, cx) = open(
+            cx,
+            &[
+                ("1.wav", Some(tagged(None, None))),
+                ("2.wav", Some(missing)),
+            ],
+        );
+        cx.simulate_keystrokes("f2");
+        assert!(!shown(cx, FROM_THE_FILES_NAME));
+        reads.borrow_mut()[1].1 = tagged(Some("Closer"), None);
+        cx.deactivate_window();
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        assert!(shown(cx, FROM_THE_FILES_NAME));
     }
 
     #[gpui::test]

@@ -46,9 +46,9 @@ fn main() {
                         packs.len() / burnarr_burn::cd_text::PACK_LEN
                     );
                     let disc = burnarr_burn::cd_text::read(&packs);
-                    println!("  disc      {}", names_shown(&disc.album));
+                    println!("  disc      {}", title_and_artist_shown(&disc.album));
                     for (ix, track) in disc.tracks.iter().enumerate() {
-                        println!("  track {:>2}  {}", ix + 1, names_shown(track));
+                        println!("  track {:>2}  {}", ix + 1, title_and_artist_shown(track));
                     }
                 }
                 Err(e) => {
@@ -188,15 +188,15 @@ fn read_cd_text(letter: &str) -> windows::core::Result<Vec<u8>> {
 /// A title and artist from CD-Text: `"Closer" by "Mia"`, with "no title"
 /// or "no artist" for one that's blank.
 #[cfg(windows)]
-fn names_shown(names: &burnarr_burn::cd_text::Names<String>) -> String {
+fn title_and_artist_shown(text: &burnarr_burn::cd_text::TitleAndArtist<String>) -> String {
     let quoted = |text: &str, none: &str| match text {
         "" => none.to_owned(),
         text => format!("\"{text}\""),
     };
     format!(
         "{} by {}",
-        quoted(&names.title, "no title"),
-        quoted(&names.artist, "no artist")
+        quoted(&text.title, "no title"),
+        quoted(&text.artist, "no artist")
     )
 }
 

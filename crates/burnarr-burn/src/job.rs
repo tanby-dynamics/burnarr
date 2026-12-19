@@ -134,8 +134,9 @@ pub struct BurnOptions {
 }
 
 impl BurnOptions {
-    /// The CD-Text a burn of `snapshot` with these options writes.
-    fn cd_text_of<'a>(&self, snapshot: &'a BurnSnapshot) -> Option<&'a CdText> {
+    /// The CD-Text a burn of `snapshot` with these options writes: the
+    /// project's, if it has any and Write CD-Text is ticked.
+    pub fn cd_text_of<'a>(&self, snapshot: &'a BurnSnapshot) -> Option<&'a CdText> {
         snapshot.cd_text().filter(|_| self.cd_text)
     }
 }

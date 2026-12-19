@@ -188,7 +188,7 @@ Use Ctrl on Windows and Linux, Cmd on macOS. Show shortcuts in menus as readouts
 | Move between menus / between a menu's items | ← → / ↑ ↓ |
 | Run the highlighted menu item | Enter |
 | Close dialog / menu (focus goes back) | Escape |
-| Move between a dialog's controls (in the Burn dialog's setup: the chosen drive, write speed, Eject when done, Cancel, Burn) | Tab / Shift+Tab |
+| Move between a dialog's controls (in the Burn dialog's setup: the chosen drive, write speed, Eject when done, Write CD-Text, Cancel, Burn) | Tab / Shift+Tab |
 | Press the focused button, tick the focused checkbox, open or close the focused dropdown | Enter / Space |
 | Choose another drive (focus on a drive card), or the previous / next write speed (focus on the dropdown) | ↑ ↓ (and ← → between drive cards) |
 | Close the window (asks to save changes) | Alt+F4 |

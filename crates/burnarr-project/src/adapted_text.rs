@@ -2,7 +2,7 @@
 //! or the user, as the disc will carry it.
 
 use crate::album_title::{AlbumTitle, MAX_CHARS, is_printable_latin_1};
-use crate::typed_text::{Artist, TrackTitle};
+use crate::typed_text::Artist;
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
@@ -12,13 +12,11 @@ use unicode_normalization::char::is_combining_mark;
 pub struct AdaptedText(String);
 
 impl AdaptedText {
-    /// The most characters a title or artist has on the disc.
-    pub const MAX_CHARS: usize = MAX_CHARS;
-
-    /// `text` as CD-Text can hold it. Nothing is refused: punctuation takes
-    /// its plain form, letters outside Latin-1 lose their accents, any other
-    /// character becomes "?", and the rest is trimmed and cut at 80
-    /// characters. Blank when that leaves nothing readable.
+    /// `text` as CD-Text can hold it. Nothing is refused: punctuation and
+    /// the ligature œ take their plain forms, letters outside Latin-1 lose
+    /// their accents, any other character becomes "?", and the rest is
+    /// trimmed and cut at 80 characters. Blank when that leaves nothing
+    /// readable.
     ///
     /// To tell whether CD-Text would carry `text` differently from how it
     /// reads, compare it with [`as_str`](Self::as_str).
@@ -27,8 +25,8 @@ impl AdaptedText {
         // Composed first, so a letter spelt with a combining accent is the
         // one Latin-1 may have. Marks still left have no such letter.
         for c in text.trim().nfc() {
-            if let Some(punctuation) = plain_punctuation(c) {
-                plain.push_str(punctuation);
+            if let Some(form) = plain_form(c) {
+                plain.push_str(form);
             } else if let Some(letter) = without_accent(c) {
                 plain.push(letter);
             } else if is_printable_latin_1(c) {
@@ -58,8 +56,9 @@ impl AdaptedText {
 /// it from a "?" that was in the text.
 const LOST: char = char::REPLACEMENT_CHARACTER;
 
-/// The plain form of punctuation (and of a space) outside Latin-1.
-fn plain_punctuation(c: char) -> Option<&'static str> {
+/// The plain form of punctuation, a space or the ligature œ, all outside
+/// Latin-1.
+fn plain_form(c: char) -> Option<&'static str> {
     Some(match c {
         '‘' | '’' | '‚' | '‛' | '′' | 'ʻ' | 'ʼ' => "'",
         '“' | '”' | '„' | '‟' | '″' => "\"",
@@ -70,6 +69,8 @@ fn plain_punctuation(c: char) -> Option<&'static str> {
         '…' => "...",
         '•' => "·",
         '⁄' => "/",
+        'œ' => "oe",
+        'Œ' => "OE",
         // Spaces of other widths.
         '\u{2000}'..='\u{200A}' | '\u{202F}' | '\u{205F}' | '\u{3000}' => " ",
         _ => return None,
@@ -99,13 +100,6 @@ fn without_accent(c: char) -> Option<char> {
 /// The Album title rules allow only what CD-Text can hold.
 impl From<&AlbumTitle> for AdaptedText {
     fn from(title: &AlbumTitle) -> Self {
-        AdaptedText(title.as_str().to_owned())
-    }
-}
-
-/// Typed titles follow the Album title's rules.
-impl From<&TrackTitle> for AdaptedText {
-    fn from(title: &TrackTitle) -> Self {
         AdaptedText(title.as_str().to_owned())
     }
 }
@@ -172,6 +166,15 @@ mod tests {
     }
 
     #[test]
+    fn the_oe_ligature_is_spelt_out_before_the_cut() {
+        assert_eq!(adapted("Cœur ŒUVRE"), "Coeur OEUVRE");
+        assert_eq!(
+            adapted(&format!("{}œ", "a".repeat(79))),
+            format!("{}o", "a".repeat(79))
+        );
+    }
+
+    #[test]
     fn anything_else_becomes_a_question_mark() {
         assert_eq!(adapted("夜に駆ける (remix)"), "????? (remix)");
         assert_eq!(adapted("Кино live"), "???? live");
@@ -224,9 +227,7 @@ mod tests {
     }
 
     #[test]
-    fn a_typed_track_title_or_artist_is_already_adapted() {
-        let title = TrackTitle::parse("Ágætis byrjun").unwrap().unwrap();
-        assert_eq!(AdaptedText::from(&title).as_str(), "Ágætis byrjun");
+    fn a_typed_artist_is_already_adapted() {
         let artist = Artist::parse("Sigur Rós").unwrap().unwrap();
         assert_eq!(AdaptedText::from(&artist).as_str(), "Sigur Rós");
     }
