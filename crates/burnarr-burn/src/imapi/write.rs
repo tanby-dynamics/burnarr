@@ -21,9 +21,7 @@ use windows::Win32::Foundation::{
 use windows::Win32::Storage::Imapi::{
     DDiscFormat2RawCDEvents, DDiscFormat2RawCDEvents_Impl, DISPID_DDISCFORMAT2RAWCDEVENTS_UPDATE,
     IDiscFormat2RawCD, IDiscFormat2RawCDEventArgs, IDiscRecorder2, IMAPI_CD_SECTOR_AUDIO,
-    IMAPI_FORMAT2_RAW_CD_DATA_SECTOR_TYPE, IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_COOKED,
-    IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_RAW, IMAPI_FORMAT2_RAW_CD_SUBCODE_PQ_ONLY, IRawCDImageCreator,
-    MsftRawCDImageCreator,
+    IRawCDImageCreator, MsftRawCDImageCreator,
 };
 use windows::Win32::System::Com::{
     CLSCTX_ALL, CoCreateInstance, DISPATCH_FLAGS, DISPPARAMS, EXCEPINFO, IConnectionPointContainer,
@@ -39,7 +37,7 @@ use super::status::{Subcode, Writing, cd_text_subcode, plain_subcode, write_fail
 use super::{CLIENT_NAME, hresult, owner, raw_writer, recorder, subcodes};
 use crate::RawProgress;
 use crate::cd_text::{CdText, SUBCODE_PER_SECTOR};
-use crate::drive::{Cancel, DiscState, DriveError, WriteFailure};
+use crate::drive::{BurnContent, Cancel, CdTextOutcome, DiscState, DriveError, WriteFailure};
 use crate::setup::WriteSpeed;
 
 /// Bytes in a sector of CD audio.
@@ -76,7 +74,7 @@ impl Image {
     pub fn build(
         layout: &DiscLayout,
         files: &[PathBuf],
-        sector_type: IMAPI_FORMAT2_RAW_CD_DATA_SECTOR_TYPE,
+        subcode: Subcode,
     ) -> windows::core::Result<Self> {
         if files.len() != layout.tracks().len() {
             return Err(E_INVALIDARG.into());
@@ -90,7 +88,7 @@ impl Image {
         unsafe {
             let creator: IRawCDImageCreator =
                 CoCreateInstance(&MsftRawCDImageCreator, None, CLSCTX_ALL)?;
-            creator.SetResultingImageType(sector_type)?;
+            creator.SetResultingImageType(subcode.sector_type())?;
             creator.SetDisableGaplessAudio(match layout.gap_mode() {
                 GapMode::Gapless => VARIANT_FALSE,
                 GapMode::TwoSeconds => VARIANT_TRUE,
@@ -135,20 +133,22 @@ impl Image {
     /// sector, P and Q clear, for every sector of the image (lead-in and
     /// lead-out included), given any time before `CreateResultImage`.
     ///
-    /// From this module's tests against imapi2.dll 10.0.26100: it ORs each
-    /// byte into the image as it is, the same for cooked and raw, leaving
-    /// its own P and Q. But it never seeks the stream: each sector read from
-    /// the image takes the stream's next 96 bytes, wherever in the image it
-    /// is. `CreateResultImage` takes two sectors, then `WriteMedia` seeks the
-    /// image to the disc's own lead-in, and the stream doesn't follow. So
-    /// the stream starts with that lead-in's CD-Text, not with the image's.
-    /// It ends two sectors early, which costs nothing (the packs have gone
-    /// round thousands of times) and keeps it out of the pregap. Nor does
-    /// IMAPI2 check the length: past the end it writes rubbish.
+    /// Seen against imapi2.dll 10.0.26100: it ORs each byte into the image
+    /// as it is, the same for cooked and raw, leaving its own P and Q. But
+    /// it only ever calls `Read`, never `Seek` or `Stat`: each sector read
+    /// from the image takes the stream's next 96 bytes, wherever in the
+    /// image it is. `CreateResultImage` takes two sectors, then `WriteMedia`
+    /// seeks the image to the disc's own lead-in, and the stream doesn't
+    /// follow. So the stream starts with that lead-in's CD-Text, not with
+    /// the image's. The CD-Text ends two sectors early, which costs nothing
+    /// (the packs have gone round thousands of times) and keeps it out of
+    /// the pregap.
     ///
     /// Still a guess, until a disc is read in a CD-Text player: that
     /// `WriteMedia` reads the image once, in order, after one seek, and that
-    /// the drive puts the subcode on the disc as it's given.
+    /// the drive puts the subcode on the disc as it's given. Should it read
+    /// the image some other way, the CD-Text may land elsewhere or run out,
+    /// but the audio, P and Q stay right (see [`LeadInSubcode`]).
     fn stream_with_cd_text(&self, text: &CdText, start: i64) -> windows::core::Result<IStream> {
         let mut stat = STATSTG::default();
         unsafe { self.stream()?.Stat(&mut stat, STATFLAG_NONAME)? };
@@ -421,23 +421,15 @@ unsafe fn dispatch(v: &VARIANT) -> Option<IDispatch> {
     }
 }
 
-/// What to write: the tracks, one cached file each, and the CD-Text, if any.
-#[derive(Clone, Copy)]
-pub(super) struct Disc<'a> {
-    pub layout: &'a DiscLayout,
-    pub files: &'a [PathBuf],
-    pub cd_text: Option<&'a CdText>,
-}
-
 /// The whole write, on the write's COM thread: prepare the disc, build the
 /// image, check it fits, write it, and always release the disc.
 pub(super) fn write_disc(
     id: &str,
-    disc: Disc,
+    content: &BurnContent,
     speed: WriteSpeed,
     progress: Sender<RawProgress>,
     cancel: Cancel,
-) -> Result<(), WriteFailure> {
+) -> Result<CdTextOutcome, WriteFailure> {
     let recorder =
         recorder(id).map_err(|e| write_failure(hresult(&e), None, Writing::NotStarted))?;
     let before =
@@ -449,7 +441,7 @@ pub(super) fn write_disc(
             .map_err(before)?;
         writer.PrepareMedia().map_err(before)?;
     }
-    let result = write_prepared(&recorder, &writer, disc, speed, progress, cancel);
+    let result = write_prepared(&recorder, &writer, content, speed, progress, cancel);
     // The drive is burnarr's until this, whatever happened.
     let _ = unsafe { writer.ReleaseMedia() };
     result
@@ -458,31 +450,27 @@ pub(super) fn write_disc(
 fn write_prepared(
     recorder: &IDiscRecorder2,
     writer: &IDiscFormat2RawCD,
-    disc: Disc,
+    content: &BurnContent,
     speed: WriteSpeed,
     progress: Sender<RawProgress>,
     cancel: Cancel,
-) -> Result<(), WriteFailure> {
+) -> Result<CdTextOutcome, WriteFailure> {
     let before =
         |e: windows::core::Error| write_failure(hresult(&e), owner(recorder), Writing::NotStarted);
     let limit = unsafe { writer.LastPossibleStartOfLeadout() }.map_err(before)?;
     let taken = subcodes(writer).map_err(before)?;
+    let ready = |subcode, cd_text| ready_image(writer, content, subcode, cd_text, limit, before);
     // CD-Text never stops a burn. Nothing has reached the disc yet, so
     // whatever goes wrong with it, the burn starts over without, through the
     // same calls as a project with no Album title.
-    let with_cd_text = disc
+    let with_cd_text = content
         .cd_text
-        .and_then(|text| image_with_cd_text(writer, disc, text, &taken, limit).ok());
-    let (_image, stream) = match with_cd_text {
-        Some(ready) => ready,
-        None => {
-            let sector_type = sector_type(plain_subcode(&taken));
-            let image = Image::build(disc.layout, disc.files, sector_type).map_err(before)?;
-            check_image(&image, disc.layout, limit, before)?;
-            let stream = image.stream().map_err(before)?;
-            unsafe { writer.SetRequestedSectorType(sector_type) }.map_err(before)?;
-            (image, stream)
-        }
+        .as_ref()
+        .zip(cd_text_subcode(&taken))
+        .and_then(|(text, subcode)| ready(subcode, Some(text)).ok());
+    let ((_image, stream), outcome) = match with_cd_text {
+        Some(image) => (image, CdTextOutcome::Sent),
+        None => (ready(plain_subcode(&taken), None)?, CdTextOutcome::LeftOut),
     };
     let requested = match speed {
         WriteSpeed::Max => -1,
@@ -500,7 +488,7 @@ fn write_prepared(
     let _ = unsafe { point.Unadvise(cookie) };
 
     let cancelled = unsafe { sink.as_impl() }.has_cancelled();
-    written.map_err(|e| {
+    written.map(|()| outcome).map_err(|e| {
         let writing = if cancelled {
             Writing::Cancelled
         } else {
@@ -544,32 +532,32 @@ fn check_image(
     Ok(())
 }
 
-/// The image with `text` in its lead-in, checked, and the writer set to the
-/// subcode it needs. Any error means: burn without CD-Text.
-fn image_with_cd_text(
+/// The image of `content` with `subcode`, checked, its stream ready for
+/// `WriteMedia`, and the writer set to that subcode. With `cd_text`, it's in
+/// the lead-in.
+fn ready_image(
     writer: &IDiscFormat2RawCD,
-    disc: Disc,
-    text: &CdText,
-    taken: &[Subcode],
+    content: &BurnContent,
+    subcode: Subcode,
+    cd_text: Option<&CdText>,
     limit: i32,
+    before: impl Fn(windows::core::Error) -> WriteFailure,
 ) -> Result<(Image, IStream), WriteFailure> {
-    let before = |e: windows::core::Error| write_failure(hresult(&e), None, Writing::NotStarted);
-    let subcode = cd_text_subcode(taken).ok_or_else(|| before(E_NOTIMPL.into()))?;
-    let sector_type = sector_type(subcode);
-    let image = Image::build(disc.layout, disc.files, sector_type).map_err(before)?;
-    check_image(&image, disc.layout, limit, before)?;
-    // Where the drive starts writing this disc's lead-in. A guess that it's
-    // the StartLba the progress events report (-11,634 on the probed disc):
-    // Microsoft Learn says only "the start of the next write operation ...
-    // can be negative for blank media".
-    let start = unsafe { writer.StartOfNextSession() }.map_err(before)?;
-    let stream = image
-        .stream_with_cd_text(text, start.into())
-        .map_err(before)?;
-    unsafe { writer.SetRequestedSectorType(sector_type) }.map_err(before)?;
+    let image = Image::build(&content.layout, &content.track_files, subcode).map_err(&before)?;
+    check_image(&image, &content.layout, limit, &before)?;
+    let stream = match cd_text {
+        None => image.stream(),
+        // Where the drive starts writing this disc's lead-in. A guess that
+        // it's the StartLba the progress events report (-11,634 on the
+        // probed disc): Microsoft Learn says only "the start of the next
+        // write operation ... can be negative for blank media".
+        Some(text) => unsafe { writer.StartOfNextSession() }
+            .and_then(|start| image.stream_with_cd_text(text, start.into())),
+    }
+    .map_err(&before)?;
+    unsafe { writer.SetRequestedSectorType(subcode.sector_type()) }.map_err(&before)?;
     Ok((image, stream))
 }
-
 /// The R-W subcode for the lead-in of a disc the drive writes from LBA
 /// `start`: CD-Text, as far as the pregap. `None` when `start` isn't in the
 /// image's lead-in.
@@ -580,14 +568,6 @@ fn lead_in_subcode(text: &CdText, start: i64) -> Option<Vec<u8>> {
     }
     let lead_in = usize::try_from(-(PREGAP as i64) - start).ok()?;
     Some(text.subcode(lead_in))
-}
-
-fn sector_type(subcode: Subcode) -> IMAPI_FORMAT2_RAW_CD_DATA_SECTOR_TYPE {
-    match subcode {
-        Subcode::PqOnly => IMAPI_FORMAT2_RAW_CD_SUBCODE_PQ_ONLY,
-        Subcode::Cooked => IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_COOKED,
-        Subcode::Raw => IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_RAW,
-    }
 }
 
 #[cfg(test)]
@@ -670,7 +650,7 @@ mod tests {
         let starts = ComThread::spawn("burnarr image test")
             .unwrap()
             .run(move || {
-                Image::build(&layout, &files, IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_COOKED)
+                Image::build(&layout, &files, Subcode::Cooked)
                     .and_then(|image| image.track_starts())
             })
             .unwrap();
@@ -698,7 +678,7 @@ mod tests {
         let short = ComThread::spawn("burnarr image test").unwrap().run({
             let (layout, files) = (layout.clone(), files.clone());
             move || {
-                Image::build(&layout, &files, IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_COOKED)
+                Image::build(&layout, &files, Subcode::Cooked)
                     .err()
                     .map(|e| e.code())
             }
@@ -711,7 +691,7 @@ mod tests {
         let wrong_size = ComThread::spawn("burnarr image test")
             .unwrap()
             .run(move || {
-                Image::build(&layout, &files, IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_COOKED)
+                Image::build(&layout, &files, Subcode::Cooked)
                     .err()
                     .map(|e| e.code())
             });
@@ -777,11 +757,7 @@ mod tests {
     /// to the end of the lead-out, then all over again: CD-Text fills the
     /// lead-in the first time, and otherwise both reads are just what
     /// they'd be without it.
-    fn cd_text_lands_in_the_lead_in(
-        sector_type: IMAPI_FORMAT2_RAW_CD_DATA_SECTOR_TYPE,
-        start: i64,
-        name: &str,
-    ) {
+    fn cd_text_lands_in_the_lead_in(subcode: Subcode, start: i64, name: &str) {
         let dir = TempDir::new(name);
         let layout = layout(&project(GapMode::Gapless));
         let files = track_files(&dir, &layout);
@@ -794,9 +770,9 @@ mod tests {
                     let count = sectors_from(image, start);
                     [(); 2].map(|()| read_from(image, start, count))
                 };
-                let image = Image::build(&layout, &files, sector_type).unwrap();
+                let image = Image::build(&layout, &files, subcode).unwrap();
                 let plain = read_twice(&image.stream().unwrap());
-                let image = Image::build(&layout, &files, sector_type).unwrap();
+                let image = Image::build(&layout, &files, subcode).unwrap();
                 let with = read_twice(&image.stream_with_cd_text(&text, start).unwrap());
                 (with, plain)
             });
@@ -832,22 +808,18 @@ mod tests {
     #[test]
     fn cd_text_is_safe_however_early_the_lead_in_starts() {
         for start in [-22_650, -22_649] {
-            cd_text_lands_in_the_lead_in(
-                IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_RAW,
-                start,
-                &format!("early{start}"),
-            );
+            cd_text_lands_in_the_lead_in(Subcode::Raw, start, &format!("early{start}"));
         }
     }
 
     #[test]
     fn the_image_carries_raw_cd_text_in_the_lead_in_and_nowhere_else() {
-        cd_text_lands_in_the_lead_in(IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_RAW, START, "raw-text");
+        cd_text_lands_in_the_lead_in(Subcode::Raw, START, "raw-text");
     }
 
     #[test]
     fn the_image_carries_cooked_cd_text_in_the_lead_in_and_nowhere_else() {
-        cd_text_lands_in_the_lead_in(IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_COOKED, START, "cooked-text");
+        cd_text_lands_in_the_lead_in(Subcode::Cooked, START, "cooked-text");
     }
 
     #[test]

@@ -26,8 +26,8 @@ pub use cache::{Cache, LOCK_FILE, MARKER_FILE, Sweep, default_cache_root, sweep_
 pub use cd_text::{CdText, CdTextError};
 pub use desktop::{Activity, Desktop, Effects, SHUTDOWN_REASON, Taskbar};
 pub use drive::{
-    BusyReason, Cancel, DiscState, DiscStatus, Drive, DriveError, DriveInfo, DriveList, NoDrives,
-    Unsupported, WriteFailure,
+    BurnContent, BusyReason, Cancel, CdTextOutcome, DiscState, DiscStatus, Drive, DriveError,
+    DriveInfo, DriveList, NoDrives, Unsupported, WriteFailure,
 };
 pub use failed::{Failed, Stage, TempSpace};
 pub use fake::{FakeDrive, FakeDrives, Written};

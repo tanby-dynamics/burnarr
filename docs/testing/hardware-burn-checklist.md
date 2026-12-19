@@ -166,11 +166,11 @@ Open `tone gapless.burn`, press Ctrl+P, set the Album title to `Road Trip '26` a
 Expected:
 
 - The summary well reads "ROAD TRIP '26". If `disc-info -- status H` lists only `PqOnly`, "This drive can't write CD-Text · the album title won't be on the disc" shows under the drives and Burn is still on; otherwise there's no such note.
-- The burn runs and ends as in HW-10, and the disc plays and has the same table of contents (`disc-info -- toc H`) as HW-10's. This is what matters most: CD-Text must never cost a disc.
+- The burn runs and ends as in HW-10, and the disc plays and has the same table of contents (`disc-info -- toc H`) as HW-10's. This is what matters most: CD-Text must never cost a disc. If Done adds "The album title couldn't be written to the disc", burnarr left the CD-Text out: expected with a `PqOnly` drive, otherwise write it in the run issue.
 
 Write the `subcode taken` line and the drive in the run issue: with CD-Text, burnarr writes with `Raw` subcode where the drive takes it, though HW-10 uses `Cooked`.
 
-Backs: FakeDrive `the_album_title_is_written_as_cd_text`, `a_drive_that_cant_write_cd_text_burns_all_the_same`, `a_drive_that_cant_write_cd_text_says_so_and_still_burns`, `the_summary_well_shows_the_album_title`; `the_image_carries_raw_cd_text_in_the_lead_in_and_nowhere_else`, `cd_text_takes_raw_subcode_then_cooked_and_never_p_and_q_only`.
+Backs: FakeDrive `the_album_title_is_written_as_cd_text`, `a_drive_that_cant_write_cd_text_burns_all_the_same_and_the_title_is_reported`, `a_drive_that_cant_write_cd_text_says_so_and_still_burns`, `the_summary_well_shows_the_album_title`; `the_image_carries_raw_cd_text_in_the_lead_in_and_nowhere_else`, `cd_text_takes_raw_subcode_then_cooked_and_never_p_and_q_only`.
 
 ### HW-24 The Album title in a CD-Text player
 
