@@ -10,7 +10,7 @@ The window the user spends their time in: build the project's track list, previe
 
 | Region | Contents |
 |---|---|
-| Title bar | Logo, "BURNARR" wordmark, "— Summer mix.burn" (the project's file name; before the first save, its Album title, "— Road Trip '26", else "— Untitled") in muted text, followed by " •" while the project has unsaved changes ("— Summer mix.burn •"), then a Save button (`i-save` [title-bar button](components.md#title-bar-button), "Save project"), which does what CTRL+S does and is always on. Right: the [menu bar](components.md#menus) (File, Edit, Disc, Help), then the window controls. |
+| Title bar | Logo, "BURNARR" wordmark, the [version](#title-bar-version) ("1.0.1 latest"), "— Summer mix.burn" (the project's file name; before the first save, its Album title, "— Road Trip '26", else "— Untitled") in muted text, followed by " •" while the project has unsaved changes ("— Summer mix.burn •"), then a Save button (`i-save` [title-bar button](components.md#title-bar-button), "Save project"), which does what CTRL+S does and is always on. Right: the [menu bar](components.md#menus) (File, Edit, Disc, Help), then the window controls. |
 | Header | Label "AUDIO CD PROJECT" over the project's [Album title](#project-properties-dialog) (`type-title`) or, with none, the project name: the file's name without `.burn` ("Summer mix"), or "Untitled" until saved. Beside it, a pencil (`i-edit` [icon button](components.md#icon-buttons-and-toolbar-groups), "Project properties") opens Project properties. Right: **Add tracks…** (primary, add icon), **Add folder…** (secondary, folder icon), then a toolbar group: move up, move down, remove (red). The toolbar acts on the selected rows. When a move is off, its reason sits beside the group in `type-small` muted text: "Select tracks to move", "Already at the top", "Already at the bottom" (both, joined with " · ", when neither way works). |
 | Body | Above the panel, the interrupted-burn warning once after a burn was cut off, then the skipped-files warning when the last add skipped files (dismissable [alerts](components.md#alerts), below any error alert). A panel holding the [track list](components.md#track-list-and-rows): column headers `#`, Title, File, Length, Play; one row per track; the dropzone ("Drop audio files here · WAV, FLAC, MP3, OGG, AIFF") after the last row. Each row shows the [Track title](patterns.md#projects) (typed, else the file's tag title, else its filename) over the Track artist (typed, else the tag's, else the Album artist) in muted `type-small`. A track with no artist shows only its title, vertically centred; all rows have the same height. The length is `mm:ss`, rounded down. |
 | Footer bar | Left: the [preview deck](components.md#preview-deck) (not in the MVP). Then the [capacity meter](components.md#capacity-meter) with its label, "N TRACKS · GAPLESS · 80 MIN CD-R" (or "· 2-SECOND GAPS"), and "used / 80:00", tick at 74:00. Clicking the label opens [Project properties](#project-properties-dialog), where the gap mode is set. Right: the [Burn button](components.md#the-burn-button), which opens the Burn dialog; when it's off, its reason sits just before it in `type-small` `neon-warn` text (see [When Burn is off](patterns.md#when-burn-is-off)). |
@@ -236,7 +236,19 @@ When Burnarr starts, it checks for an Update in the background (if Settings allo
 | Body | "You have 0.2.0." |
 | Footer | **Skip this version**, **Remind me later** (Escape), then **Download** (primary). |
 
-Download opens the Release's page in the browser; Burnarr downloads and installs nothing itself. Skip this version saves the Skipped version, so later starts stay quiet until a newer Release comes out; a failed save shows the "Couldn't save settings" prompt, with **Close**. Remind me later closes the prompt and saves nothing, so the next start tells again.
+Download opens the Release's page in the browser; Burnarr downloads and installs nothing itself. Skip this version saves the Skipped version, so later starts don't ask again until a newer Release comes out (the [title bar](#title-bar-version) still says an update is available); a failed save shows the "Couldn't save settings" prompt, with **Close**. Remind me later closes the prompt and saves nothing, so the next start tells again.
+
+## Title bar version
+
+The main window's title bar always shows the running version after the wordmark ([title-bar version](components.md#title-bar-version)). While "Check for updates when Burnarr starts" is on, it also says what the last check that worked found, at startup or by Check now:
+
+| Last check | Title bar |
+|---|---|
+| None yet, still running, or none has worked | "1.0.1" |
+| Nothing newer, or no Release yet | "1.0.1 latest" |
+| An Update, even the Skipped version | "1.0.1 update available", linked to the Release's page in the browser |
+
+With the setting off it shows only the version, even after Check now. Saving the setting takes effect at once, but turning it on doesn't start a check. A failed check leaves what the last one found.
 
 ## Screens not designed yet
 

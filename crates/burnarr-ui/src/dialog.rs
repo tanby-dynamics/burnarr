@@ -1,6 +1,6 @@
 use gpui::{
-    AnyElement, App, BoxShadow, InteractiveElement, IntoElement, ParentElement, RenderOnce, Rgba,
-    SharedString, Styled, Window, div, point, prelude::FluentBuilder, px, svg,
+    AnyElement, App, BoxShadow, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce,
+    Rgba, SharedString, Styled, Window, div, point, prelude::FluentBuilder, px, svg,
 };
 
 use crate::{
@@ -47,7 +47,7 @@ pub struct Dialog {
     title_selector: Option<String>,
     icon: Option<Icon>,
     tone: DialogTone,
-    small: bool,
+    max_width: Pixels,
     body: Vec<AnyElement>,
     status: Option<AnyElement>,
     actions: Vec<AnyElement>,
@@ -60,7 +60,7 @@ impl Dialog {
             title_selector: None,
             icon: None,
             tone: DialogTone::Default,
-            small: false,
+            max_width: px(720.),
             body: Vec::new(),
             status: None,
             actions: Vec::new(),
@@ -69,7 +69,13 @@ impl Dialog {
 
     /// `.dialog--sm`: 480px wide at most, for prompts and confirms.
     pub fn small(mut self) -> Self {
-        self.small = true;
+        self.max_width = px(480.);
+        self
+    }
+
+    /// `.dialog--md`: 560px wide at most, for prompts with three answers.
+    pub fn medium(mut self) -> Self {
+        self.max_width = px(560.);
         self
     }
 
@@ -169,6 +175,10 @@ impl RenderOnce for Dialog {
             .child(
                 div()
                     .flex()
+                    // Buttons too wide for one row wrap, never overflow.
+                    .flex_wrap()
+                    .justify_end()
+                    .max_w_full()
                     .items_center()
                     .gap(space::S3)
                     .ml_auto()
@@ -176,10 +186,11 @@ impl RenderOnce for Dialog {
             );
         let has_body = !self.body.is_empty();
         div()
+            .debug_selector(|| "dialog".into())
             .flex()
             .flex_col()
             .w_full()
-            .max_w(px(if self.small { 480. } else { 720. }))
+            .max_w(self.max_width)
             .bg(color::DENIM_800)
             .border_1()
             .border_color(color::DENIM_400)

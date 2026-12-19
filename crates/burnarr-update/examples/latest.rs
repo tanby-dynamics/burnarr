@@ -11,7 +11,7 @@ fn main() {
     let running = Version::parse(&running).expect("a version, such as 0.2.0");
     let source = GitHubReleases::new(&running);
     match check(&source, &running, None, Check::Manual) {
-        Ok(Outcome::Update(release)) => println!(
+        Ok(Outcome::Update(release) | Outcome::Skipped(release)) => println!(
             "Burnarr {} is available. You have {running}. ({})",
             release.version, release.url
         ),

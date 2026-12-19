@@ -16,8 +16,10 @@ pub use source::{
 pub enum Outcome {
     /// An Update to tell the user about.
     Update(Release),
-    /// Nothing to say: the running version is the latest, or (at startup)
-    /// the only newer Release is the Skipped version.
+    /// At startup only: an Update the user chose not to be asked about, the
+    /// Skipped version or one older than it.
+    Skipped(Release),
+    /// The running version is the latest, or there is no Release yet.
     UpToDate,
 }
 
@@ -33,6 +35,7 @@ pub fn check(
         Some(latest) if is_update(running, &latest.version, skipped, kind) => {
             Outcome::Update(latest)
         }
+        Some(latest) if latest.version > *running => Outcome::Skipped(latest),
         _ => Outcome::UpToDate,
     })
 }
@@ -64,11 +67,14 @@ mod tests {
     }
 
     #[test]
-    fn the_skipped_version_is_up_to_date_at_startup_only() {
+    fn the_skipped_version_is_skipped_at_startup_only() {
         let source = FakeReleaseSource::release("0.3.0");
         let skipped = Version::new(0, 3, 0);
         let at = |kind| check(&source, &running(), Some(&skipped), kind);
-        assert_eq!(at(Check::Startup), Ok(Outcome::UpToDate));
+        let Ok(Outcome::Skipped(release)) = at(Check::Startup) else {
+            panic!("{:?}", at(Check::Startup));
+        };
+        assert_eq!(release.version, skipped);
         assert!(matches!(at(Check::Manual), Ok(Outcome::Update(_))));
     }
 

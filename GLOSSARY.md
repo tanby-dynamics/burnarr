@@ -79,7 +79,7 @@ A **Release** newer than the version of Burnarr that is running. Burnarr tells t
 _Avoid_: Upgrade, patch, new version (in UI copy, say "Burnarr 0.3.0 is available")
 
 **Skipped version**:
-An **Update** the user chose not to hear about again. Burnarr stays quiet about it when it starts, until a newer **Release** comes out; checking by hand still reports it.
+An **Update** the user chose not to hear about again. Burnarr doesn't ask about it when it starts, until a newer **Release** comes out. It is still an **Update**: the title bar still says one is available, and checking by hand still reports it.
 _Avoid_: Ignored version, dismissed update
 
 **Settings**:

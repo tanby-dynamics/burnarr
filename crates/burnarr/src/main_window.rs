@@ -167,6 +167,8 @@ pub struct MainWindow {
     updates: update::UpdateChecks,
     /// An Update found at startup, waiting for the open modal to close.
     pending_update: Option<burnarr_update::Release>,
+    /// What the last check that worked found, for the title bar.
+    last_check: Option<burnarr_update::Outcome>,
     _activation: Subscription,
 }
 
@@ -214,6 +216,7 @@ impl MainWindow {
             track_details_dialog: None,
             updates: update::UpdateChecks::system(),
             pending_update: None,
+            last_check: None,
             _activation: activation,
         }
     }
@@ -642,6 +645,7 @@ impl Render for MainWindow {
         let root = self.project_actions(root, cx);
         let root = self.menu_actions(root, cx);
         let frame = WindowFrame::new()
+            .version(self.title_bar_version(window, cx))
             .document(self.document_name())
             .unsaved(self.project.is_changed())
             .document_button(self.save_button(window, cx))

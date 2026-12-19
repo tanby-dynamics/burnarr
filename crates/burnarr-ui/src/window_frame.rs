@@ -3,7 +3,7 @@ use gpui::{
 };
 
 use crate::{
-    Ground, TitleBar, TitleBarButton,
+    Ground, TitleBar, TitleBarButton, TitleBarVersion,
     tokens::{color, font, typography},
 };
 
@@ -12,6 +12,7 @@ use crate::{
 /// `docs/design/patterns.md`.
 #[derive(IntoElement, Default)]
 pub struct WindowFrame {
+    version: Option<TitleBarVersion>,
     document: Option<SharedString>,
     unsaved: bool,
     document_button: Option<TitleBarButton>,
@@ -23,6 +24,12 @@ pub struct WindowFrame {
 impl WindowFrame {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The app's version, after the wordmark ([`TitleBar::version`]).
+    pub fn version(mut self, version: TitleBarVersion) -> Self {
+        self.version = Some(version);
+        self
     }
 
     /// The open document's name, shown in the title bar.
@@ -67,6 +74,9 @@ impl RenderOnce for WindowFrame {
         let mut title_bar = TitleBar::new()
             .unsaved(self.unsaved)
             .close_disabled(self.close_disabled);
+        if let Some(version) = self.version {
+            title_bar = title_bar.version(version);
+        }
         if let Some(name) = self.document {
             title_bar = title_bar.document(name);
         }
