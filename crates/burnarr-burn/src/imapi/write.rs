@@ -614,6 +614,7 @@ mod tests {
                 id,
                 ReadState::Ready(TrackInfo {
                     title: None,
+                    artist: None,
                     length: Length::new(samples, 44_100),
                     channels: 2,
                 }),

@@ -2,6 +2,7 @@
 //! or the user, as the disc will carry it.
 
 use crate::album_title::{AlbumTitle, MAX_CHARS, is_printable_latin_1};
+use crate::typed_text::{Artist, TrackTitle};
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
@@ -99,6 +100,20 @@ fn without_accent(c: char) -> Option<char> {
 impl From<&AlbumTitle> for AdaptedText {
     fn from(title: &AlbumTitle) -> Self {
         AdaptedText(title.as_str().to_owned())
+    }
+}
+
+/// Typed titles follow the Album title's rules.
+impl From<&TrackTitle> for AdaptedText {
+    fn from(title: &TrackTitle) -> Self {
+        AdaptedText(title.as_str().to_owned())
+    }
+}
+
+/// Typed artists follow the Album title's rules.
+impl From<&Artist> for AdaptedText {
+    fn from(artist: &Artist) -> Self {
+        AdaptedText(artist.as_str().to_owned())
     }
 }
 
@@ -206,5 +221,13 @@ mod tests {
     fn an_album_title_is_already_adapted() {
         let title = crate::AlbumTitle::parse("Café del Mar").unwrap().unwrap();
         assert_eq!(AdaptedText::from(&title).as_str(), "Café del Mar");
+    }
+
+    #[test]
+    fn a_typed_track_title_or_artist_is_already_adapted() {
+        let title = TrackTitle::parse("Ágætis byrjun").unwrap().unwrap();
+        assert_eq!(AdaptedText::from(&title).as_str(), "Ágætis byrjun");
+        let artist = Artist::parse("Sigur Rós").unwrap().unwrap();
+        assert_eq!(AdaptedText::from(&artist).as_str(), "Sigur Rós");
     }
 }

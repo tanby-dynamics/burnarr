@@ -1,7 +1,9 @@
 //! The Album title: what the user calls a project's audio CD, burned to the
 //! disc as its CD-Text title.
 
-/// The most characters a CD-Text title holds.
+use crate::typed_text::{self, TextKind, TypedTextError};
+
+/// The most characters a CD-Text title or artist holds.
 pub(crate) const MAX_CHARS: usize = 80;
 
 /// A valid Album title: trimmed, not empty, at most 80 characters, all of
@@ -13,15 +15,8 @@ impl AlbumTitle {
     /// The title the user typed, trimmed: `Ok(None)` when nothing is left,
     /// or why it can't be a CD-Text title. A character outside Latin-1 is
     /// reported before the length.
-    pub fn parse(text: &str) -> Result<Option<AlbumTitle>, AlbumTitleError> {
-        let text = text.trim();
-        if let Some(c) = text.chars().find(|&c| !is_printable_latin_1(c)) {
-            return Err(AlbumTitleError::NotLatin1(c));
-        }
-        if text.chars().count() > MAX_CHARS {
-            return Err(AlbumTitleError::TooLong);
-        }
-        Ok((!text.is_empty()).then(|| AlbumTitle(text.to_owned())))
+    pub fn parse(text: &str) -> Result<Option<AlbumTitle>, TypedTextError> {
+        Ok(typed_text::parse(text, TextKind::Title)?.map(AlbumTitle))
     }
 
     pub fn as_str(&self) -> &str {
@@ -39,33 +34,6 @@ impl std::fmt::Display for AlbumTitle {
 pub(crate) fn is_printable_latin_1(c: char) -> bool {
     matches!(c, ' '..='~' | '\u{A0}'..='\u{FF}')
 }
-
-/// Why text can't be an Album title. Displays as the field error.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AlbumTitleError {
-    /// Over 80 characters.
-    TooLong,
-    /// This character, the first of its kind, isn't printable Latin-1.
-    NotLatin1(char),
-}
-
-impl std::fmt::Display for AlbumTitleError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::TooLong => write!(f, "CD-Text titles are limited to {MAX_CHARS} characters."),
-            Self::NotLatin1(c) => {
-                if c.is_control() {
-                    write!(f, "CD-Text titles can't hold U+{:04X}.", u32::from(*c))?;
-                } else {
-                    write!(f, "CD-Text titles can't hold “{c}”.")?;
-                }
-                f.write_str(" Use letters, digits and punctuation from Western European languages.")
-            }
-        }
-    }
-}
-
-impl std::error::Error for AlbumTitleError {}
 
 #[cfg(test)]
 mod tests {
@@ -92,7 +60,7 @@ mod tests {
             "characters, not bytes"
         );
         let error = AlbumTitle::parse(&"a".repeat(81)).unwrap_err();
-        assert_eq!(error, AlbumTitleError::TooLong);
+        assert_eq!(error, TypedTextError::TooLong(TextKind::Title));
         assert_eq!(
             error.to_string(),
             "CD-Text titles are limited to 80 characters."
@@ -112,14 +80,14 @@ mod tests {
     #[test]
     fn the_first_character_outside_latin_1_is_named() {
         let error = AlbumTitle::parse("Summer ★ mix 🙂").unwrap_err();
-        assert_eq!(error, AlbumTitleError::NotLatin1('★'));
+        assert_eq!(error, TypedTextError::NotLatin1(TextKind::Title, '★'));
         assert_eq!(
             error.to_string(),
             "CD-Text titles can't hold “★”. Use letters, digits and punctuation from Western European languages."
         );
         assert_eq!(
             AlbumTitle::parse("€uro").unwrap_err(),
-            AlbumTitleError::NotLatin1('€'),
+            TypedTextError::NotLatin1(TextKind::Title, '€'),
             "Windows-1252 isn't Latin-1"
         );
     }
@@ -127,7 +95,7 @@ mod tests {
     #[test]
     fn control_characters_are_refused_by_their_code() {
         let error = AlbumTitle::parse("Side\tA").unwrap_err();
-        assert_eq!(error, AlbumTitleError::NotLatin1('\t'));
+        assert_eq!(error, TypedTextError::NotLatin1(TextKind::Title, '\t'));
         assert_eq!(
             error.to_string(),
             "CD-Text titles can't hold U+0009. Use letters, digits and punctuation from Western European languages."
@@ -139,7 +107,7 @@ mod tests {
         let text = format!("{}★", "a".repeat(90));
         assert_eq!(
             AlbumTitle::parse(&text).unwrap_err(),
-            AlbumTitleError::NotLatin1('★')
+            TypedTextError::NotLatin1(TextKind::Title, '★')
         );
     }
 }

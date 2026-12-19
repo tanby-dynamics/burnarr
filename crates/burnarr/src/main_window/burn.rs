@@ -378,6 +378,7 @@ mod tests {
             read_track: Rc::new(|_, _| {
                 Task::ready(ReadState::Ready(TrackInfo {
                     title: None,
+                    artist: None,
                     length: Length::new(FRAMES, 44_100),
                     channels: 2,
                 }))
