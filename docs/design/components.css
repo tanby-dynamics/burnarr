@@ -67,16 +67,21 @@ body {
   background: var(--denim-900);
   border-bottom: 1px solid var(--denim-500);
 }
-.titlebar__brand { display: flex; align-items: center; gap: 10px; }
+.titlebar__brand { display: flex; align-items: center; gap: 10px; min-width: 0; align-self: stretch; }
+/* The name shortens; the unsaved marker and the button always show. */
+.titlebar__document { display: flex; align-items: center; align-self: stretch; min-width: 0; font: var(--type-small); font-size: 14px; color: var(--text-muted); }
+.titlebar__name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.titlebar__unsaved { flex: none; padding-left: 4px; }
 .titlebar:has(.window-controls) { padding-right: 0; padding-top: 0; padding-bottom: 0; }
 .window-controls { display: flex; align-self: stretch; }
-.window-controls__btn {
-  display: grid; place-items: center; width: var(--target-min); min-height: var(--target-min);
+.window-controls__btn, .titlebar__btn {
+  flex: none; display: grid; place-items: center; width: var(--target-min); min-height: var(--target-min);
   background: none; border: 0; color: var(--text-muted); cursor: default;
   transition: background 120ms ease, color 120ms ease;
 }
-.window-controls__btn svg { width: 16px; height: 16px; }
-.window-controls__btn:hover { background: var(--denim-600); color: var(--text-primary); }
+.window-controls__btn svg, .titlebar__btn svg { width: 16px; height: 16px; }
+.titlebar__btn { align-self: stretch; cursor: pointer; }
+.window-controls__btn:hover, .titlebar__btn:hover { background: var(--denim-600); color: var(--text-primary); }
 /* Off while a cancelled burn waits for the drive: dimmed, no hover. */
 .window-controls__btn:disabled, .window-controls__btn:disabled:hover { background: none; color: var(--denim-300); }
 .wordmark {

@@ -109,9 +109,9 @@ The icon sprite in [`reference.html`](reference.html) is the single source of ic
 
 - 24×24 grid, 1.75px stroke, `fill: none`, square caps. Transport icons (play, pause, stop) are solid fills.
 - Icons take `currentColor` from their control and glow only when the control glows.
-- Sizes: 16px in round preview buttons, 18px in text buttons, 20px in icon buttons and alerts, 28–30px in the Burn button and dialog titles, 56px in empty states.
+- Sizes: 16px in round preview buttons and the title bar, 18px in text buttons, 20px in icon buttons and alerts, 28–30px in the Burn button and dialog titles, 56px in empty states.
 - Decorative icons get `aria-hidden="true"`. An icon that is the only content of a button relies on the button's `aria-label`.
-- Available: play, pause, stop, add, folder, grip, remove, up, down, track, disc, drive, eject, burn, check, check-circle, close, warn, error, info, settings, more, volume, edit, logo, minimize, maximize, restore (the last three are window controls in the title bar). Draw a new icon in the same grid and stroke, and add it to the sprite.
+- Available: play, pause, stop, add, folder, grip, remove, up, down, track, disc, drive, eject, burn, check, check-circle, close, warn, error, info, settings, more, volume, edit, save, logo, minimize, maximize, restore (the last three are window controls in the title bar). Draw a new icon in the same grid and stroke, and add it to the sprite.
 
 ## Motion
 

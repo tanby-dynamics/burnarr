@@ -57,6 +57,7 @@
     <symbol id="i-more" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 12h.01M12 12h.01M18 12h.01"/></symbol>
     <symbol id="i-volume" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></symbol>
     <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 4h12l4 4v12H4zM8 4v5h7V4M7 20v-7h10v7"/></symbol>
     <symbol id="i-minimize" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square"><path d="M6 12h12"/></symbol>
     <symbol id="i-maximize" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square"><path d="M6 6h12v12H6z"/></symbol>
     <symbol id="i-restore" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square"><path d="M5 9h10v10H5zM9 9V5h10v10h-4"/></symbol>
@@ -347,6 +348,10 @@
     <div class="titlebar__brand">
       <svg width="22" height="22" aria-hidden="true" style="color:var(--neon-cyan)"><use href="#i-logo"/></svg>
       <span class="wordmark">BURNARR</span>
+      <div class="titlebar__document">
+        <span class="titlebar__name">— Summer mix.burn</span><span class="titlebar__unsaved">•</span>
+        <button class="titlebar__btn" type="button" aria-label="Save project"><svg aria-hidden="true"><use href="#i-save"/></svg></button>
+      </div>
     </div>
     <div class="window-controls">
       <button class="window-controls__btn" type="button" aria-label="Minimize"><svg aria-hidden="true"><use href="#i-minimize"/></svg></button>

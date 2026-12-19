@@ -1,12 +1,12 @@
 use gpui::{
-    AnyElement, App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    RenderOnce, SharedString, Styled, Window, WindowControlArea, div, prelude::FluentBuilder, px,
-    svg,
+    AnyElement, App, ClickEvent, Div, ElementId, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, RenderOnce, Rgba, SharedString, Stateful, StatefulInteractiveElement, Styled,
+    Window, WindowControlArea, div, prelude::FluentBuilder, px, svg,
 };
 
 use crate::{
     Icon, TrackedText, TypeStyle,
-    tokens::{color, font, glow, size},
+    tokens::{color, font, glow, size, space},
 };
 
 /// The title-bar wordmark (`.wordmark` in `components.css`): Audiowide at
@@ -29,6 +29,8 @@ const WORDMARK: TypeStyle = TypeStyle {
 #[derive(IntoElement, Default)]
 pub struct TitleBar {
     document: Option<SharedString>,
+    unsaved: bool,
+    document_button: Option<TitleBarButton>,
     menu_bar: Option<AnyElement>,
     close_disabled: bool,
 }
@@ -38,9 +40,24 @@ impl TitleBar {
         Self::default()
     }
 
-    /// The open document's name, shown after the wordmark.
+    /// The open document's name, shown after the wordmark and shortened with
+    /// an ellipsis when the bar is too narrow for it.
     pub fn document(mut self, name: impl Into<SharedString>) -> Self {
         self.document = Some(name.into());
+        self
+    }
+
+    /// Shows " •" after the document's name: it has unsaved changes. It stays
+    /// in view when the name is shortened.
+    pub fn unsaved(mut self, unsaved: bool) -> Self {
+        self.unsaved = unsaved;
+        self
+    }
+
+    /// A button that acts on the document, after its name. It stays in view
+    /// when the name is shortened.
+    pub fn document_button(mut self, button: TitleBarButton) -> Self {
+        self.document_button = Some(button);
         self
     }
 
@@ -73,6 +90,7 @@ impl RenderOnce for TitleBar {
             .flex_none()
             .items_center()
             .justify_between()
+            .gap(space::S4)
             .h(size::TARGET_MIN)
             .pl(px(20.))
             .bg(color::DENIM_900)
@@ -84,6 +102,8 @@ impl RenderOnce for TitleBar {
                     .flex()
                     .items_center()
                     .gap(px(10.))
+                    .h_full()
+                    .min_w_0()
                     .child(
                         svg()
                             .path(Icon::Logo.path())
@@ -92,23 +112,48 @@ impl RenderOnce for TitleBar {
                             .text_color(color::NEON_CYAN),
                     )
                     .child(
-                        TrackedText::new("BURNARR", WORDMARK)
-                            .color(color::NEON_CYAN)
-                            .glow(color::NEON_CYAN_GLOW, glow::SOFT_BLUR),
+                        div().flex_none().child(
+                            TrackedText::new("BURNARR", WORDMARK)
+                                .color(color::NEON_CYAN)
+                                .glow(color::NEON_CYAN_GLOW, glow::SOFT_BLUR),
+                        ),
                     )
                     .when_some(self.document, |el, name| {
                         el.child(
                             div()
+                                .flex()
+                                .items_center()
+                                .h_full()
+                                .min_w_0()
                                 .font_family(font::UI)
                                 .text_size(px(14.))
                                 .text_color(color::TEXT_MUTED)
-                                .child(SharedString::from(format!("— {name}"))),
+                                .child(
+                                    div()
+                                        .debug_selector(|| "document-name".into())
+                                        .min_w_0()
+                                        .overflow_hidden()
+                                        .whitespace_nowrap()
+                                        .text_ellipsis()
+                                        .child(SharedString::from(format!("— {name}"))),
+                                )
+                                .when(self.unsaved, |el| {
+                                    el.child(
+                                        div()
+                                            .debug_selector(|| "document-unsaved".into())
+                                            .flex_none()
+                                            .pl(px(4.))
+                                            .child("•"),
+                                    )
+                                })
+                                .children(self.document_button),
                         )
                     }),
             )
             .child(
                 div()
                     .flex()
+                    .flex_none()
                     .items_center()
                     .gap(px(10.))
                     .h_full()
@@ -137,42 +182,93 @@ impl RenderOnce for TitleBar {
 /// paint order, and the bar's own `Drag` area is painted first, so without
 /// it every button would hit-test as the caption and only drag the window.
 fn control(id: &'static str, icon: Icon, area: WindowControlArea) -> impl IntoElement {
-    div()
-        .id(ElementId::Name(id.into()))
-        .group(id)
-        .flex()
-        .items_center()
-        .justify_center()
-        .w(size::TARGET_MIN)
-        .h_full()
-        .occlude()
-        .window_control_area(area)
-        .hover(|style| style.bg(color::DENIM_600))
-        .child(
-            svg()
-                .path(icon.path())
-                .size(px(16.))
-                .text_color(color::TEXT_MUTED)
-                .group_hover(id, |style| style.text_color(color::TEXT_PRIMARY)),
-        )
+    bar_button(id, icon, color::TEXT_MUTED, true).window_control_area(area)
 }
 
 /// A window control that is off: dimmed, no hover, and outside the
 /// platform's hit test so clicking it does nothing.
 fn disabled_control(id: &'static str, icon: Icon) -> impl IntoElement {
+    bar_button(id, icon, color::DENIM_300, false)
+}
+
+/// What the window controls and [`TitleBarButton`] share: a borderless
+/// button the full height of the bar, outside its drag area, that lights on
+/// hover when `hovers`.
+fn bar_button(id: &'static str, icon: Icon, tint: Rgba, hovers: bool) -> Stateful<Div> {
     div()
         .id(ElementId::Name(id.into()))
+        // Tests find the button by its id.
         .debug_selector(move || id.into())
+        .group(id)
         .flex()
+        .flex_none()
         .items_center()
         .justify_center()
         .w(size::TARGET_MIN)
         .h_full()
         .occlude()
+        .when(hovers, |el| el.hover(|style| style.bg(color::DENIM_600)))
         .child(
             svg()
                 .path(icon.path())
                 .size(px(16.))
-                .text_color(color::DENIM_300),
+                .text_color(tint)
+                .when(hovers, |el| {
+                    el.group_hover(id, |style| style.text_color(color::TEXT_PRIMARY))
+                }),
         )
+}
+
+type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// A button in the title bar that acts on the document, such as Save
+/// (`.titlebar__btn` in `components.css`). It looks like the window controls.
+/// See "Title-bar button" in `docs/design/components.md`.
+#[derive(IntoElement)]
+pub struct TitleBarButton {
+    id: &'static str,
+    icon: Icon,
+    label: SharedString,
+    inert: bool,
+    on_click: Option<ClickHandler>,
+}
+
+impl TitleBarButton {
+    /// `label` is the accessible name.
+    pub fn new(id: &'static str, icon: Icon, label: impl Into<SharedString>) -> Self {
+        Self {
+            id,
+            icon,
+            label: label.into(),
+            inert: false,
+            on_click: None,
+        }
+    }
+
+    /// While a modal is open the button looks the same but does nothing, as
+    /// the menu bar does.
+    pub fn inert(mut self, inert: bool) -> Self {
+        self.inert = inert;
+        self
+    }
+
+    pub fn on_click(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click = Some(Box::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for TitleBarButton {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        bar_button(self.id, self.icon, color::TEXT_MUTED, !self.inert)
+            .role(gpui::Role::Button)
+            .aria_label(self.label)
+            .when(!self.inert, |el| {
+                el.cursor_pointer()
+                    .when_some(self.on_click, |el, handler| el.on_click(handler))
+            })
+    }
 }
