@@ -21,14 +21,15 @@ Open an issue from the **Hardware run** template (`.github/ISSUE_TEMPLATE/hardwa
 - A full run uses about **5 blank 80-minute CD-Rs and 1 CD-RW**, plus a pressed (shop-bought) audio CD and a DVD. Ruinous steps run on the CD-RW, erased with Explorer's **Erase this disc** between steps. If it won't erase, record that as a finding and use a fresh CD-RW.
 - Something that shows CD-Text, for HW-24: a car stereo, a hi-fi CD player, or another PC's drive known to read it. The disc plays without one; only HW-24 needs it.
 - A real Windows machine, not a VM: the shutdown and taskbar steps need a real session.
-- About 1.8 GB free on the system drive: the full-length fixtures take about 850 MB and a full-length burn caches as much again in `%TEMP%\burnarr`.
+- About 1.8 GB free on the system drive: the full-length fixtures take about 850 MB (the slow ones only about 3 MB) and a full-length burn caches as much again in `%TEMP%\burnarr`.
 
 ## Tools
 
 - `cargo run --release -p burnarr-audio --example fixtures` writes the fixtures into `hardware-fixtures/` at the repo root (git ignores it; pass a folder to write elsewhere):
   - `tone/`: one continuous 440 Hz tone cut into three 20-second tracks: `01 tone.wav` (44.1 kHz), `02 tone 48k.flac` (48 kHz, so it's resampled), `03 tone.wav`. Each track is exactly 1,500 sectors. A gap or click at either boundary is audible.
   - `full-length/`: the tone carried on for 79:53 in eight 44.1 kHz WAVs (seven of 10:00, one of 9:53), and `09 misfit.wav` (5 seconds).
-  - `tone gapless.burn`, `tone 2-second gaps.burn`, `full length.burn` (79:55 used with track 1's pregap: 359,625 sectors) and `full length misfit.burn` (the full-length tracks and the 5-second one: exactly 80:00, 360,000 sectors).
+  - `slow/`: 72 minutes of silence in eight 9:00 FLACs at 191,999 Hz, a rate that's slow to resample.
+  - `tone gapless.burn`, `tone 2-second gaps.burn`, `full length.burn` (79:55 used with track 1's pregap: 359,625 sectors), `full length misfit.burn` (the full-length tracks and the 5-second one: exactly 80:00, 360,000 sectors) and `slow to convert.burn` (72:02 used), for the steps that act during Converting: a release build converts it in about 30 seconds (measured on a Core Ultra 9 275HX), and `full length.burn` in about 2.
 - `cargo run -p burnarr-burn --example disc-info -- status H` prints what IMAPI2 reads from drive H: (raw readings and HRESULTs), the status, badge, footer reason and card detail burnarr makes of it, the write speeds, the subcode types the drive takes for raw disc-at-once (`PqOnly`, `Cooked`, `Raw`) and so whether it can write CD-Text, and, when ready, the free sectors. `status` alone covers every drive.
 - `cargo run -p burnarr-burn --example disc-info -- toc H` prints the disc's table of contents: each track's start LBA and the lead-out. Read-only.
 - `cargo run -p burnarr-burn --example disc-info -- cdtext H` prints the album title in the disc's CD-Text, or says it has none. Read-only, but **run it only on a drive known to read CD-Text**: it can hang others until they're reconnected or Windows restarts, as it did the MATSHITA UJ240AS ([#52](https://github.com/tanby-dynamics/burnarr/issues/52)).
@@ -50,7 +51,7 @@ Backs: nothing; it makes the run reproducible.
 
 Run the `fixtures` example.
 
-Expected: it prints each file and ends with `done:` and the folder; the folder holds `tone/` (3 files), `full-length/` (9 files) and the 4 `.burn` projects. Each project opens in burnarr with every track read (no error rows): the tone projects show 3 twenty-second tracks and 01:02 used, `full length.burn` shows 8 tracks and 79:55 used, `full length misfit.burn` 9 tracks and 80:00 used in yellow, Burn on.
+Expected: it prints each file and ends with `done:` and the folder; the folder holds `tone/` (3 files), `full-length/` (9 files), `slow/` (8 files) and the 5 `.burn` projects. Each project opens in burnarr with every track read (no error rows): the tone projects show 3 twenty-second tracks and 01:02 used, `full length.burn` shows 8 tracks and 79:55 used, `full length misfit.burn` 9 tracks and 80:00 used in yellow, `slow to convert.burn` 8 tracks and 72:02 used, Burn on.
 
 Backs: `burnarr-audio`'s `fixtures` example tests (lengths, rates, the tone's continuity across the split).
 
@@ -192,7 +193,7 @@ Backs: FakeDrive `DiscStatus::NotBlank`; `a_finished_audio_cd_is_not_blank`.
 
 ## Ruinous steps
 
-Use `full length.burn` for these: it writes long enough to act mid-write. Every step after HW-14 runs on the CD-RW: erase it in Explorer (right-click the drive › **Erase this disc**) before each one, and check it reads READY "Blank CD-RW" again.
+Use `full length.burn` for these, except HW-16: it writes long enough to act mid-write. Every step after HW-14 runs on the CD-RW: erase it in Explorer (right-click the drive › **Erase this disc**) before each one, and check it reads READY "Blank CD-RW" again.
 
 ### HW-14 Cancel while writing, on a CD-R
 
@@ -212,9 +213,9 @@ Backs: FakeDrive `a_ruined_cd_rw_needs_erasing` (job and failure copy); `not_phy
 
 ### HW-16 Unplug during Converting: the disc is untouched
 
-Erased CD-RW in. Burn, and unplug the drive's USB cable while "Converting track 1 of 8".
+Erased CD-RW in. Burn `slow to convert.burn`, and unplug the drive's USB cable while the dialog says "Converting track N of 8", whichever track it's on. Converting lasts about 30 seconds; if "Preparing" already shows, leave the cable in and cancel instead, then erase the CD-RW and start the step again.
 
-Expected: converting finishes, then the Failed screen: "Burn stopped · the disc wasn't touched", "Drive H: was disconnected. Reconnect it and try again." with Try again. Reconnect: the CD-RW still reads READY "Blank CD-RW".
+Expected: converting carries on to track 8, then the Failed screen: "Burn stopped · the disc wasn't touched", "Drive H: was disconnected. Reconnect it and try again." with Try again. Reconnect: the CD-RW still reads READY "Blank CD-RW".
 
 Backs: FakeDrive `unplug` in `a_drive_unplugged_while_converting_fails_untouched_as_disconnected` and `a_drive_unplugged_while_preparing_fails_untouched_as_disconnected`; `a_drive_that_vanished_reads_as_disconnected`, `writing_to_a_drive_that_isnt_there_leaves_the_disc_untouched`, `imapi_errors_map_to_drive_errors` (`Disconnected`). If the body says "Drive H: holds a disc Burnarr can't burn to" instead, the drive vanished with an HRESULT burnarr doesn't know: record the `disc-info -- status H` output while it's unplugged.
 
@@ -230,15 +231,17 @@ Backs: FakeDrive `failing_at` in `a_drive_failure_mid_write_ruins_the_disc`, `a_
 
 ### HW-18 Close during Converting
 
-No disc is written, so any blank disc will do. Open `full length.burn`, change the gap mode to 2-second gaps in Project properties (Ctrl+P; so there are unsaved changes), Burn, and close the window (×, or Alt+F4) during "Converting track 1 of 8".
+No disc is written, so any blank disc will do. Open `slow to convert.burn`, change the gap mode to 2-second gaps in Project properties (Ctrl+P; so there are unsaved changes), Burn, and close the window (×, or Alt+F4) while the dialog says "Converting track N of 8", whichever track it's on. If "Stop burning and close?" appears, Converting had already ended: choose **Keep burning**, because the drive already has the disc, and repeat the step with another blank.
 
-Expected: no "Stop burning and close?" confirm. The dialog goes back to setup and the "Save changes to full length?" prompt appears; Don't save closes burnarr. `%TEMP%\burnarr` holds no cache folder afterwards, and the disc still reads READY.
+Expected: no "Stop burning and close?" confirm. The dialog goes back to setup and the "Save changes to slow to convert?" prompt appears; Don't save closes burnarr. `%TEMP%\burnarr` holds no cache folder afterwards, and the disc still reads READY.
 
 Backs: FakeDrive `closing_while_converting_cancels_without_asking_then_asks_to_save`, `stopping_while_converting_ends_before_the_drive_is_touched`, `cancel_while_converting_goes_back_to_setup_without_asking`.
 
 ### HW-19 Cancel during Converting leaves the machine free to sleep · **Smoke**
 
-No disc is written, so any blank disc will do (a smoke run does this step before HW-10, on the blank CD-R that HW-10 then burns: Converting never touches the disc). Burn `full length.burn`, press Cancel during Converting, then Cancel again to close the dialog. Run `powercfg /requests`.
+No disc is written, so any blank disc will do (a smoke run does this step before HW-10, on the blank CD-R that HW-10 then burns: Converting never touches the disc). Burn `slow to convert.burn`, press Cancel while the dialog says "Converting track N of 8", whichever track it's on, then Cancel again to close the dialog. Run `powercfg /requests` in an elevated terminal.
+
+If "Cancel this burn?" appears, Converting had already ended: choose **Keep burning**, because the drive already has the disc and cancelling would ruin it. Let the burn finish (it makes a silent disc), then repeat the step with another blank CD-R, which HW-10 then burns in a smoke run.
 
 Expected: Cancel goes straight back to setup (no confirm); `powercfg /requests` lists nothing for burnarr; the taskbar button is clear.
 

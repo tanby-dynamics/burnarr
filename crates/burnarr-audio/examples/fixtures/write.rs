@@ -52,7 +52,8 @@ fn wav(piece: &Piece, out: &mut impl Write) -> io::Result<()> {
 /// Samples per FLAC block.
 const BLOCK: usize = 4096;
 
-/// A 16-bit stereo FLAC with every subframe stored verbatim: no
+/// A 16-bit stereo FLAC with every subframe stored verbatim, or as one
+/// value when its samples are all the same (silence): hardly any
 /// compression, but nothing to get wrong, and any decoder reads it.
 fn flac(piece: &Piece, out: &mut impl Write) -> io::Result<()> {
     let total = piece.frames();
@@ -69,9 +70,13 @@ fn flac(piece: &Piece, out: &mut impl Write) -> io::Result<()> {
     out.write_all(&packed.to_be_bytes())?;
     out.write_all(&[0; 16])?; // MD5: not computed
 
-    let samples: Vec<i16> = piece.samples().collect();
-    for (number, block) in samples.chunks(BLOCK).enumerate() {
-        out.write_all(&flac_frame(number as u64, block, piece.sample_rate))?;
+    let mut samples = piece.samples();
+    for number in 0.. {
+        let block: Vec<i16> = samples.by_ref().take(BLOCK).collect();
+        if block.is_empty() {
+            break;
+        }
+        out.write_all(&flac_frame(number, &block, piece.sample_rate))?;
     }
     Ok(())
 }
@@ -95,9 +100,16 @@ fn flac_frame(number: u64, block: &[i16], sample_rate: u32) -> Vec<u8> {
         frame.extend_from_slice(&(block.len() as u16 - 1).to_be_bytes());
     }
     frame.push(crc8(&frame));
-    // A verbatim subframe with no wasted bits, the same for each channel.
-    let mut subframe = vec![0x02];
-    subframe.extend(block.iter().flat_map(|sample| sample.to_be_bytes()));
+    // A constant or verbatim subframe with no wasted bits, the same for
+    // each channel.
+    let constant = block.iter().all(|sample| *sample == block[0]);
+    let (kind, stored) = if constant {
+        (0x00, &block[..1])
+    } else {
+        (0x02, block)
+    };
+    let mut subframe = vec![kind];
+    subframe.extend(stored.iter().flat_map(|sample| sample.to_be_bytes()));
     for _ in 0..CHANNELS {
         frame.extend_from_slice(&subframe);
     }
@@ -164,7 +176,7 @@ mod tests {
     use burnarr_audio::{CdAudio, probe};
 
     use super::*;
-    use crate::sets::{Format, tone_set};
+    use crate::sets::{Format, Sound, slow_set, tone_set};
 
     struct TempDir(PathBuf);
 
@@ -217,6 +229,36 @@ mod tests {
     }
 
     #[test]
+    fn each_slow_file_reads_back_at_its_rate_and_length_and_is_small() {
+        let dir = TempDir::new("slow");
+        let piece = &slow_set()[0];
+        write_piece(piece, &dir.0).unwrap();
+        let path = dir.0.join(&piece.file);
+        let read = probe(&path).unwrap();
+        assert_eq!(
+            (read.sample_rate, read.frames, read.channels),
+            (191_999, 9 * 60 * 191_999, 2)
+        );
+        // Stored sample by sample, it would be over 400 MB.
+        assert!(std::fs::metadata(&path).unwrap().len() < 1_000_000);
+    }
+
+    #[test]
+    fn a_silent_flac_decodes_to_silence_of_its_full_length() {
+        let dir = TempDir::new("silent");
+        let piece = Piece {
+            file: "silent.flac".into(),
+            format: Format::Flac,
+            sound: Sound::Silence,
+            sample_rate: 44_100,
+            start_seconds: 0,
+            seconds: 5,
+        };
+        write_piece(&piece, &dir.0).unwrap();
+        assert_eq!(burned(&dir.0.join("silent.flac")), vec![0; 5 * 44_100]);
+    }
+
+    #[test]
     fn a_44k_wav_or_flac_holds_the_tones_samples_exactly() {
         let dir = TempDir::new("exact");
         for (format, file) in [(Format::Wav, "a.wav"), (Format::Flac, "a.flac")] {
@@ -224,6 +266,7 @@ mod tests {
             let piece = Piece {
                 file: file.into(),
                 format,
+                sound: Sound::Tone,
                 sample_rate: 44_100,
                 start_seconds: 3,
                 seconds: 13,
