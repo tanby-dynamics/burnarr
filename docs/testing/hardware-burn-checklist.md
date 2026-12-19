@@ -7,7 +7,7 @@ Why it's built this way: [#17](https://github.com/tanby-dynamics/burnarr/issues/
 ## When it runs
 
 - **Full run**, every step, before each release (a tagged version).
-- **Smoke run**, the steps tagged **Smoke**, on any PR that touches `burnarr-burn`'s `imapi` module, `burnarr-audio`'s conversion, or the Burn dialog's phases: the gapless tone burn, a cancel during Converting, and NOT BLANK on the disc that burn made (HW-10, HW-19, HW-13; a smoke run does HW-19 first, so its one CD-R is still blank), after the setup they need (HW-01, HW-02, HW-04). It uses 1 CD-R. The PR template has a checkbox for it.
+- **Smoke run**, the steps tagged **Smoke**, on any PR that touches `burnarr-burn`'s `imapi` module, `burnarr-audio`'s conversion, or the Burn dialog's phases: the gapless tone burn without and with an Album title, a cancel during Converting, and NOT BLANK on the disc the first burn made (HW-10, HW-23, HW-19, HW-13; a smoke run does HW-19 first, so its first CD-R is still blank), after the setup they need (HW-01, HW-02, HW-04). It uses 2 CD-Rs. The PR template has a checkbox for it.
 
 Run the steps in order: later steps use the discs earlier ones made.
 
@@ -18,7 +18,8 @@ Open an issue from the **Hardware run** template (`.github/ISSUE_TEMPLATE/hardwa
 ## Hardware
 
 - One USB drive, so it can be unplugged mid-burn (today a MATSHITA UJ240AS). Extra drives get the smoke subset when they're available.
-- A full run uses about **4 blank 80-minute CD-Rs and 1 CD-RW**, plus a pressed (shop-bought) audio CD and a DVD. Ruinous steps run on the CD-RW, erased with Explorer's **Erase this disc** between steps. If it won't erase, record that as a finding and use a fresh CD-RW.
+- A full run uses about **5 blank 80-minute CD-Rs and 1 CD-RW**, plus a pressed (shop-bought) audio CD and a DVD. Ruinous steps run on the CD-RW, erased with Explorer's **Erase this disc** between steps. If it won't erase, record that as a finding and use a fresh CD-RW.
+- Something that shows CD-Text, for HW-24: a car stereo, a hi-fi CD player, or another PC's drive known to read it. The disc plays without one; only HW-24 needs it.
 - A real Windows machine, not a VM: the shutdown and taskbar steps need a real session.
 - About 1.8 GB free on the system drive: the full-length fixtures take about 850 MB and a full-length burn caches as much again in `%TEMP%\burnarr`.
 
@@ -28,8 +29,9 @@ Open an issue from the **Hardware run** template (`.github/ISSUE_TEMPLATE/hardwa
   - `tone/`: one continuous 440 Hz tone cut into three 20-second tracks: `01 tone.wav` (44.1 kHz), `02 tone 48k.flac` (48 kHz, so it's resampled), `03 tone.wav`. Each track is exactly 1,500 sectors. A gap or click at either boundary is audible.
   - `full-length/`: the tone carried on for 79:53 in eight 44.1 kHz WAVs (seven of 10:00, one of 9:53), and `09 misfit.wav` (5 seconds).
   - `tone gapless.burn`, `tone 2-second gaps.burn`, `full length.burn` (79:55 used with track 1's pregap: 359,625 sectors) and `full length misfit.burn` (the full-length tracks and the 5-second one: exactly 80:00, 360,000 sectors).
-- `cargo run -p burnarr-burn --example disc-info -- status H` prints what IMAPI2 reads from drive H: (raw readings and HRESULTs), the status, badge, footer reason and card detail burnarr makes of it, the write speeds, and, when ready, the free sectors. `status` alone covers every drive.
+- `cargo run -p burnarr-burn --example disc-info -- status H` prints what IMAPI2 reads from drive H: (raw readings and HRESULTs), the status, badge, footer reason and card detail burnarr makes of it, the write speeds, the subcode types the drive takes for raw disc-at-once (`PqOnly`, `Cooked`, `Raw`) and so whether it can write CD-Text, and, when ready, the free sectors. `status` alone covers every drive.
 - `cargo run -p burnarr-burn --example disc-info -- toc H` prints the disc's table of contents: each track's start LBA and the lead-out. Read-only.
+- `cargo run -p burnarr-burn --example disc-info -- cdtext H` prints the album title in the disc's CD-Text, or says it has none. Read-only, but **run it only on a drive known to read CD-Text**: it can hang others until they're reconnected or Windows restarts, as it did the MATSHITA UJ240AS ([#52](https://github.com/tanby-dynamics/burnarr/issues/52)).
 - burnarr itself: `cargo run --release`. Open a fixture project with Ctrl+Shift+O, burn with Ctrl+B.
 
 Replace `H:` with your drive's letter throughout.
@@ -68,7 +70,7 @@ Backs: FakeDrive `DiscStatus::NoDisc` in `each_drive_shows_its_badge_and_the_cho
 
 Insert a blank CD-R. Wait for the badge to change (no more than about 2 seconds after Windows has read the disc), then run `disc-info -- status H` and write the free sectors `F` it prints in the run issue.
 
-Expected: `status Ready { rewritable: false }`, `badge READY`, write speeds not empty, `F` about 359,821 (79:57.46). The card reads "Blank CD-R · 79:59" (the minutes in `F + 150`) with a READY badge; the footer says "01:02 fits on this disc · 78:57 spare" (the spare is `(F + 150 − 4,650) / 75` seconds, rounded down); Write speed offers MAX, then each speed fastest first, the slowest marked "· safest"; Eject when done is ticked; Burn is on.
+Expected: `status Ready { rewritable: false }`, `badge READY`, write speeds not empty, `subcode taken` a list that isn't an error (write it in the run issue: CD-Text needs `Raw` or `Cooked` in it), `F` about 359,821 (79:57.46). The card reads "Blank CD-R · 79:59" (the minutes in `F + 150`) with a READY badge; the footer says "01:02 fits on this disc · 78:57 spare" (the spare is `(F + 150 − 4,650) / 75` seconds, rounded down); Write speed offers MAX, then each speed fastest first, the slowest marked "· safest"; Eject when done is ticked; Burn is on.
 
 Backs: FakeDrive `DiscStatus::Ready { rewritable: false }` with `with_free_sectors` and `with_write_speeds` in `the_first_ready_drive_is_chosen_and_its_disc_is_checked`, `write_speed_offers_max_then_each_speed_with_the_slowest_safest` and `drive_status_is_polled_about_every_two_seconds_while_setup_is_open`; `a_blank_cdr_is_ready`.
 
@@ -116,7 +118,7 @@ Backs: FakeDrive `with_free_sectors` in `a_disc_too_small_for_the_project_turns_
 
 ### HW-10 Gapless tone burn · **Smoke**
 
-Open `tone gapless.burn`, insert a blank CD-R, press Ctrl+B. Choose the slowest write speed ("· safest"), leave Eject when done ticked, and press Burn. Just before it finishes, bring another window to the front.
+Open `tone gapless.burn` (it has no Album title), insert a blank CD-R, press Ctrl+B. Choose the slowest write speed ("· safest"), leave Eject when done ticked, and press Burn. Just before it finishes, bring another window to the front.
 
 Expected:
 
@@ -156,6 +158,27 @@ Expected:
 - Done: "8 tracks written on drive H:.". `disc-info -- toc H`: tracks start at LBA 0, 45000, 90000, 135000, 180000, 225000, 270000, 315000, lead-out at 359475.
 
 Backs: FakeDrive `the_writing_percentage_rises_from_0_to_1`, `writing_carries_the_measured_speed_and_time_left_once_measured`, `DiscStatus::Busy(BusyReason::InUseBy(..))` in `each_drive_shows_its_badge_and_the_chosen_ones_reason`; `the_machine_stays_awake_from_burn_until_the_result`; `another_app_holding_the_drive_is_busy_and_named`.
+
+### HW-23 Gapless tone burn with an Album title · **Smoke**
+
+Open `tone gapless.burn`, press Ctrl+P, set the Album title to `Road Trip '26` and Apply. Insert a blank CD-R, press Ctrl+B and burn it as in HW-10. Don't save the project.
+
+Expected:
+
+- The summary well reads "ROAD TRIP '26". If `disc-info -- status H` lists only `PqOnly`, "This drive can't write CD-Text · the album title won't be on the disc" shows under the drives and Burn is still on; otherwise there's no such note.
+- The burn runs and ends as in HW-10, and the disc plays and has the same table of contents (`disc-info -- toc H`) as HW-10's. This is what matters most: CD-Text must never cost a disc. If Done adds "The album title couldn't be written to the disc", burnarr left the CD-Text out: expected with a `PqOnly` drive, otherwise write it in the run issue.
+
+Write the `subcode taken` line and the drive in the run issue: with CD-Text, burnarr writes with `Raw` subcode where the drive takes it, though HW-10 uses `Cooked`.
+
+Backs: FakeDrive `the_album_title_is_written_as_cd_text`, `a_drive_that_cant_write_cd_text_burns_all_the_same_and_the_title_is_reported`, `a_drive_that_cant_write_cd_text_says_so_and_still_burns`, `the_summary_well_shows_the_album_title`; `the_image_carries_raw_cd_text_in_the_lead_in_and_nowhere_else`, `cd_text_takes_raw_subcode_then_cooked_and_never_p_and_q_only`.
+
+### HW-24 The Album title in a CD-Text player
+
+Play the discs from HW-23 and HW-10 in something that shows CD-Text. A drive known to read CD-Text will do, with `disc-info -- cdtext`; never try that on any other drive (see Tools).
+
+Expected: HW-23's disc shows "Road Trip '26" (some players show capitals only), HW-10's shows no title. Skip HW-23's half if the drive takes only `PqOnly`. Nobody has yet seen burnarr's CD-Text read back, so record the result and the player either way. With no such player, say the check wasn't done.
+
+Backs: FakeDrive `the_album_title_is_written_as_cd_text`, `without_an_album_title_no_cd_text_is_written`; `cd_text.rs`'s encoder tests.
 
 ## NOT BLANK (burned discs)
 
@@ -207,7 +230,7 @@ Backs: FakeDrive `failing_at` in `a_drive_failure_mid_write_ruins_the_disc`, `a_
 
 ### HW-18 Close during Converting
 
-No disc is written, so any blank disc will do. Open `full length.burn`, change the gap mode to 2-second gaps (so there are unsaved changes), Burn, and close the window (×, or Alt+F4) during "Converting track 1 of 8".
+No disc is written, so any blank disc will do. Open `full length.burn`, change the gap mode to 2-second gaps in Project properties (Ctrl+P; so there are unsaved changes), Burn, and close the window (×, or Alt+F4) during "Converting track 1 of 8".
 
 Expected: no "Stop burning and close?" confirm. The dialog goes back to setup and the "Save changes to full length?" prompt appears; Don't save closes burnarr. `%TEMP%\burnarr` holds no cache folder afterwards, and the disc still reads READY.
 
@@ -247,4 +270,4 @@ Backs: FakeDrive `DiscStatus::Busy(BusyReason::Finishing)` in `each_drive_shows_
 
 ## Only checked against FakeDrive
 
-These can't be produced on demand with real hardware, so only the automated tests cover them: a write-protected disc, a drive without raw disc-at-once, a buffer underrun, a write error, an unknown HRESULT, too little temp space, and a track that's missing or won't decode.
+These can't be produced on demand with real hardware, so only the automated tests cover them: a write-protected disc, a drive without raw disc-at-once, a drive that takes only P and Q subcode, a buffer underrun, a write error, an unknown HRESULT, too little temp space, and a track that's missing or won't decode.

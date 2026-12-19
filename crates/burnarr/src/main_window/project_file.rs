@@ -4,7 +4,9 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use burnarr_project::{EXTENSION, OpenError, Project, Selection, project_name, with_extension};
+use burnarr_project::{
+    OpenError, Project, Selection, project_name, suggested_file_name, with_extension,
+};
 use gpui::{App, Context, PromptButton, PromptLevel, Task, Window, actions, prelude::*};
 
 use super::{MainWindow, secondary};
@@ -49,13 +51,15 @@ impl MainWindow {
         self
     }
 
-    /// The project's name: its file's name without `.burn`, or "Untitled".
+    /// The project's name: its file's name without `.burn`, or before its
+    /// first save its Album title, else "Untitled".
     pub(super) fn name(&self) -> String {
-        project_name(self.file.as_deref())
+        project_name(self.file.as_deref(), self.project.album_title())
     }
 
-    /// What the title bar shows after "—": the file's name, or "Untitled",
-    /// then " •" while there are unsaved changes.
+    /// What the title bar shows after "—": the file's name, or before the
+    /// first save the Album title, else "Untitled", then " •" while there
+    /// are unsaved changes.
     pub(super) fn title(&self) -> String {
         let name = match self.file.as_deref().and_then(Path::file_name) {
             Some(file) => file.to_string_lossy().into_owned(),
@@ -243,7 +247,7 @@ impl MainWindow {
     /// Save as: picks where to save, always ending the name in `.burn`.
     /// Resolves to whether it saved.
     fn save_as(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
-        let suggested = format!("{}.{EXTENSION}", self.name());
+        let suggested = suggested_file_name(self.file.as_deref(), self.project.album_title());
         let picked = (self.project_io.pick_save)(suggested, window, cx);
         cx.spawn_in(window, async move |this, cx| {
             let Some(file) = picked.await else {
@@ -343,7 +347,7 @@ fn file_label(file: &Path) -> String {
 mod tests {
     use std::cell::{Cell, RefCell};
 
-    use burnarr_project::{GapMode, Length, Problem, ReadState, TrackInfo};
+    use burnarr_project::{AlbumTitle, GapMode, Length, Problem, ReadState, TrackInfo};
     use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
     use super::super::{PickTracks, ReadTrack, TrackIo};
@@ -506,6 +510,57 @@ mod tests {
         view.read_with(cx, |this, _| assert_eq!(this.name(), "Summer mix"));
     }
 
+    /// Sets the Album title as Project properties' Apply does.
+    fn set_album_title(view: &gpui::Entity<MainWindow>, cx: &mut VisualTestContext, text: &str) {
+        view.update(cx, |this, cx| {
+            this.project
+                .set_album_title(AlbumTitle::parse(text).unwrap());
+            cx.notify();
+        });
+    }
+
+    #[gpui::test]
+    fn a_project_never_saved_is_named_by_its_album_title(cx: &mut TestAppContext) {
+        let dialogs = Dialogs::default();
+        dialogs.save.borrow_mut().push(None);
+        let (view, cx) = open_window(cx, &dialogs);
+
+        set_album_title(&view, cx, "Road Trip: '26?");
+
+        assert_eq!(title(&view, cx), "Road Trip: '26? •");
+        cx.simulate_keystrokes("ctrl-n");
+        assert!(asks(cx, "Save changes to Road Trip: '26??"));
+        answer(cx, "Save");
+        assert_eq!(*dialogs.suggested.borrow(), ["Road Trip '26.burn"]);
+    }
+
+    #[gpui::test]
+    fn a_saved_project_keeps_its_files_name_when_the_album_title_changes(cx: &mut TestAppContext) {
+        let dir = TempDir::new("album-title-saved");
+        let dialogs = Dialogs::default();
+        let save = [Some(dir.0.join("Summer mix")), None];
+        dialogs.save.borrow_mut().extend(save);
+        let (view, cx) = open_window(cx, &dialogs);
+        set_album_title(&view, cx, "Road Trip '26");
+        cx.simulate_keystrokes("ctrl-s");
+        cx.run_until_parked();
+        assert_eq!(title(&view, cx), "Summer mix.burn");
+
+        set_album_title(&view, cx, "B-sides");
+
+        assert_eq!(title(&view, cx), "Summer mix.burn •");
+        cx.simulate_keystrokes("ctrl-n");
+        assert!(asks(cx, "Save changes to Summer mix?"));
+        answer(cx, "Cancel");
+        cx.simulate_keystrokes("ctrl-shift-s");
+        cx.run_until_parked();
+        assert_eq!(
+            *dialogs.suggested.borrow(),
+            ["Road Trip '26.burn", "Summer mix.burn"]
+        );
+        assert!(!dir.0.join("B-sides.burn").exists());
+    }
+
     #[gpui::test]
     fn changes_show_the_marker_and_save_writes_to_the_same_file_without_asking(
         cx: &mut TestAppContext,
@@ -524,8 +579,7 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(title(&view, cx), "mix.burn");
 
-        let two_seconds = cx.debug_bounds("gap-two-seconds").expect("2-second gaps");
-        cx.simulate_click(two_seconds.center(), Modifiers::none());
+        super::super::test_support::choose_two_second_gaps(cx);
         assert_eq!(title(&view, cx), "mix.burn •");
 
         cx.simulate_keystrokes("ctrl-s");
@@ -768,8 +822,7 @@ mod tests {
             .push(Some(dir.0.join("Summer mix.burn")));
         let (_, cx) = unsaved(cx, &dialogs);
         cx.simulate_keystrokes("ctrl-s");
-        let two_seconds = cx.debug_bounds("gap-two-seconds").expect("2-second gaps");
-        cx.simulate_click(two_seconds.center(), Modifiers::none());
+        super::super::test_support::choose_two_second_gaps(cx);
 
         cx.simulate_keystrokes("ctrl-n");
 

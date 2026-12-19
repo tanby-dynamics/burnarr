@@ -16,9 +16,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use burnarr_burn::{
-    Activity, Badge, BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, Chosen, DiscCheck,
-    DiscStatus, Done, Drive, DriveError, DriveInfo, Estimate, Failed, Footer, SessionEnd,
-    SpeedOption, WritePart, speed_options,
+    Activity, Badge, BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, CD_TEXT_NOTE,
+    Chosen, DiscCheck, DiscStatus, Done, Drive, DriveError, DriveInfo, Estimate, Failed, Footer,
+    SessionEnd, SpeedOption, WritePart, speed_options,
 };
 use burnarr_project::{ReadError, SECTORS_PER_SECOND, TrackId, time_text};
 use burnarr_ui::{
@@ -44,6 +44,20 @@ struct SetupDrive {
     drive: Arc<dyn Drive>,
     info: DriveInfo,
     status: Option<DiscStatus>,
+    cd_text: CdTextSupport,
+}
+
+/// What setup knows of whether a drive can write CD-Text. Each drive is
+/// asked at most once while the dialog is open, and only for a project with
+/// an Album title.
+enum CdTextSupport {
+    NotAsked,
+    /// The drive is answering, off the UI thread.
+    Asking {
+        _answer: Task<()>,
+    },
+    /// What it said: `None` when it doesn't say.
+    Answered(Option<bool>),
 }
 
 /// The badge's signal for each status.
@@ -190,8 +204,8 @@ pub enum BurnDialogEvent {
 }
 
 pub struct BurnDialog {
-    /// The project's name, for the summary well.
-    name: String,
+    /// The Album title, else the project's name, for the summary well.
+    title: SharedString,
     snapshot: BurnSnapshot,
     setup: BurnSetup,
     drives: Vec<SetupDrive>,
@@ -235,7 +249,7 @@ impl EventEmitter<BurnDialogEvent> for BurnDialog {}
 
 impl BurnDialog {
     pub fn new(
-        name: String,
+        title: SharedString,
         snapshot: BurnSnapshot,
         setup: BurnSetup,
         cx: &mut Context<Self>,
@@ -248,12 +262,13 @@ impl BurnDialog {
                 info: drive.info(),
                 drive,
                 status: None,
+                cd_text: CdTextSupport::NotAsked,
             })
             .collect();
         let poll = (!drives.is_empty()).then(|| Self::poll(cx));
         let drive_focus = drives.iter().map(|_| cx.focus_handle()).collect();
         Self {
-            name,
+            title,
             snapshot,
             setup,
             drives,
@@ -372,11 +387,49 @@ impl BurnDialog {
             this.update(cx, |this, cx| {
                 if this.checked == Some(ix) {
                     this.check = Some(check);
+                    this.ask_about_cd_text(cx);
                     cx.notify();
                 }
             })
             .ok();
         }));
+    }
+
+    /// Asks the chosen drive whether it can write CD-Text, once, off the UI
+    /// thread and apart from the polls: only when there's an Album title to
+    /// write, and after the disc has been read, so it holds up neither.
+    fn ask_about_cd_text(&mut self, cx: &mut Context<Self>) {
+        let ix = self.chosen;
+        let Some(chosen) = self.drives.get_mut(ix) else {
+            return;
+        };
+        if self.snapshot.album_title().is_none()
+            || !matches!(chosen.cd_text, CdTextSupport::NotAsked)
+        {
+            return;
+        }
+        let drive = chosen.drive.clone();
+        let answer = cx.spawn(async move |this, cx| {
+            let takes = cx
+                .background_spawn(async move { drive.takes_cd_text() })
+                .await;
+            this.update(cx, |this, cx| {
+                this.drives[ix].cd_text = CdTextSupport::Answered(takes);
+                cx.notify();
+            })
+            .ok();
+        });
+        chosen.cd_text = CdTextSupport::Asking { _answer: answer };
+    }
+
+    /// Whether setup says the Album title won't be on the disc: there is one,
+    /// and the chosen drive can't write CD-Text. It never turns Burn off.
+    fn misses_cd_text(&self) -> bool {
+        self.snapshot.album_title().is_some()
+            && self
+                .drives
+                .get(self.chosen)
+                .is_some_and(|drive| matches!(drive.cd_text, CdTextSupport::Answered(Some(false))))
     }
 
     /// The setup footer: how the project fits, or why Burn is off.
@@ -449,6 +502,11 @@ impl BurnDialog {
     #[cfg(test)]
     pub fn phase(&self) -> &Phase {
         &self.phase
+    }
+
+    #[cfg(test)]
+    pub fn title(&self) -> &str {
+        &self.title
     }
 
     #[cfg(test)]
@@ -696,7 +754,7 @@ impl BurnDialog {
         cx.notify();
     }
 
-    /// The summary well: the project's name, and "8 TRK · 33:32 · GAPLESS".
+    /// The summary well: the Album title, else the project's name, and "8 TRK · 33:32 · GAPLESS".
     fn summary_well(&self) -> impl IntoElement {
         let readout = TypeStyle {
             size: px(24.),
@@ -714,7 +772,7 @@ impl BurnDialog {
             .border_1()
             .border_color(color::DENIM_500)
             .rounded(radius::MD)
-            .child(TrackedText::new(self.name.to_uppercase(), readout).color(color::TEXT_PRIMARY))
+            .child(TrackedText::new(self.title.to_uppercase(), readout).color(color::TEXT_PRIMARY))
             .child(TrackedText::new(self.snapshot.summary(), readout).color(color::NEON_OK))
     }
 
@@ -942,6 +1000,15 @@ impl BurnDialog {
                     .text_color(color::TEXT_BODY)
                     .child(done.message()),
             )
+            .when_some(done.note(), |el, note| {
+                el.child(
+                    typography::SMALL
+                        .apply(div())
+                        .debug_selector(|| "burn-done-note".into())
+                        .text_color(color::TEXT_MUTED)
+                        .child(note),
+                )
+            })
     }
 
     /// Back to project: primary, unless Try again is offered beside it.
@@ -988,6 +1055,15 @@ impl Render for BurnDialog {
                 dialog = dialog
                     .child(self.summary_well())
                     .child(self.drive_picker(cx))
+                    .when(self.misses_cd_text(), |dialog| {
+                        dialog.child(
+                            typography::SMALL
+                                .apply(div())
+                                .debug_selector(|| "burn-cd-text-note".into())
+                                .text_color(color::TEXT_MUTED)
+                                .child(CD_TEXT_NOTE),
+                        )
+                    })
                     .when(!self.drives.is_empty(), |dialog| {
                         dialog.child(self.options(cx))
                     })

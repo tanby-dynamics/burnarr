@@ -3,6 +3,7 @@
 //! Pure and GPUI-free. Reading audio files happens elsewhere (`burnarr-audio`);
 //! the results come back here through [`Project::set_read_state`].
 
+mod album_title;
 mod burn_blocked;
 mod file;
 mod layout;
@@ -11,8 +12,9 @@ mod selection;
 
 use std::path::{Path, PathBuf};
 
+pub use album_title::{AlbumTitle, AlbumTitleError};
 pub use burn_blocked::{BurnBlocked, MAX_TRACKS};
-pub use file::{EXTENSION, OpenError, project_name, with_extension};
+pub use file::{EXTENSION, OpenError, project_name, suggested_file_name, with_extension};
 pub use layout::{
     Capacity, CapacityLevel, DiscLayout, GAP_SECTORS, SAMPLES_PER_SECTOR, SECTORS_PER_SECOND,
     TrackLayout, layout, time_text,
@@ -239,6 +241,17 @@ pub enum GapMode {
     TwoSeconds,
 }
 
+impl GapMode {
+    /// The mode's name: "Gapless" or "2-second gaps". Readouts set it in
+    /// capitals.
+    pub fn name(self) -> &'static str {
+        match self {
+            GapMode::Gapless => "Gapless",
+            GapMode::TwoSeconds => "2-second gaps",
+        }
+    }
+}
+
 /// Which way a move takes tracks: towards the start or the end of the list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -265,12 +278,13 @@ impl std::fmt::Display for MoveBlocked {
     }
 }
 
-/// An ordered list of tracks and a gap mode.
+/// An ordered list of tracks, a gap mode and an optional Album title.
 #[derive(Clone, Debug, Default)]
 pub struct Project {
     tracks: Vec<Track>,
     next_id: u64,
     gap_mode: GapMode,
+    album_title: Option<AlbumTitle>,
     changed: bool,
 }
 
@@ -292,6 +306,19 @@ impl Project {
     pub fn set_gap_mode(&mut self, mode: GapMode) {
         if self.gap_mode != mode {
             self.gap_mode = mode;
+            self.changed = true;
+        }
+    }
+
+    /// None for a new project.
+    pub fn album_title(&self) -> Option<&AlbumTitle> {
+        self.album_title.as_ref()
+    }
+
+    /// Changes the Album title, marking the project changed if it differs.
+    pub fn set_album_title(&mut self, title: Option<AlbumTitle>) {
+        if self.album_title != title {
+            self.album_title = title;
             self.changed = true;
         }
     }
@@ -858,5 +885,33 @@ mod tests {
         let mut project = Project::new();
         project.set_gap_mode(GapMode::Gapless);
         assert!(!project.is_changed());
+    }
+
+    fn title(text: &str) -> Option<AlbumTitle> {
+        AlbumTitle::parse(text).unwrap()
+    }
+
+    #[test]
+    fn a_new_project_has_no_album_title() {
+        assert_eq!(Project::new().album_title(), None);
+    }
+
+    #[test]
+    fn changing_the_album_title_marks_the_project_changed_only_when_it_differs() {
+        let mut project = Project::new();
+        project.set_album_title(None);
+        assert!(!project.is_changed(), "still no title");
+
+        project.set_album_title(title("Road Trip '26"));
+        assert_eq!(project.album_title(), title("Road Trip '26").as_ref());
+        assert!(project.is_changed());
+
+        project.mark_saved();
+        project.set_album_title(title(" Road Trip '26 "));
+        assert!(!project.is_changed(), "the same title, once trimmed");
+
+        project.set_album_title(None);
+        assert_eq!(project.album_title(), None);
+        assert!(project.is_changed());
     }
 }

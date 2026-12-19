@@ -9,8 +9,10 @@ use std::time::Duration;
 use burnarr_project::{DiscLayout, GAP_SECTORS};
 
 use crate::RawProgress;
+use crate::cd_text::CdText;
 use crate::drive::{
-    Cancel, DiscState, DiscStatus, Drive, DriveError, DriveInfo, DriveList, WriteFailure,
+    BurnContent, Cancel, CdTextOutcome, DiscState, DiscStatus, Drive, DriveError, DriveInfo,
+    DriveList, WriteFailure,
 };
 use crate::setup::WriteSpeed;
 
@@ -34,6 +36,10 @@ pub struct Written {
     /// Each file's content, read as the write began.
     pub tracks: Vec<Vec<u8>>,
     pub speed: WriteSpeed,
+    /// The CD-Text it was asked to write; `None` too for a drive
+    /// [`FakeDrive::without_cd_text`] or [`FakeDrive::losing_cd_text`], which
+    /// leaves it out as a real one does.
+    pub cd_text: Option<CdText>,
 }
 
 #[derive(Debug)]
@@ -42,6 +48,9 @@ struct Script {
     status: DiscStatus,
     free_sectors: u64,
     write_speeds: Vec<u32>,
+    takes_cd_text: Option<bool>,
+    loses_cd_text: bool,
+    cd_text_asks: usize,
     step: u64,
     delay: Duration,
     fail_before_writing: Option<DriveError>,
@@ -77,6 +86,9 @@ impl FakeDrive {
                 status: DiscStatus::Ready { rewritable: false },
                 free_sectors: FREE_SECTORS,
                 write_speeds: WRITE_SPEEDS.to_vec(),
+                takes_cd_text: Some(true),
+                loses_cd_text: false,
+                cd_text_asks: 0,
                 step: 75,
                 delay: Duration::ZERO,
                 fail_before_writing: None,
@@ -107,6 +119,22 @@ impl FakeDrive {
     /// The speeds it offers, in sectors a second.
     pub fn with_write_speeds(self, speeds: impl IntoIterator<Item = u32>) -> Self {
         self.edit(|s| s.write_speeds = speeds.into_iter().collect())
+    }
+
+    /// It takes only P and Q subcode, so it can't write CD-Text.
+    pub fn without_cd_text(self) -> Self {
+        self.edit(|s| s.takes_cd_text = Some(false))
+    }
+
+    /// It doesn't say whether it can write CD-Text.
+    pub fn silent_about_cd_text(self) -> Self {
+        self.edit(|s| s.takes_cd_text = None)
+    }
+
+    /// It says it can write CD-Text, then something goes wrong with it and
+    /// the disc is burned without.
+    pub fn losing_cd_text(self) -> Self {
+        self.edit(|s| s.loses_cd_text = true)
     }
 
     /// Reports progress every `sectors` sectors.
@@ -151,6 +179,11 @@ impl FakeDrive {
         self.script.lock().unwrap().status_reads
     }
 
+    /// How many times it was asked whether it can write CD-Text.
+    pub fn cd_text_asks(&self) -> usize {
+        self.script.lock().unwrap().cd_text_asks
+    }
+
     /// How many times the tray was opened.
     pub fn ejects(&self) -> usize {
         self.script.lock().unwrap().ejects
@@ -187,15 +220,25 @@ impl Drive for FakeDrive {
         self.script.lock().unwrap().write_speeds.clone()
     }
 
+    fn takes_cd_text(&self) -> Option<bool> {
+        let mut script = self.script.lock().unwrap();
+        script.cd_text_asks += 1;
+        script.takes_cd_text
+    }
+
     fn write(
         &self,
-        layout: &DiscLayout,
-        track_files: &[PathBuf],
+        content: &BurnContent,
         speed: WriteSpeed,
         on_progress: &mut dyn FnMut(RawProgress),
         cancel: &Cancel,
-    ) -> Result<(), WriteFailure> {
-        let (step, delay, fail_at, fail_finishing) = {
+    ) -> Result<CdTextOutcome, WriteFailure> {
+        let BurnContent {
+            layout,
+            track_files,
+            cd_text,
+        } = content;
+        let (outcome, step, delay, fail_at, fail_finishing) = {
             let mut script = self.script.lock().unwrap();
             if !script.connected {
                 return Err(WriteFailure {
@@ -213,13 +256,21 @@ impl Drive for FakeDrive {
                 .iter()
                 .map(|file| std::fs::read(file).unwrap_or_default())
                 .collect();
+            let leaves_out = script.takes_cd_text == Some(false) || script.loses_cd_text;
+            let cd_text = cd_text.clone().filter(|_| !leaves_out);
+            let outcome = match cd_text {
+                Some(_) => CdTextOutcome::Sent,
+                None => CdTextOutcome::LeftOut,
+            };
             script.written = Some(Written {
                 layout: layout.clone(),
-                files: track_files.to_vec(),
+                files: track_files.clone(),
                 tracks,
                 speed,
+                cd_text,
             });
             (
+                outcome,
                 script.step,
                 script.delay,
                 script.fail_at.clone(),
@@ -249,7 +300,7 @@ impl Drive for FakeDrive {
                 last_written_lba: lba,
             });
             if lba == last {
-                return fail_finishing.map_or(Ok(()), |error| Err(ruined(error)));
+                return fail_finishing.map_or(Ok(outcome), |error| Err(ruined(error)));
             }
             std::thread::sleep(delay);
             lba = (lba + step as i64).min(last);

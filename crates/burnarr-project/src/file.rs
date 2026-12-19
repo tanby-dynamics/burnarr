@@ -2,14 +2,15 @@
 //!
 //! A track stores only its path. In memory tracks hold absolute paths; the
 //! file holds them relative to itself (`..` allowed) when they're on the
-//! same volume, absolute otherwise, always with forward slashes. Titles and
-//! lengths aren't stored: they're read again from the audio on every open.
+//! same volume, absolute otherwise, always with forward slashes. Track
+//! titles and lengths aren't stored: they're read again from the audio on
+//! every open. The project's Album title is stored, from version 2.
 
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{GapMode, Project};
+use crate::{AlbumTitle, GapMode, Project};
 
 /// The extension every project file has.
 pub const EXTENSION: &str = "burn";
@@ -17,7 +18,7 @@ pub const EXTENSION: &str = "burn";
 /// The `format` every project file names.
 const FORMAT: &str = "burnarr-project";
 /// The version this Burnarr writes, and the newest it can open.
-const VERSION: u64 = 1;
+const VERSION: u64 = 2;
 
 /// Why a file couldn't be opened as a project. Displays as the message the
 /// user sees.
@@ -55,20 +56,66 @@ pub fn with_extension(path: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// The project's name: its file's name without `.burn`, or "Untitled"
-/// before its first save.
-pub fn project_name(file: Option<&Path>) -> String {
-    file.and_then(|file| file.file_stem()).map_or_else(
-        || "Untitled".to_owned(),
-        |stem| stem.to_string_lossy().into_owned(),
-    )
+/// The project's name: its file's name without `.burn`. Before its first
+/// save, its Album title, else "Untitled". The Album title never renames
+/// a saved project.
+pub fn project_name(file: Option<&Path>, album_title: Option<&AlbumTitle>) -> String {
+    match (file.and_then(Path::file_stem), album_title) {
+        (Some(stem), _) => stem.to_string_lossy().into_owned(),
+        (None, Some(title)) => title.as_str().to_owned(),
+        (None, None) => UNTITLED.to_owned(),
+    }
 }
 
+/// The name of a project with neither a file nor an Album title.
+const UNTITLED: &str = "Untitled";
+
+/// The file name Save as suggests: the project's name with `.burn`. Before
+/// the first save that's the Album title with the characters Windows
+/// doesn't allow in file names removed (and the spaces left around them
+/// closed up), or "Untitled.burn" if nothing is left.
+pub fn suggested_file_name(file: Option<&Path>, album_title: Option<&AlbumTitle>) -> String {
+    let name = match (file, album_title) {
+        (None, Some(title)) => {
+            let allowed: String = title
+                .as_str()
+                .chars()
+                .filter(|&c| !is_disallowed_in_file_names(c))
+                .collect();
+            let name = allowed.split_whitespace().collect::<Vec<_>>().join(" ");
+            if name.is_empty() {
+                UNTITLED.to_owned()
+            } else {
+                name
+            }
+        }
+        _ => project_name(file, album_title),
+    };
+    format!("{name}.{EXTENSION}")
+}
+
+/// Characters Windows refuses in a file name.
+fn is_disallowed_in_file_names(c: char) -> bool {
+    matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || c.is_control()
+}
+
+/// Version 2: version 1 and the Album title, left out when there is none.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct FileV1<'a> {
+struct FileV2<'a> {
     format: &'a str,
     version: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    album_title: Option<&'a str>,
+    gap_mode: GapModeV1,
+    tracks: Vec<TrackV1>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReadV2 {
+    #[serde(default)]
+    album_title: Option<String>,
     gap_mode: GapModeV1,
     tracks: Vec<TrackV1>,
 }
@@ -78,6 +125,17 @@ struct FileV1<'a> {
 struct ReadV1 {
     gap_mode: GapModeV1,
     tracks: Vec<TrackV1>,
+}
+
+impl From<ReadV1> for ReadV2 {
+    /// Version 1 had no Album title.
+    fn from(v1: ReadV1) -> Self {
+        ReadV2 {
+            album_title: None,
+            gap_mode: v1.gap_mode,
+            tracks: v1.tracks,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -116,9 +174,10 @@ impl Project {
     /// saving somewhere else gives paths that work from there.
     pub fn to_burn(&self, file: &Path) -> String {
         let folder = file.parent().unwrap_or(Path::new(""));
-        let saved = FileV1 {
+        let saved = FileV2 {
             format: FORMAT,
             version: VERSION,
+            album_title: self.album_title().map(AlbumTitle::as_str),
             gap_mode: self.gap_mode().into(),
             tracks: self
                 .tracks()
@@ -146,17 +205,25 @@ impl Project {
             .get("version")
             .and_then(|v| v.as_u64())
             .ok_or(OpenError::NotAProject)?;
-        // Older versions are migrated here, one step at a time, as they
-        // come to exist.
-        let saved: ReadV1 = match version {
+        // Older versions are migrated here, one step at a time.
+        let saved: ReadV2 = match version {
+            1 => serde_json::from_value::<ReadV1>(value)
+                .map_err(|_| OpenError::NotAProject)?
+                .into(),
             VERSION => serde_json::from_value(value).map_err(|_| OpenError::NotAProject)?,
             newer if newer > VERSION => return Err(OpenError::Newer),
             _ => return Err(OpenError::NotAProject),
+        };
+        // A title Burnarr would never have saved means the file was damaged.
+        let album_title = match saved.album_title.as_deref() {
+            Some(text) => AlbumTitle::parse(text).map_err(|_| OpenError::NotAProject)?,
+            None => None,
         };
         let folder = file.parent().unwrap_or(Path::new(""));
         let mut project = Project::new();
         project.add_in_order(saved.tracks.iter().map(|t| resolve(&t.path, folder)));
         project.set_gap_mode(saved.gap_mode.into());
+        project.set_album_title(album_title);
         project.mark_saved();
         Ok(project)
     }
@@ -301,7 +368,7 @@ mod tests {
             text,
             r#"{
   "format": "burnarr-project",
-  "version": 1,
+  "version": 2,
   "gapMode": "gapless",
   "tracks": [
     {
@@ -423,8 +490,82 @@ mod tests {
     }
 
     #[test]
+    fn the_album_title_is_saved_after_the_version_and_opens_again() {
+        let mut saved = project(&[], GapMode::TwoSeconds);
+        saved.set_album_title(crate::AlbumTitle::parse("Road Trip '26").unwrap());
+        let file = Path::new("mix.burn");
+
+        let text = saved.to_burn(file);
+
+        assert_eq!(
+            text,
+            r#"{
+  "format": "burnarr-project",
+  "version": 2,
+  "albumTitle": "Road Trip '26",
+  "gapMode": "twoSeconds",
+  "tracks": []
+}
+"#
+        );
+        let opened = Project::from_burn(&text, file).unwrap();
+        assert_eq!(
+            opened.album_title().map(|t| t.as_str()),
+            Some("Road Trip '26")
+        );
+        assert!(!opened.is_changed());
+    }
+
+    #[test]
+    fn no_album_title_is_left_out_of_the_file() {
+        let text = project(&[], GapMode::Gapless).to_burn(Path::new("mix.burn"));
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value["version"], 2);
+        assert!(value.get("albumTitle").is_none(), "{text}");
+        let opened = Project::from_burn(&text, Path::new("mix.burn")).unwrap();
+        assert_eq!(opened.album_title(), None);
+    }
+
+    #[test]
+    fn a_version_1_file_opens_with_no_album_title() {
+        let text = r#"{
+            "format": "burnarr-project", "version": 1, "gapMode": "twoSeconds",
+            "albumTitle": "Not in version 1",
+            "tracks": [ { "path": "a.wav" } ]
+        }"#;
+        let opened = Project::from_burn(text, Path::new("mix.burn")).unwrap();
+        assert_eq!(opened.album_title(), None);
+        assert_eq!(opened.gap_mode(), GapMode::TwoSeconds);
+        assert_eq!(opened.tracks().len(), 1);
+        assert!(!opened.is_changed());
+    }
+
+    #[test]
+    fn an_album_title_that_cant_be_one_is_a_damaged_file() {
+        for title in [r#""★""#, &format!(r#""{}""#, "a".repeat(81)), "42"] {
+            let text = format!(
+                r#"{{ "format": "burnarr-project", "version": 2, "albumTitle": {title},
+                    "gapMode": "gapless", "tracks": [] }}"#
+            );
+            assert_eq!(
+                Project::from_burn(&text, Path::new("mix.burn")).unwrap_err(),
+                OpenError::NotAProject,
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_blank_album_title_in_the_file_is_no_title() {
+        let text = r#"{ "format": "burnarr-project", "version": 2, "albumTitle": "  ",
+            "gapMode": "gapless", "tracks": [] }"#;
+        let opened = Project::from_burn(text, Path::new("mix.burn")).unwrap();
+        assert_eq!(opened.album_title(), None);
+    }
+
+    #[test]
     fn a_newer_version_is_refused() {
-        let text = r#"{ "format": "burnarr-project", "version": 2, "somethingNew": [] }"#;
+        let text = r#"{ "format": "burnarr-project", "version": 3, "somethingNew": [] }"#;
         let error = Project::from_burn(text, Path::new("mix.burn")).unwrap_err();
         assert_eq!(error, OpenError::Newer);
         assert_eq!(
@@ -470,9 +611,69 @@ mod tests {
 
     #[test]
     fn the_name_is_the_files_name_without_burn_or_untitled() {
-        assert_eq!(project_name(None), "Untitled");
+        assert_eq!(project_name(None, None), "Untitled");
         assert_eq!(
-            project_name(Some(Path::new("D:/Music/Summer mix.burn"))),
+            project_name(Some(Path::new("D:/Music/Summer mix.burn")), None),
+            "Summer mix"
+        );
+    }
+
+    fn title(text: &str) -> AlbumTitle {
+        AlbumTitle::parse(text).unwrap().unwrap()
+    }
+
+    #[test]
+    fn before_its_first_save_the_name_is_the_album_title() {
+        assert_eq!(
+            project_name(None, Some(&title("Road Trip '26"))),
+            "Road Trip '26"
+        );
+    }
+
+    #[test]
+    fn save_as_suggests_the_album_title_before_the_first_save() {
+        assert_eq!(suggested_file_name(None, None), "Untitled.burn");
+        assert_eq!(
+            suggested_file_name(None, Some(&title("Road Trip '26"))),
+            "Road Trip '26.burn"
+        );
+    }
+
+    #[test]
+    fn the_suggestion_drops_what_windows_doesnt_allow_in_file_names() {
+        assert_eq!(
+            suggested_file_name(None, Some(&title(r#"AC/DC: "Live" <at> Wembley? | 1*2\3"#))),
+            "ACDC Live at Wembley 123.burn"
+        );
+    }
+
+    #[test]
+    fn a_title_of_only_disallowed_characters_suggests_untitled() {
+        assert_eq!(
+            suggested_file_name(None, Some(&title(r#"<>:"/\|?*"#))),
+            "Untitled.burn"
+        );
+        assert_eq!(
+            suggested_file_name(None, Some(&title("? / ?"))),
+            "Untitled.burn",
+            "the spaces left between them are no name either"
+        );
+    }
+
+    #[test]
+    fn a_saved_project_suggests_its_files_name() {
+        let file = Path::new("D:/Music/Summer mix.burn");
+        assert_eq!(
+            suggested_file_name(Some(file), Some(&title("Road Trip '26"))),
+            "Summer mix.burn"
+        );
+    }
+
+    #[test]
+    fn a_saved_project_keeps_its_files_name_whatever_the_album_title() {
+        let file = Path::new("D:/Music/Summer mix.burn");
+        assert_eq!(
+            project_name(Some(file), Some(&title("Road Trip '26"))),
             "Summer mix"
         );
     }

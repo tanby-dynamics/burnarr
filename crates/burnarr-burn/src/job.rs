@@ -11,7 +11,10 @@ use burnarr_project::SAMPLES_PER_SECTOR;
 
 use crate::cache::{Cache, MARKER_FILE, default_cache_root};
 use crate::convert::{Stop, convert_tracks};
-use crate::drive::{Cancel, DiscState, DiscStatus, Drive, DriveError, Unsupported, WriteFailure};
+use crate::drive::{
+    BurnContent, Cancel, CdTextOutcome, DiscState, DiscStatus, Drive, DriveError, Unsupported,
+    WriteFailure,
+};
 use crate::failed::{Failed, Stage, TempSpace};
 use crate::setup::{DiscCheck, WriteSpeed};
 use crate::snapshot::BurnSnapshot;
@@ -53,6 +56,8 @@ pub struct Done {
     pub tracks: usize,
     /// The drive's letter: "E:".
     pub drive: String,
+    /// The project has an Album title, and the disc was written without it.
+    pub title_left_out: bool,
 }
 
 impl Done {
@@ -64,6 +69,13 @@ impl Done {
             format!("{} tracks", self.tracks)
         };
         format!("{tracks} written on drive {}.", self.drive)
+    }
+
+    /// What didn't make it to the disc, if anything: the Album title. No
+    /// note doesn't say the title is there, since burnarr can't check.
+    pub fn note(&self) -> Option<&'static str> {
+        self.title_left_out
+            .then_some("The album title couldn't be written to the disc")
     }
 }
 
@@ -204,9 +216,11 @@ fn spawn(
                 }
                 let letter = drive.info().letter;
                 let event = match result {
-                    Ok(()) => BurnEvent::Done(Done {
+                    Ok(outcome) => BurnEvent::Done(Done {
                         tracks: snapshot.tracks().len(),
                         drive: letter,
+                        title_left_out: snapshot.album_title().is_some()
+                            && outcome == CdTextOutcome::LeftOut,
                     }),
                     Err(failure) => BurnEvent::Failed(Failed {
                         failure,
@@ -257,7 +271,7 @@ fn run(
     slot: &Mutex<Option<Converted>>,
     report: &mut Report,
     sink: &mut dyn FnMut(BurnEvent),
-) -> Result<(), Failure> {
+) -> Result<CdTextOutcome, Failure> {
     let reused = slot.lock().unwrap().as_ref().and_then(|c| c.files.clone());
     let files = match reused {
         Some(files) => files,
@@ -284,7 +298,7 @@ fn run(
         std::fs::write(marker, drive.info().letter).map_err(|e| Failure::Cache(e.kind()))?;
     }
     sink(BurnEvent::Preparing);
-    let written = prepare_and_write(drive, snapshot, &files, speed, cancel, report, sink);
+    let written = prepare_and_write(drive, snapshot, files, speed, cancel, report, sink);
     // The drive has let go: whatever happened, nothing was cut off.
     if let Some(marker) = marker {
         std::fs::remove_file(marker).ok();
@@ -297,12 +311,12 @@ fn run(
 fn prepare_and_write(
     drive: &dyn Drive,
     snapshot: &BurnSnapshot,
-    files: &[PathBuf],
+    files: Vec<PathBuf>,
     speed: WriteSpeed,
     cancel: &Cancel,
     report: &mut Report,
     sink: &mut dyn FnMut(BurnEvent),
-) -> Result<(), Failure> {
+) -> Result<CdTextOutcome, Failure> {
     let layout = snapshot.layout();
     let untouched = |error| {
         Failure::Write(WriteFailure {
@@ -327,13 +341,17 @@ fn prepare_and_write(
         }));
     }
 
+    let content = BurnContent {
+        layout: layout.clone(),
+        track_files: files,
+        cd_text: snapshot.cd_text(),
+    };
     let mut finishing = false;
     let mut meter = RateMeter::default();
     let began = Instant::now();
     drive
         .write(
-            layout,
-            files,
+            &content,
             speed,
             &mut |progress: RawProgress| {
                 if finishing {

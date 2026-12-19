@@ -12,5 +12,6 @@ burnarr burns audio CDs through Windows' own IMAPI2, not a bundled burning progr
 
 - **Gapless track boundaries move.** A disc track must be a whole number of 2,352-byte sectors (588 stereo samples). In gapless mode, each track's leftover samples carry over into the start of the next track, so a boundary on the disc can sit up to 1/75 s away from where the file ended, and only the last track is padded with silence. Padding each track instead would put up to 13 ms of silence at every boundary. The converter therefore can't treat tracks independently.
 - **`DisableGaplessAudio` is set explicitly on every burn.** Microsoft Learn documents it backwards: FALSE is gapless, as the SDK IDL and a real burn confirm.
+- **CD-Text is ours to encode.** IMAPI2 has no CD-Text API, so burnarr encodes it and feeds it through `AddSubcodeRWGenerator`, and drives limited to P and Q subcode burn without it.
 - **Blank discs only.** Disc-at-once refuses any disc with data on it, and a cancelled or failed write leaves the disc unusable.
 - **Progress comes from the LBA.** On real hardware the progress event arrives only through `IDispatch::Invoke`, always says WRITING, and reports fixed time fields, so phases and the estimate are derived from `LastWrittenLba` and the track layout we computed.

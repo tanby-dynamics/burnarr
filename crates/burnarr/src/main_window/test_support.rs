@@ -36,6 +36,7 @@ pub fn open_window_with(
         super::bind_keys(cx);
         burnarr_ui::bind_modal_keys(cx);
         burnarr_ui::bind_menu_keys(cx);
+        burnarr_ui::bind_text_input_keys(cx);
         burnarr_ui::install_prompts(cx);
     });
     let (view, cx) = cx.add_window_view(|window, cx| build(MainWindow::new(io, window, cx)));
@@ -67,6 +68,13 @@ pub fn click(cx: &mut VisualTestContext, selector: impl AsRef<str>) {
         .unwrap_or_else(|| panic!("no {selector}"));
     cx.simulate_click(bounds.center(), Modifiers::none());
     cx.run_until_parked();
+}
+
+/// Sets 2-second gaps the way the user does: in Project properties.
+pub fn choose_two_second_gaps(cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes("ctrl-p");
+    click(cx, "properties-gap-two-seconds");
+    click(cx, "properties-apply");
 }
 
 /// Whether a prompt is open.

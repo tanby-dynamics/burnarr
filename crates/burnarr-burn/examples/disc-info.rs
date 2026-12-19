@@ -2,6 +2,7 @@
 //!
 //! cargo run -p burnarr-burn --example disc-info -- status [letter]
 //! cargo run -p burnarr-burn --example disc-info -- toc <letter>
+//! cargo run -p burnarr-burn --example disc-info -- cdtext <letter>
 //!
 //! `status`: with a letter ("H" or "H:"), only that drive; without, every
 //! drive. Read-only apart from `free_sectors`, which prepares and releases
@@ -9,6 +10,11 @@
 //!
 //! `toc`: the burned disc's table of contents (each track's start LBA and
 //! the lead-out), to compare with the layout burnarr burned. Read-only.
+//!
+//! `cdtext`: the album title in the disc's CD-Text (block 0's TITLE for
+//! track 0), or that it has none: to check a burn wrote the Album title,
+//! or against any commercial CD with CD-Text. Read-only, but only for a drive
+//! known to read CD-Text: it can hang others (#52).
 
 #[cfg(windows)]
 fn main() {
@@ -30,8 +36,34 @@ fn main() {
             }
             return;
         }
+        (Some("cdtext"), Some(l)) => {
+            let letter = letter(l);
+            match read_cd_text(&letter) {
+                Ok(packs) => match burnarr_burn::cd_text::album_title(&packs) {
+                    Some(title) => println!("{letter} album title: {title}"),
+                    None if packs.is_empty() => println!("{letter} no CD-Text"),
+                    None => println!(
+                        "{letter} no album title in the CD-Text ({} packs)",
+                        packs.len() / burnarr_burn::cd_text::PACK_LEN
+                    ),
+                },
+                Err(e) => {
+                    // Drives differ: some answer a disc without CD-Text
+                    // with an error rather than with no packs.
+                    eprintln!(
+                        "{letter} no CD-Text read: ERROR {:#010x} {}",
+                        e.code().0 as u32,
+                        e.message()
+                    );
+                    std::process::exit(1);
+                }
+            }
+            return;
+        }
         _ => {
-            eprintln!("usage: disc-info status [letter] | disc-info toc <letter>");
+            eprintln!(
+                "usage: disc-info status [letter] | disc-info toc <letter> | disc-info cdtext <letter>"
+            );
             std::process::exit(2);
         }
     }
@@ -68,6 +100,15 @@ fn main() {
         }
         println!("  detail                   {}", status.detail());
         println!("  write speeds (sectors/s) {:?}", drive.write_speeds());
+        println!(
+            "  subcode taken            {} · CD-Text: {}",
+            shown(&drive.subcodes()),
+            match drive.takes_cd_text() {
+                Some(true) => "yes",
+                Some(false) => "no, P and Q only",
+                None => "the drive doesn't say",
+            }
+        );
         if status.is_ready() {
             match drive.free_sectors() {
                 Ok(free) => println!(
@@ -78,6 +119,66 @@ fn main() {
             }
         }
     }
+}
+
+/// The CD-Text packs in the lead-in of the disc in `letter` ("H:"), one
+/// after another, without the header: `IOCTL_CDROM_READ_TOC_EX` with
+/// `CDROM_READ_TOC_EX_FORMAT_CDTEXT`, which returns a `CDROM_TOC_CD_TEXT_DATA`
+/// (a big-endian length of what follows it, two reserved bytes) and then
+/// 18-byte `CDROM_TOC_CD_TEXT_DATA_BLOCK`s (Microsoft Learn, ntddcdrm.h).
+#[cfg(windows)]
+fn read_cd_text(letter: &str) -> windows::core::Result<Vec<u8>> {
+    use windows::Win32::Foundation::{CloseHandle, GENERIC_READ};
+    use windows::Win32::Storage::FileSystem::{
+        CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    };
+    use windows::Win32::System::IO::DeviceIoControl;
+    use windows::core::HSTRING;
+
+    /// `IOCTL_CDROM_READ_TOC_EX`: CTL_CODE(IOCTL_CDROM_BASE, 0x15,
+    /// METHOD_BUFFERED, FILE_READ_ACCESS).
+    const READ_TOC_EX: u32 = 0x0002_4054;
+    /// `CDROM_READ_TOC_EX`: Format (low four bits) `CDROM_READ_TOC_EX_FORMAT_CDTEXT`,
+    /// Msf 0, SessionTrack and the reserved bytes 0.
+    const CDTEXT: [u8; 4] = [5, 0, 0, 0];
+
+    let path = HSTRING::from(format!(r"\\.\{}", letter.trim_end_matches('\\')));
+    // The most CD-Text there can be: 8 blocks of 256 packs of 18 bytes, after
+    // the 4-byte header (36,868 bytes), rounded up to a multiple of 256. Not
+    // 64 KiB: cdrom.sys refuses an output buffer over 65,535 bytes (the
+    // command's allocation length is 16 bits) with ERROR_INVALID_PARAMETER.
+    let mut buf = vec![0u8; 0x9100];
+    let mut got = 0u32;
+    unsafe {
+        let handle = CreateFileW(
+            &path,
+            GENERIC_READ.0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            None,
+            OPEN_EXISTING,
+            FILE_FLAGS_AND_ATTRIBUTES(0),
+            None,
+        )?;
+        let read = DeviceIoControl(
+            handle,
+            READ_TOC_EX,
+            Some(CDTEXT.as_ptr().cast()),
+            CDTEXT.len() as u32,
+            Some(buf.as_mut_ptr().cast()),
+            buf.len() as u32,
+            Some(&mut got),
+            None,
+        );
+        let _ = CloseHandle(handle);
+        read?;
+    }
+    let got = got as usize;
+    let length = match buf[..got.min(2)] {
+        [hi, lo] => usize::from(u16::from_be_bytes([hi, lo])),
+        _ => 0,
+    };
+    let end = (2 + length).min(got);
+    Ok(buf.get(4..end).unwrap_or_default().to_vec())
 }
 
 #[cfg(windows)]

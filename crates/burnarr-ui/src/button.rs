@@ -27,6 +27,7 @@ pub struct Button {
     label: SharedString,
     icon: Option<Icon>,
     focus: Option<FocusHandle>,
+    disabled: bool,
     on_click: Option<ClickHandler>,
 }
 
@@ -55,6 +56,7 @@ impl Button {
             label: label.into(),
             icon: None,
             focus: None,
+            disabled: false,
             on_click: None,
         }
     }
@@ -70,6 +72,14 @@ impl Button {
     /// when the last input was the keyboard.
     pub fn focus(mut self, handle: &FocusHandle) -> Self {
         self.focus = Some(handle.clone());
+        self
+    }
+
+    /// `.btn:disabled`: a dashed `denim-500` border, dim text and no glow,
+    /// whatever the variant. It takes no focus and ignores clicks. Write
+    /// the reason beside it (design rule 8).
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
         self
     }
 
@@ -116,7 +126,10 @@ pub(crate) fn focus_ring(radius: gpui::Pixels) -> impl IntoElement {
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let tint = |signal: Rgba| Rgba { a: 0.12, ..signal };
-        let ring = shows_ring(self.focus.as_ref(), window);
+        let disabled = self.disabled;
+        let focus = self.focus.filter(|_| !disabled);
+        let on_click = self.on_click.filter(|_| !disabled);
+        let ring = shows_ring(focus.as_ref(), window);
         let group = SharedString::from(format!("btn-{:?}", self.id));
         div()
             .id(self.id)
@@ -135,8 +148,13 @@ impl RenderOnce for Button {
             .text_size(px(15.))
             .font_weight(FontWeight(600.))
             .line_height(px(15.))
-            .when_some(self.focus, |el, handle| el.track_focus(&handle))
+            .when_some(focus, |el, handle| el.track_focus(&handle))
             .map(|el| match self.variant {
+                _ if disabled => el
+                    .border_1()
+                    .border_dashed()
+                    .border_color(color::DENIM_500)
+                    .text_color(color::TEXT_DIM),
                 Variant::Primary => el
                     .border_2()
                     .border_color(color::NEON_CYAN)
@@ -169,6 +187,7 @@ impl RenderOnce for Button {
             })
             .when_some(self.icon, |el, icon| {
                 let (color, hover) = match self.variant {
+                    _ if disabled => (color::TEXT_DIM, color::TEXT_DIM),
                     Variant::Primary => (color::NEON_CYAN, color::TEXT_CYAN_HOVER),
                     Variant::Secondary => (color::TEXT_PRIMARY, color::TEXT_PRIMARY),
                     Variant::Danger => (color::NEON_ERROR, color::NEON_ERROR),
@@ -184,6 +203,6 @@ impl RenderOnce for Button {
             })
             .child(self.label)
             .when(ring, |el| el.child(focus_ring(radius::MD)))
-            .when_some(self.on_click, |el, handler| el.on_click(handler))
+            .when_some(on_click, |el, handler| el.on_click(handler))
     }
 }

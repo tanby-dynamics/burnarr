@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 mod cache;
+pub mod cd_text;
 mod convert;
 mod desktop;
 mod drive;
@@ -22,16 +23,19 @@ mod snapshot;
 mod space;
 
 pub use cache::{Cache, LOCK_FILE, MARKER_FILE, Sweep, default_cache_root, sweep_stale_cache};
+pub use cd_text::{CdText, CdTextError};
 pub use desktop::{Activity, Desktop, Effects, SHUTDOWN_REASON, Taskbar};
 pub use drive::{
-    BusyReason, Cancel, DiscState, DiscStatus, Drive, DriveError, DriveInfo, DriveList, NoDrives,
-    Unsupported, WriteFailure,
+    BurnContent, BusyReason, Cancel, CdTextOutcome, DiscState, DiscStatus, Drive, DriveError,
+    DriveInfo, DriveList, NoDrives, Unsupported, WriteFailure,
 };
 pub use failed::{Failed, Stage, TempSpace};
 pub use fake::{FakeDrive, FakeDrives, Written};
 pub use job::{BurnEvent, BurnHandle, BurnJob, BurnOptions, Done, Failure, SessionEnd};
 pub use progress::{Estimate, RateMeter, RawProgress, WritePart};
-pub use setup::{Badge, Chosen, DiscCheck, Footer, SpeedOption, WriteSpeed, speed_options};
+pub use setup::{
+    Badge, CD_TEXT_NOTE, Chosen, DiscCheck, Footer, SpeedOption, WriteSpeed, speed_options,
+};
 pub use snapshot::{BurnSnapshot, SnapshotTrack};
 pub use space::CacheRoot;
 

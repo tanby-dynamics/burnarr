@@ -35,8 +35,9 @@ Minimum window size is 960×640. Content regions wrap (`flex-wrap`) rather than 
 - One primary action per dialog, rightmost in the footer. In the Burn dialog that action is the Burn button; everywhere else it is a primary or destructive button.
 - A dialog that only tells (About) has one action, **Close**, as its primary button, and Escape does the same. Long reference text, such as licence notices, scrolls inside a `.well` so the dialog keeps its header and footer on screen.
 - A dialog of options (Settings) changes nothing until **Save** (primary); **Cancel** and Escape drop the changes. If Save fails, a prompt says why and the dialog stays open, so Save can be tried again.
+- A dialog that edits the project (Project properties) changes nothing until **Apply** (primary, and Enter in a field), which marks the project changed only if a value changed; **Cancel** and Escape drop the edits. Apply is off while a field error shows.
 - A prompt that only tells (a result, an error with nothing to retry) closes with **Close**, as About does.
-- The footer's left side states the current situation or why the primary action is disabled.
+- The footer's left side states the current situation or why the primary action is disabled. When one field is the cause, its field error in the body is that reason, and the footer needn't repeat it.
 - A dialog may change body content through phases (setup → in progress → done) instead of opening another dialog; keep the header and footer in place and change their text.
 
 ### Confirming destructive actions
@@ -81,7 +82,7 @@ Burning is the one operation that can ruin a disc, so it is the loudest state in
 
 ### Capacity
 
-Capacity is always visible in the main window footer, beside the gap mode (**Gapless** | **2-second gaps**). Adding tracks past 74:00 turns the meter yellow (the project no longer fits a 74-minute disc); past 80:00 turns it red, disables Burn with "Over by 04:02, remove tracks to fit", and the meter's label states the overage ("8 TRACKS · OVER BY 04:02").
+Capacity is always visible in the main window footer. The meter's label names the gap mode ("8 TRACKS · GAPLESS · 80 MIN CD-R", or "· 2-SECOND GAPS"), which is set in [Project properties](screens.md#project-properties-dialog); clicking the label opens it. Adding tracks past 74:00 turns the meter yellow (the project no longer fits a 74-minute disc); past 80:00 turns it red, disables Burn with "Over by 04:02, remove tracks to fit", and the meter's label states the overage ("8 TRACKS · GAPLESS · OVER BY 04:02").
 
 - **What counts:** 2 seconds before track 1 (when there is a track), each track, and in 2-second mode 2 seconds between tracks. Lead-in and lead-out never count. An empty project is 00:00.
 - **Known lengths only:** a track counts once its length is read, so the meter rises as reads finish. Error rows with a known length (too short, 5.1) count.
@@ -92,11 +93,12 @@ Capacity is always visible in the main window footer, beside the gap mode (**Gap
 
 ## Projects
 
-- One window, one project. A new project is "Untitled"; a saved one is named after its `.burn` file, without the extension.
-- Adding, removing, reordering tracks and changing the gap mode mark the project changed: the title bar shows " •" after the name ("— Summer mix.burn •"). Saving clears it. Reading a track's file is not a change.
-- Save on an untitled project acts as Save as. Save as always ends the name in `.burn`.
+- One window, one project. A saved project is named after its `.burn` file, without the extension. A project that has never been saved takes its name from its Album title, else it is "Untitled".
+- A project may have an **Album title**, set in [Project properties](screens.md#project-properties-dialog) and burned to the disc as its CD-Text title. The header shows it in place of the name. Before the first save it names the project too (the title bar, the save prompt), but once the project has a file, changing the Album title never renames the file: "Summer mix.burn" with Album title "Road Trip '26" stays "Summer mix". A new project has none. It is trimmed, empty means none, and it must fit CD-Text (at most 80 characters, all Latin-1).
+- Adding, removing, reordering tracks, changing the gap mode and changing the Album title mark the project changed: the title bar shows " •" after the name ("— Summer mix.burn •"). Saving clears it. Reading a track's file is not a change.
+- Save on a project that has never been saved acts as Save as. Save as suggests the project's name: "<Album title>.burn" before the first save, with the characters Windows doesn't allow in file names (`< > : " / \ | ? *`) removed and the spaces left around them closed up ("AC/DC: Live" suggests "ACDC Live.burn"), or "Untitled.burn" if there's no Album title or nothing is left; on a saved project, its file's name. It always ends the name in `.burn`.
 - New, Open and closing the window (the close button, Alt+F4, the taskbar) with unsaved changes ask first: "Save changes to Summer mix?" with **Save** (primary), **Don't save** and **Cancel**. Save saves as Ctrl+S would (asking where for an untitled project), then carries on; Don't save carries on without saving. Open asks before its file dialog. Cancelling at any step (the prompt, Save as's dialog, Open's dialog after Don't save) leaves the project exactly as it was. Without unsaved changes nothing is asked.
-- The file stores each track's path (relative to the `.burn` file when on the same volume, so a project folder can move) and the gap mode. Titles and lengths are read again on every open, so a project opened from another computer shows missing files as error rows rather than stale lengths.
+- The file stores each track's path (relative to the `.burn` file when on the same volume, so a project folder can move), the gap mode and the Album title, if there is one. Track titles and lengths are read again on every open, so a project opened from another computer shows missing files as error rows rather than stale lengths.
 - A project from a newer Burnarr isn't opened: "This project was saved by a newer Burnarr". Nothing about the current project changes when an open fails.
 
 ## Adding tracks
@@ -167,6 +169,7 @@ Use Ctrl on Windows and Linux, Cmd on macOS. Show shortcuts in menus as readouts
 | Open project | Ctrl/Cmd+Shift+O |
 | Save | Ctrl/Cmd+S |
 | Save as | Ctrl/Cmd+Shift+S |
+| Project properties | Ctrl/Cmd+P, Alt+Enter |
 | Add tracks | Ctrl/Cmd+O |
 | Select previous / next track | ↑ / ↓ |
 | Extend the selection up / down | Shift+↑ / Shift+↓ |

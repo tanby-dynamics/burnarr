@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use burnarr_project::DiscLayout;
 
 use crate::RawProgress;
+use crate::cd_text::CdText;
 use crate::setup::WriteSpeed;
 
 /// Which drive, and how the user knows it.
@@ -94,6 +95,28 @@ pub enum DriveError {
     Unknown(u32),
 }
 
+/// What a burn puts on the disc.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BurnContent {
+    pub layout: DiscLayout,
+    /// One cached file per track, in layout order, each exactly the track's
+    /// sectors.
+    pub track_files: Vec<PathBuf>,
+    /// For the lead-in. `None` without an Album title.
+    pub cd_text: Option<CdText>,
+}
+
+/// What became of the CD-Text in a write that finished.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CdTextOutcome {
+    /// The drive was given it. Whether it's on the disc, burnarr can't
+    /// check.
+    Sent,
+    /// The disc was written without: there was none, the drive can't write
+    /// it, or something went wrong with it before the write began.
+    LeftOut,
+}
+
 /// Why a write failed, and whether the disc survived it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WriteFailure {
@@ -136,17 +159,22 @@ pub trait Drive: Send + Sync {
     /// second (75 is 1×). Empty when it doesn't say.
     fn write_speeds(&self) -> Vec<u32>;
 
-    /// Writes the tracks, one cached file of whole sectors per track in
-    /// layout order, disc-at-once, at `speed`. Blocks until the drive is
-    /// done; `on_progress` hears each raw progress event.
+    /// Whether the drive can write CD-Text: not when it takes only P and Q
+    /// subcode. `None` when it doesn't say. Never asked while polling: it
+    /// may be slow, and the answer doesn't change with the disc.
+    fn takes_cd_text(&self) -> Option<bool>;
+
+    /// Writes `content` disc-at-once, at `speed`. CD-Text never stops a
+    /// burn: when it can't be written, the disc is burned without and the
+    /// outcome says so. Blocks until the drive is done; `on_progress` hears
+    /// each raw progress event.
     fn write(
         &self,
-        layout: &DiscLayout,
-        track_files: &[PathBuf],
+        content: &BurnContent,
         speed: WriteSpeed,
         on_progress: &mut dyn FnMut(RawProgress),
         cancel: &Cancel,
-    ) -> Result<(), WriteFailure>;
+    ) -> Result<CdTextOutcome, WriteFailure>;
 
     /// Opens the tray.
     fn eject(&self) -> Result<(), DriveError>;
