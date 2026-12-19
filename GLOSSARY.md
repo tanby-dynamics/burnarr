@@ -7,12 +7,16 @@ Burnarr builds an audio CD from a list of audio files and burns it to a blank di
 ### Building a project
 
 **Project**:
-An ordered list of **Tracks**, a **Gap mode** and an optional **Album title**, to be burned to one audio CD, saved as a `.burn` file. Its name is the `.burn` file's name.
+An ordered list of **Tracks**, a **Gap mode**, an optional **Album title** and an optional **Album artist**, to be burned to one audio CD, saved as a `.burn` file. Its name is the `.burn` file's name.
 _Avoid_: Compilation, session, playlist
 
 **Album title**:
 The title the user gives a **Project's** audio CD, written to the **Disc** as its CD-Text title. Not the **Project's** name, which is its file's name, though a new **Project** takes its file name from it when first saved.
 _Avoid_: CD title, project title, disc label, disc title
+
+**Album artist**:
+The artist the user gives a **Project's** audio CD, written to the **Disc** as its CD-Text performer. It is also the **Track artist** of any **Track** that has none of its own.
+_Avoid_: Performer, disc artist, project artist
 
 **Gap mode**:
 Whether a **Project's** **Tracks** play straight into each other (gapless) or with two seconds of silence between them (2-second gaps).
@@ -21,6 +25,14 @@ _Avoid_: Track gaps, pause, pregap (except when talking about the disc format)
 **Track**:
 One entry in a **Project**: an audio file at a position in the list, which becomes one track on the disc.
 _Avoid_: Song, file (except when talking about the audio file itself)
+
+**Track title**:
+What a **Track** is called in the **Project** and on the **Disc**: the title the user typed for it, else its audio file's tag title, else the file's name (without its extension on the **Disc**).
+_Avoid_: Song title, track name
+
+**Track artist**:
+Who a **Track** is by: the artist the user typed for it, else its audio file's tag artist, else the **Album artist**. A **Track** may have none.
+_Avoid_: Performer, author
 
 **Error row**:
 A **Track** that can't be burned (its file is missing or unreadable, it is under 4 seconds, or it has more than two channels), shown in the list with the reason. It stays in the **Project** until removed or fixed.

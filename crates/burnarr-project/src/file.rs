@@ -1,16 +1,18 @@
 //! The `.burn` file: a project saved as versioned, pretty-printed JSON.
 //!
-//! A track stores only its path. In memory tracks hold absolute paths; the
-//! file holds them relative to itself (`..` allowed) when they're on the
-//! same volume, absolute otherwise, always with forward slashes. Track
-//! titles and lengths aren't stored: they're read again from the audio on
-//! every open. The project's Album title is stored, from version 2.
+//! A track stores its path and, from version 3, the title and artist the
+//! user typed for it. In memory tracks hold absolute paths; the file holds
+//! them relative to itself (`..` allowed) when they're on the same volume,
+//! absolute otherwise, always with forward slashes. Text from tags and
+//! lengths aren't stored: they're read again from the audio on every open.
+//! The project's Album title is stored from version 2, its Album artist from
+//! version 3.
 
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{AlbumTitle, GapMode, Project};
+use crate::{AlbumTitle, Artist, GapMode, Project, TrackTitle, TypedTextError};
 
 /// The extension every project file has.
 pub const EXTENSION: &str = "burn";
@@ -18,7 +20,7 @@ pub const EXTENSION: &str = "burn";
 /// The `format` every project file names.
 const FORMAT: &str = "burnarr-project";
 /// The version this Burnarr writes, and the newest it can open.
-const VERSION: u64 = 2;
+const VERSION: u64 = 3;
 
 /// Why a file couldn't be opened as a project. Displays as the message the
 /// user sees.
@@ -99,16 +101,39 @@ fn is_disallowed_in_file_names(c: char) -> bool {
     matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || c.is_control()
 }
 
-/// Version 2: version 1 and the Album title, left out when there is none.
+/// Version 3: version 2, the Album artist, and each track's typed title and
+/// artist, each left out when there is none.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct FileV2<'a> {
+struct FileV3<'a> {
     format: &'a str,
     version: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     album_title: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    album_artist: Option<&'a str>,
     gap_mode: GapModeV1,
-    tracks: Vec<TrackV1>,
+    tracks: Vec<TrackV3>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReadV3 {
+    #[serde(default)]
+    album_title: Option<String>,
+    #[serde(default)]
+    album_artist: Option<String>,
+    gap_mode: GapModeV1,
+    tracks: Vec<TrackV3>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct TrackV3 {
+    path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    artist: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -138,7 +163,27 @@ impl From<ReadV1> for ReadV2 {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+impl From<ReadV2> for ReadV3 {
+    /// Version 2 had no artists and no typed track titles.
+    fn from(v2: ReadV2) -> Self {
+        ReadV3 {
+            album_title: v2.album_title,
+            album_artist: None,
+            gap_mode: v2.gap_mode,
+            tracks: v2
+                .tracks
+                .into_iter()
+                .map(|track| TrackV3 {
+                    path: track.path,
+                    title: None,
+                    artist: None,
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
 struct TrackV1 {
     path: String,
 }
@@ -174,16 +219,21 @@ impl Project {
     /// saving somewhere else gives paths that work from there.
     pub fn to_burn(&self, file: &Path) -> String {
         let folder = file.parent().unwrap_or(Path::new(""));
-        let saved = FileV2 {
+        let saved = FileV3 {
             format: FORMAT,
             version: VERSION,
             album_title: self.album_title().map(AlbumTitle::as_str),
+            album_artist: self.album_artist().map(Artist::as_str),
             gap_mode: self.gap_mode().into(),
             tracks: self
                 .tracks()
                 .iter()
-                .map(|track| TrackV1 {
+                .map(|track| TrackV3 {
                     path: stored_path(track.path(), folder),
+                    title: track.typed_title().map(|title| title.as_str().to_owned()),
+                    artist: track
+                        .typed_artist()
+                        .map(|artist| artist.as_str().to_owned()),
                 })
                 .collect(),
         };
@@ -206,26 +256,42 @@ impl Project {
             .and_then(|v| v.as_u64())
             .ok_or(OpenError::NotAProject)?;
         // Older versions are migrated here, one step at a time.
-        let saved: ReadV2 = match version {
-            1 => serde_json::from_value::<ReadV1>(value)
-                .map_err(|_| OpenError::NotAProject)?
-                .into(),
-            VERSION => serde_json::from_value(value).map_err(|_| OpenError::NotAProject)?,
+        let saved: ReadV3 = match version {
+            1 => ReadV2::from(read::<ReadV1>(value)?).into(),
+            2 => read::<ReadV2>(value)?.into(),
+            VERSION => read(value)?,
             newer if newer > VERSION => return Err(OpenError::Newer),
             _ => return Err(OpenError::NotAProject),
         };
-        // A title Burnarr would never have saved means the file was damaged.
-        let album_title = match saved.album_title.as_deref() {
-            Some(text) => AlbumTitle::parse(text).map_err(|_| OpenError::NotAProject)?,
-            None => None,
-        };
         let folder = file.parent().unwrap_or(Path::new(""));
         let mut project = Project::new();
-        project.add_in_order(saved.tracks.iter().map(|t| resolve(&t.path, folder)));
+        let ids = project.add_in_order(saved.tracks.iter().map(|t| resolve(&t.path, folder)));
+        for (id, track) in ids.into_iter().zip(saved.tracks) {
+            project.set_track_title(id, typed(track.title, TrackTitle::parse)?);
+            project.set_track_artist(id, typed(track.artist, Artist::parse)?);
+        }
         project.set_gap_mode(saved.gap_mode.into());
-        project.set_album_title(album_title);
+        project.set_album_title(typed(saved.album_title, AlbumTitle::parse)?);
+        project.set_album_artist(typed(saved.album_artist, Artist::parse)?);
         project.mark_saved();
         Ok(project)
+    }
+}
+
+/// One version's fields, or why the file isn't a project.
+fn read<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> Result<T, OpenError> {
+    serde_json::from_value(value).map_err(|_| OpenError::NotAProject)
+}
+
+/// Stored typed text, checked with its `parse`. Text Burnarr would never have
+/// saved means the file was damaged.
+fn typed<T>(
+    stored: Option<String>,
+    parse: impl Fn(&str) -> Result<Option<T>, TypedTextError>,
+) -> Result<Option<T>, OpenError> {
+    match stored {
+        Some(text) => parse(&text).map_err(|_| OpenError::NotAProject),
+        None => Ok(None),
     }
 }
 
@@ -323,7 +389,7 @@ fn normalise(path: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ReadState;
+    use crate::{Artist, ReadState, TrackTitle};
 
     fn project(paths: &[&str], gap_mode: GapMode) -> Project {
         let mut project = Project::new();
@@ -368,7 +434,7 @@ mod tests {
             text,
             r#"{
   "format": "burnarr-project",
-  "version": 2,
+  "version": 3,
   "gapMode": "gapless",
   "tracks": [
     {
@@ -501,7 +567,7 @@ mod tests {
             text,
             r#"{
   "format": "burnarr-project",
-  "version": 2,
+  "version": 3,
   "albumTitle": "Road Trip '26",
   "gapMode": "twoSeconds",
   "tracks": []
@@ -520,7 +586,7 @@ mod tests {
     fn no_album_title_is_left_out_of_the_file() {
         let text = project(&[], GapMode::Gapless).to_burn(Path::new("mix.burn"));
         let value: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(value["version"], 2);
+        assert_eq!(value["version"], 3);
         assert!(value.get("albumTitle").is_none(), "{text}");
         let opened = Project::from_burn(&text, Path::new("mix.burn")).unwrap();
         assert_eq!(opened.album_title(), None);
@@ -564,8 +630,109 @@ mod tests {
     }
 
     #[test]
+    fn the_album_artist_and_typed_text_are_saved_and_open_again() {
+        let mut saved = project(&["a.wav", "a.wav", "b.wav"], GapMode::Gapless);
+        saved.set_album_artist(Artist::parse("Various").unwrap());
+        let ids: Vec<_> = saved.tracks().iter().map(|t| t.id()).collect();
+        saved.set_track_title(ids[0], TrackTitle::parse("Denim Heart").unwrap());
+        saved.set_track_artist(ids[0], Artist::parse("Polaroid Sun").unwrap());
+        saved.set_track_artist(ids[2], Artist::parse("Sigur Rós").unwrap());
+        let file = Path::new("mix.burn");
+
+        let text = saved.to_burn(file);
+
+        assert_eq!(
+            text,
+            r#"{
+  "format": "burnarr-project",
+  "version": 3,
+  "albumArtist": "Various",
+  "gapMode": "gapless",
+  "tracks": [
+    {
+      "path": "a.wav",
+      "title": "Denim Heart",
+      "artist": "Polaroid Sun"
+    },
+    {
+      "path": "a.wav"
+    },
+    {
+      "path": "b.wav",
+      "artist": "Sigur Rós"
+    }
+  ]
+}
+"#
+        );
+        let opened = Project::from_burn(&text, file).unwrap();
+        assert_eq!(opened.album_artist(), saved.album_artist());
+        for (opened, saved) in opened.tracks().iter().zip(saved.tracks()) {
+            assert_eq!(opened.typed_title(), saved.typed_title());
+            assert_eq!(opened.typed_artist(), saved.typed_artist());
+        }
+        assert!(!opened.is_changed());
+    }
+
+    #[test]
+    fn text_from_tags_is_never_saved() {
+        let mut saved = project(&["a.wav"], GapMode::Gapless);
+        let id = saved.tracks()[0].id();
+        saved.set_read_state(
+            id,
+            ReadState::Ready(crate::TrackInfo {
+                title: Some("Tag title".to_owned()),
+                artist: Some("Tag artist".to_owned()),
+                length: crate::Length::new(44_100, 44_100),
+                channels: 2,
+            }),
+        );
+        let text = saved.to_burn(Path::new("mix.burn"));
+        assert!(!text.contains("Tag"), "{text}");
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert!(value.get("albumArtist").is_none(), "{text}");
+        assert_eq!(value["tracks"][0].as_object().unwrap().len(), 1, "{text}");
+    }
+
+    #[test]
+    fn version_2_opens_with_its_album_title_and_no_artists() {
+        let text = r#"{ "format": "burnarr-project", "version": 2, "albumTitle": "Road Trip",
+            "gapMode": "twoSeconds", "tracks": [{ "path": "a.wav" }] }"#;
+        let opened = Project::from_burn(text, Path::new("mix.burn")).unwrap();
+        assert_eq!(opened.album_title().map(|t| t.as_str()), Some("Road Trip"));
+        assert_eq!(opened.album_artist(), None);
+        assert_eq!(opened.gap_mode(), GapMode::TwoSeconds);
+        assert_eq!(paths(&opened), [PathBuf::from("a.wav")]);
+        assert_eq!(opened.tracks()[0].typed_title(), None);
+        assert_eq!(opened.tracks()[0].typed_artist(), None);
+        assert!(!opened.is_changed());
+    }
+
+    #[test]
+    fn typed_text_that_breaks_the_rules_is_a_damaged_file() {
+        for bad in [r#""★""#, &format!(r#""{}""#, "a".repeat(81)), "42"] {
+            for (album_artist, title, artist) in [
+                (bad, r#""x""#, r#""x""#),
+                (r#""x""#, bad, r#""x""#),
+                (r#""x""#, r#""x""#, bad),
+            ] {
+                let text = format!(
+                    r#"{{ "format": "burnarr-project", "version": 3,
+                        "albumArtist": {album_artist}, "gapMode": "gapless",
+                        "tracks": [{{ "path": "a.wav", "title": {title}, "artist": {artist} }}] }}"#
+                );
+                assert_eq!(
+                    Project::from_burn(&text, Path::new("mix.burn")).unwrap_err(),
+                    OpenError::NotAProject,
+                    "{text}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_newer_version_is_refused() {
-        let text = r#"{ "format": "burnarr-project", "version": 3, "somethingNew": [] }"#;
+        let text = r#"{ "format": "burnarr-project", "version": 4, "somethingNew": [] }"#;
         let error = Project::from_burn(text, Path::new("mix.burn")).unwrap_err();
         assert_eq!(error, OpenError::Newer);
         assert_eq!(

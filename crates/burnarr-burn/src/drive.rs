@@ -102,7 +102,8 @@ pub struct BurnContent {
     /// One cached file per track, in layout order, each exactly the track's
     /// sectors.
     pub track_files: Vec<PathBuf>,
-    /// For the lead-in. `None` without an Album title.
+    /// For the lead-in. `None` when there are no titles or artists to
+    /// write, or they aren't wanted.
     pub cd_text: Option<CdText>,
 }
 

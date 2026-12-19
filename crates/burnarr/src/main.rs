@@ -3,6 +3,7 @@
 
 mod about;
 mod burn_dialog;
+mod edit_dialog;
 mod installer_commands;
 mod main_window;
 mod project_io;
@@ -11,6 +12,7 @@ mod settings;
 mod settings_dialog;
 mod settings_io;
 mod skipped;
+mod track_details_dialog;
 mod track_io;
 
 // The build script's icon and notice generators, compiled again here so

@@ -11,10 +11,10 @@
 //! `toc`: the burned disc's table of contents (each track's start LBA and
 //! the lead-out), to compare with the layout burnarr burned. Read-only.
 //!
-//! `cdtext`: the album title in the disc's CD-Text (block 0's TITLE for
-//! track 0), or that it has none: to check a burn wrote the Album title,
-//! or against any commercial CD with CD-Text. Read-only, but only for a drive
-//! known to read CD-Text: it can hang others (#52).
+//! `cdtext`: the disc's and each track's title and artist in its CD-Text
+//! (block 0's TITLE and PERFORMER), or that it has none: to check what a
+//! burn wrote, or against any commercial CD with CD-Text. Read-only, but only
+//! for a drive known to read CD-Text: it can hang others (#52).
 
 #[cfg(windows)]
 fn main() {
@@ -39,14 +39,18 @@ fn main() {
         (Some("cdtext"), Some(l)) => {
             let letter = letter(l);
             match read_cd_text(&letter) {
-                Ok(packs) => match burnarr_burn::cd_text::album_title(&packs) {
-                    Some(title) => println!("{letter} album title: {title}"),
-                    None if packs.is_empty() => println!("{letter} no CD-Text"),
-                    None => println!(
-                        "{letter} no album title in the CD-Text ({} packs)",
+                Ok(packs) if packs.is_empty() => println!("{letter} no CD-Text"),
+                Ok(packs) => {
+                    println!(
+                        "{letter} CD-Text ({} packs)",
                         packs.len() / burnarr_burn::cd_text::PACK_LEN
-                    ),
-                },
+                    );
+                    let disc = burnarr_burn::cd_text::read(&packs);
+                    println!("  disc      {}", title_and_artist_shown(&disc.album));
+                    for (ix, track) in disc.tracks.iter().enumerate() {
+                        println!("  track {:>2}  {}", ix + 1, title_and_artist_shown(track));
+                    }
+                }
                 Err(e) => {
                     // Drives differ: some answer a disc without CD-Text
                     // with an error rather than with no packs.
@@ -179,6 +183,21 @@ fn read_cd_text(letter: &str) -> windows::core::Result<Vec<u8>> {
     };
     let end = (2 + length).min(got);
     Ok(buf.get(4..end).unwrap_or_default().to_vec())
+}
+
+/// A title and artist from CD-Text: `"Closer" by "Mia"`, with "no title"
+/// or "no artist" for one that's blank.
+#[cfg(windows)]
+fn title_and_artist_shown(text: &burnarr_burn::cd_text::TitleAndArtist<String>) -> String {
+    let quoted = |text: &str, none: &str| match text {
+        "" => none.to_owned(),
+        text => format!("\"{text}\""),
+    };
+    format!(
+        "{} by {}",
+        quoted(&text.title, "no title"),
+        quoted(&text.artist, "no artist")
+    )
 }
 
 #[cfg(windows)]

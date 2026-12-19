@@ -16,9 +16,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use burnarr_burn::{
-    Activity, Badge, BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, CD_TEXT_NOTE,
-    Chosen, DiscCheck, DiscStatus, Done, Drive, DriveError, DriveInfo, Estimate, Failed, Footer,
-    SessionEnd, SpeedOption, WritePart, speed_options,
+    Activity, Badge, BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, CdText, Chosen,
+    DiscCheck, DiscStatus, Done, Drive, DriveError, DriveInfo, Estimate, Failed, Footer,
+    SessionEnd, SpeedOption, WritePart, cd_text_note, speed_options,
 };
 use burnarr_project::{ReadError, SECTORS_PER_SECOND, TrackId, time_text};
 use burnarr_ui::{
@@ -48,8 +48,8 @@ struct SetupDrive {
 }
 
 /// What setup knows of whether a drive can write CD-Text. Each drive is
-/// asked at most once while the dialog is open, and only for a project with
-/// an Album title.
+/// asked at most once while the dialog is open, and only when
+/// there's CD-Text to write.
 enum CdTextSupport {
     NotAsked,
     /// The drive is answering, off the UI thread.
@@ -223,6 +223,8 @@ pub struct BurnDialog {
     speed_open: bool,
     /// Eject when done: ticked each time the dialog opens, never saved.
     eject: bool,
+    /// Write CD-Text: the same.
+    cd_text: bool,
     phase: Phase,
     burn: Option<BurnHandle>,
     /// The thread letting go of a burn cancelled while converting: it waits
@@ -235,10 +237,11 @@ pub struct BurnDialog {
     back_focus: FocusHandle,
     try_again_focus: FocusHandle,
     /// Setup's controls: one per drive card, then the write speed, Eject
-    /// when done and Burn.
+    /// when done, Write CD-Text and Burn.
     drive_focus: Vec<FocusHandle>,
     speed_focus: FocusHandle,
     eject_focus: FocusHandle,
+    cd_text_focus: FocusHandle,
     burn_focus: FocusHandle,
     _poll: Option<Task<()>>,
     _check: Option<Task<()>>,
@@ -279,6 +282,7 @@ impl BurnDialog {
             speed: 0,
             speed_open: false,
             eject: BurnOptions::default().eject,
+            cd_text: BurnOptions::default().cd_text,
             phase: Phase::Setup,
             burn: None,
             cancelled: None,
@@ -289,6 +293,7 @@ impl BurnDialog {
             drive_focus,
             speed_focus: cx.focus_handle(),
             eject_focus: cx.focus_handle(),
+            cd_text_focus: cx.focus_handle(),
             burn_focus: cx.focus_handle(),
             _poll: poll,
             _check: None,
@@ -395,17 +400,36 @@ impl BurnDialog {
         }));
     }
 
+    /// What a burn started now runs with.
+    fn burn_options(&self) -> BurnOptions {
+        BurnOptions {
+            speed: self
+                .speeds()
+                .get(self.speed)
+                .map(|option| option.speed)
+                .unwrap_or_default(),
+            eject: self.eject,
+            cd_text: self.cd_text,
+        }
+    }
+
+    /// The CD-Text a burn started now would write.
+    fn cd_text_to_write(&self) -> Option<&CdText> {
+        self.burn_options().cd_text_of(&self.snapshot)
+    }
+
     /// Asks the chosen drive whether it can write CD-Text, once, off the UI
-    /// thread and apart from the polls: only when there's an Album title to
-    /// write, and after the disc has been read, so it holds up neither.
+    /// thread and apart from the polls: only when there is some to write,
+    /// and after the disc has been read, so it holds up neither.
     fn ask_about_cd_text(&mut self, cx: &mut Context<Self>) {
+        if self.cd_text_to_write().is_none() || self.check.is_none() {
+            return;
+        }
         let ix = self.chosen;
         let Some(chosen) = self.drives.get_mut(ix) else {
             return;
         };
-        if self.snapshot.album_title().is_none()
-            || !matches!(chosen.cd_text, CdTextSupport::NotAsked)
-        {
+        if !matches!(chosen.cd_text, CdTextSupport::NotAsked) {
             return;
         }
         let drive = chosen.drive.clone();
@@ -422,14 +446,14 @@ impl BurnDialog {
         chosen.cd_text = CdTextSupport::Asking { _answer: answer };
     }
 
-    /// Whether setup says the Album title won't be on the disc: there is one,
-    /// and the chosen drive can't write CD-Text. It never turns Burn off.
-    fn misses_cd_text(&self) -> bool {
-        self.snapshot.album_title().is_some()
-            && self
-                .drives
-                .get(self.chosen)
-                .is_some_and(|drive| matches!(drive.cd_text, CdTextSupport::Answered(Some(false))))
+    /// What setup says about the CD-Text to write and the chosen drive, if
+    /// anything. It never turns Burn off.
+    pub fn cd_text_note(&self) -> Option<&'static str> {
+        let takes = match self.drives.get(self.chosen)?.cd_text {
+            CdTextSupport::Answered(takes) => takes,
+            CdTextSupport::NotAsked | CdTextSupport::Asking { .. } => None,
+        };
+        cd_text_note(self.cd_text_to_write(), takes)
     }
 
     /// The setup footer: how the project fits, or why Burn is off.
@@ -477,6 +501,11 @@ impl BurnDialog {
     #[cfg(test)]
     pub fn eject(&self) -> bool {
         self.eject
+    }
+
+    #[cfg(test)]
+    pub fn writes_cd_text(&self) -> bool {
+        self.cd_text
     }
 
     /// Focus it when the dialog opens, so its keys work.
@@ -666,14 +695,7 @@ impl BurnDialog {
         if self.phase != Phase::Setup {
             return;
         }
-        let options = BurnOptions {
-            speed: self
-                .speeds()
-                .get(self.speed)
-                .map(|option| option.speed)
-                .unwrap_or_default(),
-            eject: self.eject,
-        };
+        let options = self.burn_options();
         // Setup is gone: so is its polling.
         self._poll = None;
         self._check = None;
@@ -846,7 +868,7 @@ impl BurnDialog {
             }))
     }
 
-    /// Write speed and Eject when done.
+    /// Write speed, Eject when done and Write CD-Text.
     fn options(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let labels = self
             .speeds()
@@ -887,6 +909,17 @@ impl BurnDialog {
                         .focus(&self.eject_focus)
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.eject = !this.eject;
+                            cx.notify();
+                        })),
+                ),
+            )
+            .child(
+                div().flex_1().child(
+                    Check::new("burn-cd-text", "Write CD-Text", self.cd_text)
+                        .focus(&self.cd_text_focus)
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.cd_text = !this.cd_text;
+                            this.ask_about_cd_text(cx);
                             cx.notify();
                         })),
                 ),
@@ -1055,13 +1088,13 @@ impl Render for BurnDialog {
                 dialog = dialog
                     .child(self.summary_well())
                     .child(self.drive_picker(cx))
-                    .when(self.misses_cd_text(), |dialog| {
+                    .when_some(self.cd_text_note(), |dialog, note| {
                         dialog.child(
                             typography::SMALL
                                 .apply(div())
                                 .debug_selector(|| "burn-cd-text-note".into())
                                 .text_color(color::TEXT_MUTED)
-                                .child(CD_TEXT_NOTE),
+                                .child(note),
                         )
                     })
                     .when(!self.drives.is_empty(), |dialog| {
@@ -1096,6 +1129,7 @@ impl Render for BurnDialog {
                 if !self.drives.is_empty() {
                     focus_order.push(self.speed_focus.clone());
                     focus_order.push(self.eject_focus.clone());
+                    focus_order.push(self.cd_text_focus.clone());
                 }
                 focus_order.push(self.cancel_focus.clone());
                 if reason.is_none() {

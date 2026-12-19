@@ -11,6 +11,7 @@ use crate::about::{self, AboutDialog};
 use super::project_file::{NewProject, OpenProject, SaveProject, SaveProjectAs};
 use super::properties::OpenProperties;
 use super::settings::OpenSettings;
+use super::track_details::OpenTrackDetails;
 use super::{AddFolder, AddTracks, MainWindow, MoveDown, MoveUp, Remove, SelectAll, secondary};
 
 actions!(
@@ -52,6 +53,7 @@ impl MainWindow {
             || self.about.is_some()
             || self.settings_dialog.is_some()
             || self.properties_dialog.is_some()
+            || self.track_details_dialog.is_some()
     }
 
     /// Help › About Burnarr…: opens the About dialog with Close focused.
@@ -105,8 +107,8 @@ impl MainWindow {
         vec![file, edit, disc, help]
     }
 
-    /// Move up, Move down, a separator, then Remove in red: the end of the
-    /// Edit menu and the whole track context menu.
+    /// Track details…, Move up and Move down, then Remove in red, each group
+    /// apart: the end of the Edit menu and the whole track context menu.
     pub(super) fn track_items(&self, menu: Menu) -> Menu {
         let selected = self.selection();
         let blocked = |direction| {
@@ -114,7 +116,14 @@ impl MainWindow {
                 .move_blocked(&selected, direction)
                 .map(|reason| reason.to_string())
         };
+        let details = self.project.details_blocked(&selected);
         menu.item(
+            MenuItem::new("Track details…", OpenTrackDetails)
+                .shortcut("F2")
+                .disabled_because(details.map(|reason| reason.to_string())),
+        )
+        .separator()
+        .item(
             MenuItem::new("Move up", MoveUp)
                 .shortcut("ALT+↑")
                 .disabled_because(blocked(Direction::Up)),
@@ -186,6 +195,11 @@ impl MainWindow {
         .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.open_settings(window, cx)))
         .on_action(
             cx.listener(|this, _: &OpenProperties, window, cx| this.open_properties(window, cx)),
+        )
+        .on_action(
+            cx.listener(|this, _: &OpenTrackDetails, window, cx| {
+                this.open_track_details(window, cx)
+            }),
         )
     }
 }
@@ -318,6 +332,8 @@ mod tests {
             [
                 "Select all CTRL+A",
                 "--",
+                "Track details… F2",
+                "--",
                 "Move up ALT+↑",
                 "Move down ALT+↓",
                 "--",
@@ -345,6 +361,10 @@ mod tests {
             Some("Select tracks to remove")
         );
         assert_eq!(
+            reason(&view, cx, "Edit", "Track details…").as_deref(),
+            Some("Select one track to edit")
+        );
+        assert_eq!(
             reason(&view, cx, "Disc", "Burn…").as_deref(),
             Some("Add tracks to burn")
         );
@@ -366,6 +386,22 @@ mod tests {
         );
         assert_eq!(reason(&view, cx, "Edit", "Move down"), None);
         assert_eq!(reason(&view, cx, "Edit", "Remove"), None);
+    }
+
+    #[gpui::test]
+    fn track_details_says_why_it_is_off(cx: &mut TestAppContext) {
+        let (view, cx) = with_tracks(cx, 2);
+        let why = |cx: &mut VisualTestContext| reason(&view, cx, "Edit", "Track details…");
+        assert_eq!(selected(&view, cx), [1, 2]);
+        assert_eq!(why(cx).as_deref(), Some("Select one track to edit"));
+        cx.simulate_keystrokes("home");
+        assert_eq!(why(cx).as_deref(), Some("Still reading this track"));
+        view.update(cx, |this, _| {
+            let id = this.order()[0];
+            let missing = burnarr_project::ReadState::Error(burnarr_project::ReadError::Missing);
+            this.project.set_read_state(id, missing);
+        });
+        assert_eq!(why(cx), None, "an error row can be edited");
     }
 
     #[gpui::test]
@@ -447,7 +483,14 @@ mod tests {
         let menu = view.read_with(cx, |this, _| this.track_items(Menu::new("Track")));
         assert_eq!(
             written(&menu),
-            ["Move up ALT+↑", "Move down ALT+↓", "--", "Remove DEL"]
+            [
+                "Track details… F2",
+                "--",
+                "Move up ALT+↑",
+                "Move down ALT+↓",
+                "--",
+                "Remove DEL"
+            ]
         );
 
         click(cx, "menu-item-Remove");

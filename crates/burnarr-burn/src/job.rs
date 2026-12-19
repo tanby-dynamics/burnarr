@@ -10,6 +10,7 @@ use burnarr_audio::ConvertError;
 use burnarr_project::SAMPLES_PER_SECTOR;
 
 use crate::cache::{Cache, MARKER_FILE, default_cache_root};
+use crate::cd_text::CdText;
 use crate::convert::{Stop, convert_tracks};
 use crate::drive::{
     BurnContent, Cancel, CdTextOutcome, DiscState, DiscStatus, Drive, DriveError, Unsupported,
@@ -56,8 +57,8 @@ pub struct Done {
     pub tracks: usize,
     /// The drive's letter: "E:".
     pub drive: String,
-    /// The project has an Album title, and the disc was written without it.
-    pub title_left_out: bool,
+    /// The burn had CD-Text to write, and the disc was written without it.
+    pub cd_text_left_out: bool,
 }
 
 impl Done {
@@ -71,11 +72,11 @@ impl Done {
         format!("{tracks} written on drive {}.", self.drive)
     }
 
-    /// What didn't make it to the disc, if anything: the Album title. No
-    /// note doesn't say the title is there, since burnarr can't check.
+    /// What didn't make it to the disc, if anything: the titles and
+    /// artists. No note doesn't say they're there, since burnarr can't check.
     pub fn note(&self) -> Option<&'static str> {
-        self.title_left_out
-            .then_some("The album title couldn't be written to the disc")
+        self.cd_text_left_out
+            .then_some("The titles and artists couldn't be written to the disc")
     }
 }
 
@@ -127,14 +128,27 @@ pub struct BurnOptions {
     pub speed: WriteSpeed,
     /// Opens the tray once the burn has succeeded (never after a failure).
     pub eject: bool,
+    /// Writes the project's titles and artists as CD-Text, if it has any.
+    /// Without, the disc is written as for a project that has none.
+    pub cd_text: bool,
+}
+
+impl BurnOptions {
+    /// The CD-Text a burn of `snapshot` with these options writes: the
+    /// project's, if it has any and Write CD-Text is ticked.
+    pub fn cd_text_of<'a>(&self, snapshot: &'a BurnSnapshot) -> Option<&'a CdText> {
+        snapshot.cd_text().filter(|_| self.cd_text)
+    }
 }
 
 impl Default for BurnOptions {
-    /// What setup starts with: MAX, and Eject when done ticked.
+    /// What setup starts with: MAX, and Eject when done and Write
+    /// CD-Text ticked.
     fn default() -> Self {
         Self {
             speed: WriteSpeed::Max,
             eject: true,
+            cd_text: true,
         }
     }
 }
@@ -204,7 +218,7 @@ fn spawn(
                     &root,
                     &*drive,
                     &snapshot,
-                    options.speed,
+                    options,
                     stages,
                     &slot,
                     &mut report,
@@ -219,7 +233,7 @@ fn spawn(
                     Ok(outcome) => BurnEvent::Done(Done {
                         tracks: snapshot.tracks().len(),
                         drive: letter,
-                        title_left_out: snapshot.album_title().is_some()
+                        cd_text_left_out: options.cd_text_of(&snapshot).is_some()
                             && outcome == CdTextOutcome::LeftOut,
                     }),
                     Err(failure) => BurnEvent::Failed(Failed {
@@ -266,7 +280,7 @@ fn run(
     root: &CacheRoot,
     drive: &dyn Drive,
     snapshot: &BurnSnapshot,
-    speed: WriteSpeed,
+    options: BurnOptions,
     Stages { cancel, writing }: Stages,
     slot: &Mutex<Option<Converted>>,
     report: &mut Report,
@@ -298,7 +312,7 @@ fn run(
         std::fs::write(marker, drive.info().letter).map_err(|e| Failure::Cache(e.kind()))?;
     }
     sink(BurnEvent::Preparing);
-    let written = prepare_and_write(drive, snapshot, files, speed, cancel, report, sink);
+    let written = prepare_and_write(drive, snapshot, files, options, cancel, report, sink);
     // The drive has let go: whatever happened, nothing was cut off.
     if let Some(marker) = marker {
         std::fs::remove_file(marker).ok();
@@ -312,7 +326,7 @@ fn prepare_and_write(
     drive: &dyn Drive,
     snapshot: &BurnSnapshot,
     files: Vec<PathBuf>,
-    speed: WriteSpeed,
+    options: BurnOptions,
     cancel: &Cancel,
     report: &mut Report,
     sink: &mut dyn FnMut(BurnEvent),
@@ -344,7 +358,7 @@ fn prepare_and_write(
     let content = BurnContent {
         layout: layout.clone(),
         track_files: files,
-        cd_text: snapshot.cd_text(),
+        cd_text: options.cd_text_of(snapshot).cloned(),
     };
     let mut finishing = false;
     let mut meter = RateMeter::default();
@@ -352,7 +366,7 @@ fn prepare_and_write(
     drive
         .write(
             &content,
-            speed,
+            options.speed,
             &mut |progress: RawProgress| {
                 if finishing {
                     return;

@@ -1,20 +1,23 @@
-//! File › Project properties…: the project's Album title and Gap mode,
-//! changed on Apply.
+//! File › Project properties…: the project's Album title, Album artist and
+//! Gap mode, changed on Apply.
 
-use burnarr_project::{AlbumTitle, AlbumTitleError, GapMode};
+use burnarr_project::{AlbumTitle, Artist, GapMode, TypedTextError};
 use burnarr_ui::{
-    Button, Choice, Dialog, Field, ModalOverlay, Submit, TextInput, TextInputEvent, TrackedText,
+    Choice, Dialog, TrackedText,
     tokens::{color, typography},
 };
 use gpui::{
-    ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
-    Subscription, Window, div, prelude::*, px,
+    App, ClickEvent, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render, Window,
+    div, prelude::*, px,
 };
+
+use crate::edit_dialog::{ApplyFooter, EditDialog, TextField};
 
 /// What the dialog sets on the project.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ProjectProperties {
     pub album_title: Option<AlbumTitle>,
+    pub album_artist: Option<Artist>,
     pub gap_mode: GapMode,
 }
 
@@ -30,17 +33,13 @@ pub enum PropertiesEvent {
 /// which its owner sets on [`PropertiesEvent::Apply`]. Its owner puts it
 /// beside the window's content, as with the Settings dialog.
 pub struct PropertiesDialog {
-    album_title: Entity<TextInput>,
-    /// Field errors show once the user has left the field or tried to
-    /// apply, never while they're typing for the first time.
-    show_errors: bool,
+    album_title: TextField,
+    album_artist: TextField,
     /// The Gap mode chosen so far, set on the project only on Apply.
     gap_mode: GapMode,
     /// One per Gap mode card: Gapless, then 2-second gaps.
     gap_focus: [FocusHandle; 2],
-    cancel_focus: FocusHandle,
-    apply_focus: FocusHandle,
-    _subscriptions: [Subscription; 2],
+    footer: ApplyFooter,
 }
 
 impl PropertiesDialog {
@@ -49,74 +48,39 @@ impl PropertiesDialog {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let text = properties
-            .album_title
-            .as_ref()
-            .map_or("", AlbumTitle::as_str)
-            .to_owned();
-        let album_title = cx.new(|cx| {
-            TextInput::new(text, cx)
-                .aria_label("Album title")
-                .selector("properties-album-title")
-        });
-        let changed = cx.subscribe(&album_title, |this, _, _: &TextInputEvent, cx| {
-            this.refresh(cx)
-        });
-        // GPUI says focus moved while drawing a frame, too late to redraw
-        // that one, so the error shows from the next.
-        let left = cx.on_blur(&album_title.focus_handle(cx), window, |_, window, cx| {
-            cx.defer_in(window, |this, _, cx| {
-                this.show_errors = true;
-                this.refresh(cx);
-            });
-        });
+        let title = properties.album_title.as_ref().map(AlbumTitle::as_str);
+        let artist = properties.album_artist.as_ref().map(Artist::as_str);
         Self {
-            album_title,
-            show_errors: false,
+            album_title: TextField::new(
+                title.unwrap_or_default(),
+                "Album title",
+                "properties-album-title",
+                |this: &mut Self| &mut this.album_title,
+                window,
+                cx,
+            ),
+            album_artist: TextField::new(
+                artist.unwrap_or_default(),
+                "Album artist",
+                "properties-album-artist",
+                |this: &mut Self| &mut this.album_artist,
+                window,
+                cx,
+            ),
             gap_mode: properties.gap_mode,
             gap_focus: [cx.focus_handle(), cx.focus_handle()],
-            cancel_focus: cx.focus_handle(),
-            apply_focus: cx.focus_handle(),
-            _subscriptions: [changed, left],
+            footer: ApplyFooter::new("properties", cx),
         }
     }
 
     /// The Album title as typed, or why it can't be one.
-    fn parsed_title(&self, cx: &gpui::App) -> Result<Option<AlbumTitle>, AlbumTitleError> {
-        AlbumTitle::parse(self.album_title.read(cx).text())
+    fn parsed_title(&self, cx: &App) -> Result<Option<AlbumTitle>, TypedTextError> {
+        AlbumTitle::parse(self.album_title.text(cx))
     }
 
-    /// The Album title's field error, while it shows.
-    fn title_error(&self, cx: &gpui::App) -> Option<AlbumTitleError> {
-        self.show_errors
-            .then(|| self.parsed_title(cx).err())
-            .flatten()
-    }
-
-    /// Redraws the field and its error after the text or `show_errors`
-    /// changed.
-    fn refresh(&mut self, cx: &mut Context<Self>) {
-        let invalid = self.title_error(cx).is_some();
-        self.album_title
-            .update(cx, |input, cx| input.set_invalid(invalid, cx));
-        cx.notify();
-    }
-
-    /// Apply and Enter: applies, unless a field is in error, which then
-    /// shows.
-    fn apply(&mut self, cx: &mut Context<Self>) {
-        self.show_errors = true;
-        match self.parsed_title(cx) {
-            Ok(album_title) => cx.emit(PropertiesEvent::Apply(ProjectProperties {
-                album_title,
-                gap_mode: self.gap_mode,
-            })),
-            Err(_) => self.refresh(cx),
-        }
-    }
-
-    fn cancel(&mut self, cx: &mut Context<Self>) {
-        cx.emit(PropertiesEvent::Cancel);
+    /// The Album artist as typed, or why it can't be one.
+    fn parsed_artist(&self, cx: &App) -> Result<Option<Artist>, TypedTextError> {
+        Artist::parse(self.album_artist.text(cx))
     }
 
     fn gap_focus(&self, mode: GapMode) -> &FocusHandle {
@@ -193,76 +157,59 @@ const GAP_MODES: [GapModeCard; 2] = [
     },
 ];
 
+impl EditDialog for PropertiesDialog {
+    fn fields(&self, cx: &App) -> [(&TextField, Option<TypedTextError>); 2] {
+        let (title, artist) = (&self.album_title, &self.album_artist);
+        [
+            (title, title.shown_error(self.parsed_title(cx))),
+            (artist, artist.shown_error(self.parsed_artist(cx))),
+        ]
+    }
+
+    fn apply(&mut self, cx: &mut Context<Self>) {
+        self.album_title.show_error();
+        self.album_artist.show_error();
+        match (self.parsed_title(cx), self.parsed_artist(cx)) {
+            (Ok(album_title), Ok(album_artist)) => {
+                cx.emit(PropertiesEvent::Apply(ProjectProperties {
+                    album_title,
+                    album_artist,
+                    gap_mode: self.gap_mode,
+                }))
+            }
+            _ => self.refresh(cx),
+        }
+    }
+
+    fn cancel(&mut self, cx: &mut Context<Self>) {
+        cx.emit(PropertiesEvent::Cancel);
+    }
+}
+
 impl EventEmitter<PropertiesEvent> for PropertiesDialog {}
 
 impl Focusable for PropertiesDialog {
     /// The Album title takes the first focus.
-    fn focus_handle(&self, cx: &gpui::App) -> FocusHandle {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.album_title.focus_handle(cx)
     }
 }
 
 impl Render for PropertiesDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let error = self.title_error(cx).map(|error| error.to_string());
-        let apply_off = error.is_some();
-        let album_title = Field::new("Album title", self.album_title.clone())
-            .error(error)
-            .error_selector("properties-album-title-error");
-        let mut focus_order = vec![
-            self.focus_handle(cx),
+        let [(title, title_error), (artist, artist_error)] = self.fields(cx);
+        let apply_off = title_error.is_some() || artist_error.is_some();
+        let focus_order = vec![
+            title.focus_handle(cx),
+            artist.focus_handle(cx),
             self.gap_focus(self.gap_mode).clone(),
-            self.cancel_focus.clone(),
         ];
-        if !apply_off {
-            focus_order.push(self.apply_focus.clone());
-        }
         let dialog = Dialog::new("Project properties")
             .small()
             .title_selector("properties-title")
-            .child(album_title)
-            .child(self.gap_mode_picker(cx))
-            .action(
-                div().debug_selector(|| "properties-cancel".into()).child(
-                    Button::secondary("properties-cancel", "Cancel")
-                        .focus(&self.cancel_focus)
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.cancel(cx);
-                            cx.stop_propagation();
-                        })),
-                ),
-            )
-            .action(
-                div().debug_selector(|| "properties-apply".into()).child(
-                    div()
-                        .when(apply_off, |el| {
-                            el.debug_selector(|| "properties-apply-off".into())
-                        })
-                        .child(
-                            Button::primary("properties-apply", "Apply")
-                                .focus(&self.apply_focus)
-                                .disabled(apply_off)
-                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                    this.apply(cx);
-                                    cx.stop_propagation();
-                                })),
-                        ),
-                ),
-            );
-        let view = cx.entity().downgrade();
-        div()
-            .debug_selector(|| "properties-dialog".into())
-            .absolute()
-            .inset_0()
-            // Enter in a field.
-            .on_action(cx.listener(|this, _: &Submit, _, cx| this.apply(cx)))
-            .child(
-                ModalOverlay::new("properties")
-                    .focus_order(focus_order)
-                    .on_dismiss(move |_, cx| {
-                        view.update(cx, |this, cx| this.cancel(cx)).ok();
-                    })
-                    .child(dialog),
-            )
+            .child(title.field(title_error))
+            .child(artist.field(artist_error))
+            .child(self.gap_mode_picker(cx));
+        self.footer.modal(dialog, focus_order, apply_off, cx)
     }
 }

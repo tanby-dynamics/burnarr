@@ -217,6 +217,7 @@ mod tests {
     fn ready(length: Length) -> ReadState {
         ReadState::Ready(TrackInfo {
             title: None,
+            artist: None,
             length,
             channels: 2,
         })
@@ -292,6 +293,7 @@ mod tests {
             ids[1],
             ReadState::Ready(TrackInfo {
                 title: None,
+                artist: None,
                 length: Length::new(441_000, 44_100),
                 channels: 6,
             }),

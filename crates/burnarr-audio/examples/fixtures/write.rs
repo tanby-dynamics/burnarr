@@ -225,6 +225,8 @@ mod tests {
                 "{}",
                 piece.file
             );
+            // Untagged, so the checklist's HW-10 burns without CD-Text.
+            assert_eq!((read.title, read.artist), (None, None), "{}", piece.file);
         }
     }
 

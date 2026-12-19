@@ -57,6 +57,7 @@ fn read_state(path: &Path) -> ReadState {
     match burnarr_audio::probe(path) {
         Ok(probe) => ReadState::Ready(TrackInfo {
             title: probe.title,
+            artist: probe.artist,
             length: Length::new(probe.frames, probe.sample_rate),
             channels: probe.channels,
         }),

@@ -5,13 +5,15 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
-use burnarr_burn::cd_text::{PACK_LEN, album_title};
+use burnarr_burn::cd_text::{self, PACK_LEN};
 use burnarr_burn::{
     BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, CacheRoot, DiscState, DiscStatus,
     Done, DriveError, Failed, Failure, FakeDrive, MARKER_FILE, Stage, TempSpace, WriteFailure,
     WriteSpeed,
 };
-use burnarr_project::{AlbumTitle, GapMode, Length, Project, ReadState, TrackInfo};
+use burnarr_project::{
+    AlbumTitle, Artist, GapMode, Length, Project, ReadState, TrackInfo, TrackTitle,
+};
 
 /// Four seconds plus a little: the shortest a track may be is 4 s.
 const FOUR_SECONDS: u64 = 4 * 44_100;
@@ -92,6 +94,7 @@ fn project(dir: &Path, mode: GapMode, frames: &[u64]) -> (Project, Vec<Vec<i16>>
             id,
             ReadState::Ready(TrackInfo {
                 title: None,
+                artist: None,
                 length: Length::new(len, 44_100),
                 channels: 2,
             }),
@@ -376,6 +379,7 @@ fn the_drive_writes_at_the_chosen_speed() {
     let options = BurnOptions {
         speed: WriteSpeed::SectorsPerSecond(600),
         eject: false,
+        ..BurnOptions::default()
     };
 
     burn_with(&dir.0.join("cache"), &drive, &project, options);
@@ -1005,19 +1009,160 @@ fn the_album_title_is_written_as_cd_text() {
 
     let written = drive.written().expect("the drive wrote");
     let packs = written.cd_text.expect("CD-Text").packs().concat();
-    assert_eq!(album_title(&packs).as_deref(), Some("Road Trip '26"));
+    assert_eq!(cd_text::read(&packs).album.title, "Road Trip '26");
     // The size information's last track: one for each track burned.
     let size_information = packs.chunks(PACK_LEN).find(|p| p[0] == 0x8F).unwrap();
     assert_eq!(size_information[6], 3);
 }
 
 #[test]
-fn without_an_album_title_no_cd_text_is_written() {
+fn untagged_tracks_alone_write_no_cd_text() {
     let dir = TempDir::new("no-cd-text");
     let (project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
     let drive = FakeDrive::new("E:", "Fake Writer");
 
     burn(&dir.0.join("cache"), &drive, &project);
+
+    assert_eq!(drive.written().expect("the drive wrote").cd_text, None);
+}
+
+/// What reading track `n` of [`LENGTHS`] found, with these tags.
+fn tagged(n: usize, title: Option<&str>, artist: Option<&str>) -> ReadState {
+    ReadState::Ready(TrackInfo {
+        title: title.map(str::to_owned),
+        artist: artist.map(str::to_owned),
+        length: Length::new(LENGTHS[n], 44_100),
+        channels: 2,
+    })
+}
+
+/// The CD-Text `drive` was asked to write: the album's title and artist,
+/// then each track's.
+fn text_written(drive: &FakeDrive) -> Vec<(String, String)> {
+    let text = drive.written().expect("the drive wrote").cd_text;
+    let disc = cd_text::read(&text.expect("CD-Text").packs().concat());
+    std::iter::once(disc.album)
+        .chain(disc.tracks)
+        .map(|text| (text.title, text.artist))
+        .collect()
+}
+
+/// A title and artist as [`text_written`] gives them.
+fn pair(title: &str, artist: &str) -> (String, String) {
+    (title.to_owned(), artist.to_owned())
+}
+
+#[test]
+fn tagged_tracks_are_written_as_cd_text_without_an_album_title() {
+    let dir = TempDir::new("tagged");
+    let (mut project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let ids: Vec<_> = project.tracks().iter().map(|t| t.id()).collect();
+    project.set_read_state(ids[0], tagged(0, Some("Closer"), Some("Mia")));
+    project.set_read_state(ids[1], tagged(1, None, Some("Señor Müller")));
+    let drive = FakeDrive::new("E:", "Fake Writer");
+
+    burn(&dir.0.join("cache"), &drive, &project);
+
+    // A title from the file's name drops the extension.
+    assert_eq!(
+        text_written(&drive),
+        [
+            pair("", ""),
+            pair("Closer", "Mia"),
+            pair("02 track", "Señor Müller"),
+            pair("03 track", ""),
+        ]
+    );
+}
+
+#[test]
+fn typed_titles_and_artists_are_written_over_the_tags() {
+    let dir = TempDir::new("typed");
+    let (mut project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let ids: Vec<_> = project.tracks().iter().map(|t| t.id()).collect();
+    for (n, &id) in ids.iter().enumerate() {
+        project.set_read_state(id, tagged(n, Some("Tag title"), Some("Tag artist")));
+    }
+    project.set_track_title(ids[0], TrackTitle::parse("Closer").unwrap());
+    project.set_track_artist(ids[1], Artist::parse("Mia").unwrap());
+    let drive = FakeDrive::new("E:", "Fake Writer");
+
+    burn(&dir.0.join("cache"), &drive, &project);
+
+    assert_eq!(
+        text_written(&drive),
+        [
+            pair("", ""),
+            pair("Closer", "Tag artist"),
+            pair("Tag title", "Mia"),
+            pair("Tag title", "Tag artist"),
+        ]
+    );
+}
+
+#[test]
+fn the_album_artist_is_written_for_each_track_without_its_own() {
+    let dir = TempDir::new("album-artist");
+    let (mut project, _) = project(&dir.0, GapMode::Gapless, &LENGTHS);
+    let second = project.tracks()[1].id();
+    project.set_read_state(second, tagged(1, None, Some("Mia")));
+    project.set_album_artist(Artist::parse("Various").unwrap());
+    let drive = FakeDrive::new("E:", "Fake Writer");
+
+    burn(&dir.0.join("cache"), &drive, &project);
+
+    assert_eq!(
+        text_written(&drive),
+        [
+            pair("", "Various"),
+            pair("01 track", "Various"),
+            pair("02 track", "Mia"),
+            pair("03 track", "Various"),
+        ]
+    );
+}
+
+#[test]
+fn with_write_cd_text_unticked_none_is_written_and_none_is_missed() {
+    let dir = TempDir::new("unticked");
+    let drive = FakeDrive::new("E:", "Fake Writer");
+    let options = BurnOptions {
+        cd_text: false,
+        ..BurnOptions::default()
+    };
+
+    let (_handle, events) = burn_with(
+        &dir.0.join("cache"),
+        &drive,
+        &titled(&dir.0, "Road Trip '26"),
+        options,
+    );
+
+    assert_eq!(drive.written().expect("the drive wrote").cd_text, None);
+    let Some(BurnEvent::Done(done)) = events.last() else {
+        panic!("the burn finished: {events:?}");
+    };
+    assert_eq!(done.note(), None);
+}
+
+#[test]
+fn trying_again_can_leave_cd_text_out() {
+    let dir = TempDir::new("retry-unticked");
+    let fails = FakeDrive::new("E:", "Fails").failing_before_writing(DriveError::Busy);
+    let (handle, _) = burn(
+        &dir.0.join("cache"),
+        &fails,
+        &titled(&dir.0, "Road Trip '26"),
+    );
+    let drive = FakeDrive::new("F:", "Fake Writer");
+    let options = BurnOptions {
+        cd_text: false,
+        ..BurnOptions::default()
+    };
+
+    handle
+        .try_again(Arc::new(drive.clone()), options, |_| {})
+        .wait();
 
     assert_eq!(drive.written().expect("the drive wrote").cd_text, None);
 }
@@ -1032,7 +1177,7 @@ fn done(dir: &TempDir, drive: &FakeDrive, project: &Project) -> Done {
 }
 
 #[test]
-fn a_drive_that_cant_write_cd_text_burns_all_the_same_and_the_title_is_reported() {
+fn a_drive_that_cant_write_cd_text_burns_all_the_same_and_the_loss_is_reported() {
     let dir = TempDir::new("pq-only");
     let drive = FakeDrive::new("E:", "P and Q only").without_cd_text();
 
@@ -1041,7 +1186,7 @@ fn a_drive_that_cant_write_cd_text_burns_all_the_same_and_the_title_is_reported(
     assert_eq!(drive.written().expect("the drive wrote").cd_text, None);
     assert_eq!(
         done.note(),
-        Some("The album title couldn't be written to the disc")
+        Some("The titles and artists couldn't be written to the disc")
     );
 }
 
@@ -1056,7 +1201,7 @@ fn cd_text_lost_on_the_way_to_the_disc_is_reported_too() {
     assert_eq!(done.message(), "3 tracks written on drive E:.");
     assert_eq!(
         done.note(),
-        Some("The album title couldn't be written to the disc")
+        Some("The titles and artists couldn't be written to the disc")
     );
 }
 

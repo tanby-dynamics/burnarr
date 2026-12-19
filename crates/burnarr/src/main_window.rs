@@ -10,6 +10,7 @@ mod properties;
 mod settings;
 #[cfg(test)]
 mod test_support;
+mod track_details;
 mod update;
 
 pub use burn::BurnSetup;
@@ -55,8 +56,8 @@ actions!(
     ]
 );
 
-/// The main window's keyboard shortcuts. Space, Enter and F2 are left
-/// unbound on purpose: they do nothing in the MVP.
+/// The main window's keyboard shortcuts. Space is left unbound on purpose:
+/// it does nothing in the MVP.
 pub fn bind_keys(cx: &mut App) {
     let list = Some("MainWindow");
     let bindings = [
@@ -80,6 +81,7 @@ pub fn bind_keys(cx: &mut App) {
     project_file::bind_keys(cx);
     settings::bind_keys(cx);
     properties::bind_keys(cx);
+    track_details::bind_keys(cx);
     menus::bind_keys(cx);
 }
 
@@ -160,6 +162,8 @@ pub struct MainWindow {
     settings_dialog: Option<Entity<crate::settings_dialog::SettingsDialog>>,
     /// The Project properties dialog, while it's open.
     properties_dialog: Option<Entity<crate::properties_dialog::PropertiesDialog>>,
+    /// The Track details dialog, while it's open.
+    track_details_dialog: Option<Entity<crate::track_details_dialog::TrackDetailsDialog>>,
     updates: update::UpdateChecks,
     /// An Update found at startup, waiting for the open modal to close.
     pending_update: Option<burnarr_update::Release>,
@@ -207,6 +211,7 @@ impl MainWindow {
             settings_io,
             settings_dialog: None,
             properties_dialog: None,
+            track_details_dialog: None,
             updates: update::UpdateChecks::system(),
             pending_update: None,
             _activation: activation,
@@ -332,8 +337,15 @@ impl MainWindow {
             }))
     }
 
-    /// A row clicked with or without Ctrl or Shift.
-    fn click_row(&mut self, id: TrackId, event: &ClickEvent, cx: &mut Context<Self>) {
+    /// A row clicked with or without Ctrl or Shift. A plain double-click
+    /// opens Track details.
+    fn click_row(
+        &mut self,
+        id: TrackId,
+        event: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let modifiers = event.modifiers();
         if modifiers.shift {
             self.selection.extend_to(&self.order(), id);
@@ -341,6 +353,9 @@ impl MainWindow {
             self.selection.toggle(id);
         } else {
             self.selection.click(id);
+            if event.click_count() == 2 {
+                self.open_track_details(window, cx);
+            }
         }
         self.keyboard_focus = false;
         cx.notify();
@@ -361,6 +376,9 @@ impl MainWindow {
             title: ix
                 .map(|ix| self.project.tracks()[ix].title().to_owned())
                 .unwrap_or_default(),
+            artist: ix
+                .and_then(|ix| self.project.track_artist(&self.project.tracks()[ix]))
+                .map(str::to_owned),
             length: ix
                 .map(|ix| self.project.tracks()[ix].length_text())
                 .unwrap_or_default(),
@@ -534,6 +552,7 @@ impl MainWindow {
             let state = read.await;
             this.update(cx, |this, cx| {
                 if this.generation == generation && this.project.set_read_state(id, state) {
+                    this.refresh_track_details(cx);
                     cx.notify();
                 }
             })
@@ -689,6 +708,7 @@ impl Render for MainWindow {
             .children(self.about.clone())
             .children(self.settings_dialog.clone())
             .children(self.properties_dialog.clone())
+            .children(self.track_details_dialog.clone())
             .children(self.burn_dialog.clone())
     }
 }
@@ -1110,6 +1130,16 @@ fn columns(
         .child(div().w(px(LENGTH_WIDTH)).flex_none().child(length))
 }
 
+/// `.track-row__artist`: the Track artist, under the title.
+fn artist_line(artist: impl Into<SharedString>) -> gpui::Div {
+    typography::SMALL
+        .apply(div())
+        .text_color(color::TEXT_MUTED)
+        .whitespace_nowrap()
+        .text_ellipsis()
+        .child(artist.into())
+}
+
 impl MainWindow {
     /// The track list: column headers, rows, then the dropzone.
     fn track_list(&self, lit: bool, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1204,6 +1234,7 @@ impl MainWindow {
         };
         let number = TrackedText::new(format!("{:02}", ix + 1), track_number_style()).color(accent);
         let title = div()
+            .debug_selector(move || format!("track-title-{ix}"))
             .flex()
             .items_center()
             .gap(space::S2)
@@ -1225,6 +1256,14 @@ impl MainWindow {
                     .text_ellipsis()
                     .child(SharedString::from(track.title().to_owned())),
             );
+        // A row with no artist centres its title; the row's height is fixed
+        // either way.
+        let artist = self.project.track_artist(track).map(|artist| {
+            let name = artist.to_owned();
+            artist_line(artist.to_owned())
+                .debug_selector(move || format!("track-artist-{ix}: {name}"))
+        });
+        let title = div().child(title).children(artist);
         // An error row's reason replaces its file name.
         let file = typography::SMALL
             .apply(div())
@@ -1294,8 +1333,8 @@ impl MainWindow {
                         .border_color(focus::COLOR),
                 )
             })
-            .on_click(cx.listener(move |this, event: &ClickEvent, _window, cx| {
-                this.click_row(id, event, cx)
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                this.click_row(id, event, window, cx)
             }))
             .on_mouse_down(
                 MouseButton::Right,
@@ -1352,6 +1391,7 @@ fn drop_line_at(gap: usize, edge: Edge) -> impl IntoElement {
 struct LiftedRow {
     number: String,
     title: String,
+    artist: Option<String>,
     length: String,
     count: usize,
     width: Pixels,
@@ -1377,12 +1417,16 @@ impl Render for LiftedRow {
             .child(columns(
                 TrackedText::new(self.number.clone(), track_number_style()).color(color::NEON_CYAN),
                 true,
-                typography::ROW_TITLE
-                    .apply(div())
-                    .text_color(color::NEON_CYAN)
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .child(SharedString::from(self.title.clone())),
+                div()
+                    .child(
+                        typography::ROW_TITLE
+                            .apply(div())
+                            .text_color(color::NEON_CYAN)
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(SharedString::from(self.title.clone())),
+                    )
+                    .children(self.artist.clone().map(artist_line)),
                 div().children(carried),
                 div()
                     .font_family(font::UI)
@@ -1467,6 +1511,7 @@ mod tests {
     fn ready(seconds: u64, channels: u16) -> ReadState {
         ReadState::Ready(TrackInfo {
             title: None,
+            artist: None,
             length: Length::new(seconds * 44_100, 44_100),
             channels,
         })
@@ -1928,10 +1973,10 @@ mod tests {
     }
 
     #[gpui::test]
-    fn space_enter_and_f2_do_nothing(cx: &mut TestAppContext) {
+    fn space_does_nothing(cx: &mut TestAppContext) {
         let (view, cx) = with_tracks(cx, 3);
         click_row(cx, 1, Modifiers::none());
-        cx.simulate_keystrokes("space enter f2");
+        cx.simulate_keystrokes("space");
         assert_eq!(order(&view, cx), [1, 2, 3]);
         assert_eq!(selected(&view, cx), [2]);
     }
@@ -2203,6 +2248,7 @@ mod tests {
         Rc::new(move |_, _| {
             Task::ready(ReadState::Ready(TrackInfo {
                 title: None,
+                artist: None,
                 length: Length::new(seconds * 44_100, 44_100),
                 channels: 2,
             }))
@@ -2234,6 +2280,70 @@ mod tests {
 
         super::test_support::choose_two_second_gaps(cx);
         assert_eq!(used(&view, cx), "02:04");
+    }
+
+    /// Reads that give "tagged.wav" the tag artist "Polaroid Sun", and can't
+    /// find "missing.wav".
+    fn read_artists() -> ReadTrack {
+        Rc::new(|path: PathBuf, _| {
+            Task::ready(if path.ends_with("missing.wav") {
+                ReadState::Error(ReadError::Missing)
+            } else {
+                ReadState::Ready(TrackInfo {
+                    title: None,
+                    artist: path
+                        .ends_with("tagged.wav")
+                        .then(|| "Polaroid Sun".to_owned()),
+                    length: Length::new(200 * 44_100, 44_100),
+                    channels: 2,
+                })
+            })
+        })
+    }
+
+    #[gpui::test]
+    fn rows_show_the_track_artist_and_are_all_the_same_height(cx: &mut TestAppContext) {
+        use super::test_support::shown;
+
+        let (pick_tracks, _) = picker(Some(
+            ["D:/missing.wav", "D:/plain.wav", "D:/tagged.wav"]
+                .map(PathBuf::from)
+                .to_vec(),
+        ));
+        let (view, cx) = open(
+            cx,
+            TrackIo {
+                pick_tracks,
+                pick_folder: no_folder(),
+                read_track: read_artists(),
+            },
+        );
+        cx.simulate_keystrokes("ctrl-o");
+
+        assert!(shown(cx, "track-artist-2: Polaroid Sun"));
+        let heights: Vec<Pixels> = (0..3).map(|ix| row_bounds(cx, ix).size.height).collect();
+        assert_eq!(heights, [size::ROW_HEIGHT; 3]);
+        let title_offset = |cx: &mut VisualTestContext, ix: usize| {
+            let title = cx
+                .debug_bounds(Box::leak(format!("track-title-{ix}").into_boxed_str()))
+                .expect("title");
+            title.center().y - row_bounds(cx, ix).center().y
+        };
+        assert!(title_offset(cx, 0).abs() < px(1.), "centred on its own");
+        assert!(title_offset(cx, 1).abs() < px(1.), "centred on its own");
+        assert!(title_offset(cx, 2) < px(-5.), "over its artist");
+
+        view.update(cx, |this, cx| {
+            this.project
+                .set_album_artist(burnarr_project::Artist::parse("Various").unwrap());
+            cx.notify();
+        });
+        assert!(shown(cx, "track-artist-0: Various"));
+        assert!(shown(cx, "track-artist-1: Various"));
+        assert!(shown(cx, "track-artist-2: Polaroid Sun"));
+        for ix in 0..3 {
+            assert_eq!(row_bounds(cx, ix).size.height, size::ROW_HEIGHT);
+        }
     }
 
     /// Why Burn is off, checking the reason is written on screen.

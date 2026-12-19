@@ -462,7 +462,7 @@ fn write_prepared(
     let ready = |subcode, cd_text| ready_image(writer, content, subcode, cd_text, limit, before);
     // CD-Text never stops a burn. Nothing has reached the disc yet, so
     // whatever goes wrong with it, the burn starts over without, through the
-    // same calls as a project with no Album title.
+    // same calls as a burn with no CD-Text.
     let with_cd_text = content
         .cd_text
         .as_ref()
@@ -574,7 +574,7 @@ fn lead_in_subcode(text: &CdText, start: i64) -> Option<Vec<u8>> {
 mod tests {
     use std::sync::mpsc::channel;
 
-    use burnarr_project::{AlbumTitle, Length, Project, ReadState, TrackInfo, layout};
+    use burnarr_project::{AdaptedText, Length, Project, ReadState, TrackInfo, layout};
     use windows::Win32::Storage::Imapi::{
         IDiscFormat2RawCDEventArgs_Impl, IMAPI_FORMAT2_RAW_CD_WRITE_ACTION,
         IMAPI_FORMAT2_RAW_CD_WRITE_ACTION_WRITING, IWriteEngine2EventArgs_Impl,
@@ -583,6 +583,7 @@ mod tests {
     use windows::Win32::System::Variant::VARIANT_0_0;
 
     use super::*;
+    use crate::cd_text::{DiscText, PACK_LEN, TitleAndArtist};
     use crate::imapi::ComThread;
 
     /// A folder of its own under the temp folder, removed when dropped.
@@ -614,6 +615,7 @@ mod tests {
                 id,
                 ReadState::Ready(TrackInfo {
                     title: None,
+                    artist: None,
                     length: Length::new(samples, 44_100),
                     channels: 2,
                 }),
@@ -753,6 +755,35 @@ mod tests {
         usize::try_from(sectors - (lba + PREGAP as i64 + IMAGE_LEAD_IN)).unwrap()
     }
 
+    /// What a disc of three tracks says: each title and artist as `read`
+    /// gives it, so none of it needs adapting.
+    fn disc_text() -> DiscText<String> {
+        let pair = |title: &str, artist: &str| TitleAndArtist {
+            title: title.to_owned(),
+            artist: artist.to_owned(),
+        };
+        DiscText {
+            album: pair("Road Trip '26", "Various"),
+            tracks: vec![
+                pair("Café del Mar", "Señor Müller"),
+                pair("02 denim heart", "Various"),
+                pair("Closer", "Mia"),
+            ],
+        }
+    }
+
+    fn cd_text(disc: &DiscText<String>) -> CdText {
+        let adapted = |text: &TitleAndArtist<String>| TitleAndArtist {
+            title: AdaptedText::adapt(&text.title),
+            artist: AdaptedText::adapt(&text.artist),
+        };
+        CdText::encode(&DiscText {
+            album: adapted(&disc.album),
+            tracks: disc.tracks.iter().map(adapted).collect(),
+        })
+        .unwrap()
+    }
+
     /// The image of a disc whose lead-in starts at `start`, read from there
     /// to the end of the lead-out, then all over again: CD-Text fills the
     /// lead-in the first time, and otherwise both reads are just what
@@ -761,8 +792,7 @@ mod tests {
         let dir = TempDir::new(name);
         let layout = layout(&project(GapMode::Gapless));
         let files = track_files(&dir, &layout);
-        let title = AlbumTitle::parse("Road Trip '26").unwrap().unwrap();
-        let text = CdText::album(&title, 3).unwrap();
+        let text = cd_text(&disc_text());
         let (with, plain) = ComThread::spawn("burnarr image test")
             .unwrap()
             .run(move || {
@@ -780,13 +810,13 @@ mod tests {
         let lead_in = (-(PREGAP as i64) - start) as usize;
         // The packs fill the lead-in but for its last two sectors at most.
         let all = packs(&with[0][..lead_in - 2]);
-        assert_eq!(
-            crate::cd_text::album_title(&all).as_deref(),
-            Some("Road Trip '26")
-        );
+        // They go round and round, and from the earliest starts the image
+        // has already taken the first few: read from the next pack 0.
+        let from = all.chunks(PACK_LEN).position(|p| p[2] == 0).unwrap();
+        assert_eq!(crate::cd_text::read(&all[from * PACK_LEN..]), disc_text());
         assert!(
-            all.chunks(crate::cd_text::PACK_LEN)
-                .all(|p| matches!(p[0], 0x80 | 0x8F))
+            all.chunks(PACK_LEN)
+                .all(|p| matches!(p[0], 0x80 | 0x81 | 0x8F))
         );
         // None in the pregap, the tracks or the lead-out.
         assert!(packs(&with[0][lead_in..]).iter().all(|&b| b == 0));
@@ -824,8 +854,7 @@ mod tests {
 
     #[test]
     fn cd_text_is_refused_when_the_lead_ins_start_makes_no_sense() {
-        let title = AlbumTitle::parse("Mix").unwrap().unwrap();
-        let text = CdText::album(&title, 1).unwrap();
+        let text = cd_text(&disc_text());
         for start in [0, -150, -22_651] {
             assert_eq!(lead_in_subcode(&text, start), None, "{start}");
         }

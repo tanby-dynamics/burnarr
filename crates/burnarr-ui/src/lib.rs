@@ -61,7 +61,9 @@ pub use scrollbar::Scrollbar;
 pub use segmented::Segmented;
 pub use select::ReadoutSelect;
 pub use text::{Glow, TrackedText};
-pub use text_input::{Submit, TEXT_INPUT_CONTEXT, TextInput, TextInputEvent, bind_text_input_keys};
+pub use text_input::{
+    Submit, TEXT_INPUT_CONTEXT, TextInput, TextInputEvent, bind_text_input_keys, one_line,
+};
 pub use title_bar::TitleBar;
 pub use window_frame::WindowFrame;
 
