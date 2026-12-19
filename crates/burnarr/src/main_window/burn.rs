@@ -679,6 +679,11 @@ mod tests {
         press(cx, "space");
         assert!(!dialog(&view, cx, |d| d.eject()));
 
+        // Then Write CD-Text, the same way.
+        cx.simulate_keystrokes("tab");
+        press(cx, "space");
+        assert!(!dialog(&view, cx, |d| d.writes_cd_text()));
+
         // Then Cancel, then Burn, which Enter presses.
         cx.simulate_keystrokes("tab tab");
         press(cx, "enter");
@@ -795,6 +800,9 @@ mod tests {
         assert_eq!(dialog(&view, cx, |d| d.title().to_owned()), "Road Trip '26");
     }
 
+    const CANT_WRITE: &str =
+        "This drive can't write CD-Text · titles and artists won't be on the disc";
+
     #[gpui::test]
     fn a_drive_that_cant_write_cd_text_says_so_and_still_burns(cx: &mut TestAppContext) {
         let drive = FakeDrive::new("E:", "P and Q only")
@@ -803,13 +811,14 @@ mod tests {
         let (view, cx, _burnable) = open_titled(cx, "pq-only", "Road Trip '26", &drive);
 
         assert!(cx.debug_bounds("burn-cd-text-note").is_some());
+        assert_eq!(dialog(&view, cx, |d| d.cd_text_note()), Some(CANT_WRITE));
         assert!(matches!(footer(&view, cx), Footer::Fits(_)));
         click(cx, "burn-start");
         assert!(matches!(wait_for_result(&view, cx), Phase::Done(_)));
     }
 
     #[gpui::test]
-    fn without_an_album_title_there_is_no_note_and_the_drive_isnt_asked(cx: &mut TestAppContext) {
+    fn with_only_file_names_there_is_no_note_and_the_drive_isnt_asked(cx: &mut TestAppContext) {
         let drive = FakeDrive::new("E:", "P and Q only").without_cd_text();
         let (_view, cx, _burnable) = open_titled(cx, "untitled", "", &drive);
         assert!(cx.debug_bounds("burn-cd-text-note").is_none());
@@ -827,6 +836,123 @@ mod tests {
             assert_eq!(drive.cd_text_asks(), 1);
             assert!(cx.debug_bounds("burn-cd-text-note").is_none());
         }
+    }
+
+    /// Adds 99 tracks tagged with more than a disc's CD-Text holds, then
+    /// opens the Burn dialog on them.
+    fn open_on_long_tags(view: &gpui::Entity<MainWindow>, cx: &mut VisualTestContext) {
+        view.update(cx, |this, _| {
+            let ids = this
+                .project
+                .add((1..=99).map(|n| PathBuf::from(format!("D:/Mix/{n:02}.flac"))));
+            for id in ids {
+                this.project.set_read_state(
+                    id,
+                    ReadState::Ready(TrackInfo {
+                        title: Some("t".repeat(80)),
+                        artist: Some("a".repeat(80)),
+                        length: Length::new(FRAMES, 44_100),
+                        channels: 2,
+                    }),
+                );
+            }
+        });
+        cx.simulate_keystrokes("ctrl-b");
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn shortened_titles_and_artists_are_noted_unless_the_drive_cant_write_them(
+        cx: &mut TestAppContext,
+    ) {
+        let shortened = "Some titles and artists will be shortened to fit on the disc";
+        for (drive, note) in [
+            (FakeDrive::new("E:", "Fake Writer"), shortened),
+            (
+                FakeDrive::new("F:", "Silent").silent_about_cd_text(),
+                shortened,
+            ),
+            (
+                FakeDrive::new("G:", "P and Q only").without_cd_text(),
+                CANT_WRITE,
+            ),
+        ] {
+            let (view, cx, _burnable) = open_with(cx, "shortened", 0, vec![drive], None);
+            open_on_long_tags(&view, cx);
+            assert_eq!(dialog(&view, cx, |d| d.cd_text_note()), Some(note));
+            assert!(cx.debug_bounds("burn-cd-text-note").is_some());
+            assert!(matches!(footer(&view, cx), Footer::Fits(_)));
+
+            click(cx, "burn-cd-text");
+            assert!(cx.debug_bounds("burn-cd-text-note").is_none(), "unticked");
+        }
+    }
+
+    #[gpui::test]
+    fn write_cd_text_can_be_unticked_and_isnt_remembered(cx: &mut TestAppContext) {
+        let drive = FakeDrive::new("E:", "P and Q only")
+            .with_step(2_000)
+            .without_cd_text();
+        let (view, cx, _burnable) = open_titled(cx, "no-cd-text", "Road Trip '26", &drive);
+        assert!(dialog(&view, cx, |d| d.writes_cd_text()), "ticked");
+
+        click(cx, "burn-cd-text");
+        assert!(!dialog(&view, cx, |d| d.writes_cd_text()));
+        assert!(cx.debug_bounds("burn-cd-text-note").is_none());
+        click(cx, "burn-start");
+        assert!(matches!(wait_for_result(&view, cx), Phase::Done(_)));
+        // Left out because it wasn't wanted, so nothing is missing.
+        assert!(cx.debug_bounds("burn-done-note").is_none());
+
+        click(cx, "burn-back");
+        click(cx, "burn");
+        assert!(dialog(&view, cx, |d| d.writes_cd_text()), "ticked again");
+    }
+
+    #[gpui::test]
+    fn with_write_cd_text_unticked_the_drive_gets_none(cx: &mut TestAppContext) {
+        for (ticked, name) in [(true, "ticked"), (false, "unticked")] {
+            let drive = FakeDrive::new("E:", "Fake Writer").with_step(2_000);
+            let (view, cx, _burnable) = open_titled(cx, name, "Road Trip '26", &drive);
+            if !ticked {
+                click(cx, "burn-cd-text");
+            }
+            click(cx, "burn-start");
+            wait_for_result(&view, cx);
+            assert_eq!(drive.written().unwrap().cd_text.is_some(), ticked);
+        }
+    }
+
+    #[gpui::test]
+    fn a_drive_is_asked_about_cd_text_only_once_there_is_some_to_write(cx: &mut TestAppContext) {
+        let drive = FakeDrive::new("E:", "P and Q only")
+            .without_cd_text()
+            .with_statuses([DiscStatus::NoDisc, DiscStatus::Ready { rewritable: false }]);
+        let (view, cx, _burnable) = open_titled(cx, "asked-late", "Road Trip '26", &drive);
+        click(cx, "burn-cd-text");
+        next_poll(cx);
+        assert!(matches!(footer(&view, cx), Footer::Fits(_)), "disc read");
+        assert_eq!(drive.cd_text_asks(), 0, "unticked");
+
+        click(cx, "burn-cd-text");
+        cx.run_until_parked();
+        assert_eq!(drive.cd_text_asks(), 1, "ticked");
+        assert_eq!(dialog(&view, cx, |d| d.cd_text_note()), Some(CANT_WRITE));
+
+        click(cx, "burn-cd-text");
+        click(cx, "burn-cd-text");
+        cx.run_until_parked();
+        assert_eq!(drive.cd_text_asks(), 1, "never again");
+    }
+
+    #[gpui::test]
+    fn ticking_write_cd_text_before_the_disc_is_read_doesnt_ask_the_drive(cx: &mut TestAppContext) {
+        let drive = FakeDrive::new("E:", "Fake Writer").with_statuses([DiscStatus::NoDisc]);
+        let (_view, cx, _burnable) = open_titled(cx, "asked-early", "Road Trip '26", &drive);
+        click(cx, "burn-cd-text");
+        click(cx, "burn-cd-text");
+        cx.run_until_parked();
+        assert_eq!(drive.cd_text_asks(), 0);
     }
 
     #[gpui::test]
@@ -869,7 +995,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn done_notes_an_album_title_that_wasnt_written(cx: &mut TestAppContext) {
+    fn done_notes_titles_and_artists_that_werent_written(cx: &mut TestAppContext) {
         let drives = [
             FakeDrive::new("E:", "P and Q only").without_cd_text(),
             FakeDrive::new("F:", "Loses it").losing_cd_text(),
@@ -884,7 +1010,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn done_has_no_note_when_the_title_went_to_the_drive_or_there_was_none(
+    fn done_has_no_note_when_the_cd_text_went_to_the_drive_or_there_was_none(
         cx: &mut TestAppContext,
     ) {
         let takes = FakeDrive::new("E:", "Fake Writer");

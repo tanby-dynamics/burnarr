@@ -7,6 +7,7 @@ use std::fmt;
 
 use burnarr_project::{GAP_SECTORS, SECTORS_PER_SECOND, time_text};
 
+use crate::cd_text::CdText;
 use crate::drive::{BusyReason, DiscStatus, Drive, DriveError, Unsupported};
 
 /// A drive's badge on its choice card.
@@ -141,10 +142,19 @@ impl Unburnable {
     }
 }
 
-/// Setup's note when the project has an Album title and the chosen drive
-/// takes only P and Q subcode. It never turns Burn off.
-pub const CD_TEXT_NOTE: &str =
-    "This drive can't write CD-Text · the album title won't be on the disc";
+/// Setup's note on the CD-Text to write, `text`, with a drive that `takes`
+/// it or not (`None`: it doesn't say, or hasn't yet). It never turns Burn
+/// off.
+pub fn cd_text_note(text: Option<&CdText>, takes: Option<bool>) -> Option<&'static str> {
+    let text = text?;
+    if takes == Some(false) {
+        Some("This drive can't write CD-Text · titles and artists won't be on the disc")
+    } else if text.is_shortened() {
+        Some("Some titles and artists will be shortened to fit on the disc")
+    } else {
+        None
+    }
+}
 
 /// What setup learns about a ready disc once it's chosen.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -321,7 +331,44 @@ impl fmt::Display for WriteSpeed {
 
 #[cfg(test)]
 mod tests {
+    use burnarr_project::AdaptedText;
+
     use super::*;
+    use crate::cd_text::{DiscText, Names};
+
+    /// CD-Text for 99 tracks whose titles and artists are all `text`.
+    fn cd_text(text: &str) -> CdText {
+        let names = Names {
+            title: AdaptedText::adapt(text),
+            artist: AdaptedText::adapt(text),
+        };
+        CdText::encode(&DiscText {
+            album: Names::default(),
+            tracks: vec![names; 99],
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn the_cd_text_note_says_what_wont_reach_the_disc() {
+        let cant = "This drive can't write CD-Text · titles and artists won't be on the disc";
+        let shortened = "Some titles and artists will be shortened to fit on the disc";
+        let fits = cd_text("Mia");
+        let long = cd_text(&"x".repeat(80));
+        for (text, takes, note) in [
+            (None, Some(false), None),
+            (None, None, None),
+            (Some(&fits), Some(false), Some(cant)),
+            (Some(&fits), Some(true), None),
+            (Some(&fits), None, None),
+            // Nothing is shortened on a disc that gets no CD-Text.
+            (Some(&long), Some(false), Some(cant)),
+            (Some(&long), Some(true), Some(shortened)),
+            (Some(&long), None, Some(shortened)),
+        ] {
+            assert_eq!(cd_text_note(text, takes), note, "{takes:?}");
+        }
+    }
 
     fn reason(status: DiscStatus) -> Option<String> {
         status.reason("G:")
