@@ -35,7 +35,7 @@ Minimum window size is 960×640. Content regions wrap (`flex-wrap`) rather than 
 - One primary action per dialog, rightmost in the footer. In the Burn dialog that action is the Burn button; everywhere else it is a primary or destructive button.
 - A dialog that only tells (About) has one action, **Close**, as its primary button, and Escape does the same. Long reference text, such as licence notices, scrolls inside a `.well` so the dialog keeps its header and footer on screen.
 - A dialog of options (Settings) changes nothing until **Save** (primary); **Cancel** and Escape drop the changes. If Save fails, a prompt says why and the dialog stays open, so Save can be tried again.
-- A dialog that edits the project (Project properties) changes nothing until **Apply** (primary, and Enter in a field), which marks the project changed only if a value changed; **Cancel** and Escape drop the edits. Apply is off while a field error shows.
+- A dialog that edits the project (Project properties, Track details) changes nothing until **Apply** (primary, and Enter in a field), which marks the project changed only if a value changed; **Cancel** and Escape drop the edits. Apply is off while a field error shows.
 - A prompt that only tells (a result, an error with nothing to retry) closes with **Close**, as About does.
 - The footer's left side states the current situation or why the primary action is disabled. When one field is the cause, its field error in the body is that reason, and the footer needn't repeat it.
 - A dialog may change body content through phases (setup → in progress → done) instead of opening another dialog; keep the header and footer in place and change their text.
@@ -96,7 +96,7 @@ Capacity is always visible in the main window footer. The meter's label names th
 - One window, one project. A saved project is named after its `.burn` file, without the extension. A project that has never been saved takes its name from its Album title, else it is "Untitled".
 - A project may have an **Album title**, set in [Project properties](screens.md#project-properties-dialog) and burned to the disc as its CD-Text title. The header shows it in place of the name. Before the first save it names the project too (the title bar, the save prompt), but once the project has a file, changing the Album title never renames the file: "Summer mix.burn" with Album title "Road Trip '26" stays "Summer mix". A new project has none. It is trimmed, empty means none, and it must fit CD-Text (at most 80 characters, all Latin-1).
 - A project may also have an **Album artist**, set in the same place under the same rules. It is the Track artist of every track that has none of its own. It never names the project.
-- A track's **Track title** is the title the user typed, else its file's tag title, else the file's name. Its **Track artist** is the artist the user typed, else its file's tag artist, else the Album artist; it may have none. Typed text follows the Album title's rules, belongs to the track rather than the file (the same file added twice has two), and is kept when the file is read again.
+- A track's **Track title** is the title the user typed, else its file's tag title, else the file's name. Its **Track artist** is the artist the user typed, else its file's tag artist, else the Album artist; it may have none. Both are typed in [Track details](screens.md#track-details-dialog). Typed text follows the Album title's rules, belongs to the track rather than the file (the same file added twice has two), and is kept when the file is read again.
 - Adding, removing, reordering tracks, changing the gap mode, the Album title, the Album artist, or a track's typed title or artist mark the project changed: the title bar shows " •" after the name ("— Summer mix.burn •"). Saving clears it. Reading a track's file is not a change.
 - Save on a project that has never been saved acts as Save as. Save as suggests the project's name: "<Album title>.burn" before the first save, with the characters Windows doesn't allow in file names (`< > : " / \ | ? *`) removed and the spaces left around them closed up ("AC/DC: Live" suggests "ACDC Live.burn"), or "Untitled.burn" if there's no Album title or nothing is left; on a saved project, its file's name. It always ends the name in `.burn`.
 - New, Open and closing the window (the close button, Alt+F4, the taskbar) with unsaved changes ask first: "Save changes to Summer mix?" with **Save** (primary), **Don't save** and **Cancel**. Save saves as Ctrl+S would (asking where for an untitled project), then carries on; Don't save carries on without saving. Open asks before its file dialog. Cancelling at any step (the prompt, Save as's dialog, Open's dialog after Don't save) leaves the project exactly as it was. Without unsaved changes nothing is asked.
@@ -124,7 +124,7 @@ A track whose file can't go on the disc stays in the list as an **error row** (`
 
 - burnarr never fixes the audio itself: surround is rejected, not downmixed, and short tracks are never padded.
 - Missing and unreadable files are read again each time the window gets focus back, so restoring a file in Explorer fixes its row. The row keeps its error until that read finishes.
-- Error rows select, drag and remove like any other row.
+- Error rows select, drag and remove like any other row, and their [details](screens.md#track-details-dialog) can be edited.
 - While any exist, a non-dismissable `.alert--error` sits at the top of the body panel, above any skipped-files warning: "2 tracks can't be burned. Remove them, or fix their files." (one track: "1 track can't be burned. Remove it, or fix its file."). It goes when the last error row is fixed or removed.
 
 ### When Burn is off
@@ -181,6 +181,7 @@ Use Ctrl on Windows and Linux, Cmd on macOS. Show shortcuts in menus as readouts
 | Move selected up / down | Alt+↑ / Alt+↓ |
 | Remove selected | Delete / Backspace |
 | Select all tracks | Ctrl/Cmd+A |
+| Edit the selected track's title and artist ([Track details](screens.md#track-details-dialog)) | F2 / Enter (in the list) |
 | Open Burn dialog | Ctrl/Cmd+B |
 | Open the File, Edit, Disc or Help menu | Alt+F / Alt+E / Alt+D / Alt+H |
 | Focus the menu bar (File, closed) | F10 |
@@ -192,7 +193,7 @@ Use Ctrl on Windows and Linux, Cmd on macOS. Show shortcuts in menus as readouts
 | Choose another drive (focus on a drive card), or the previous / next write speed (focus on the dropdown) | ↑ ↓ (and ← → between drive cards) |
 | Close the window (asks to save changes) | Alt+F4 |
 
-Not in the MVP: Space (preview), Enter, F2 (edit track details) and undo/redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) do nothing.
+Not in the MVP: Space (preview) and undo/redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) do nothing.
 
 Tab order follows reading order: title bar menus, header actions, list, footer (deck, Burn). Inside the list, arrow keys move between rows.
 

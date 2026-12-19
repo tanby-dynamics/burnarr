@@ -2,6 +2,7 @@
 //! double-click on a row: the Track details dialog, and setting what it
 //! applies.
 
+use burnarr_project::TrackId;
 use gpui::{App, Context, Focusable, KeyBinding, Window, actions, prelude::*};
 
 use crate::track_details_dialog::{TrackDetailsDialog, TrackDetailsEvent, TrackTexts};
@@ -59,6 +60,20 @@ impl MainWindow {
         window.focus(&dialog.focus_handle(cx), cx);
         self.track_details_dialog = Some(dialog);
         cx.notify();
+    }
+
+    /// Track `id` was read again: if the dialog is open on it, its fields
+    /// fall back to what the file now says.
+    pub(super) fn refresh_track_details(&self, id: TrackId, cx: &mut Context<Self>) {
+        let track = self.project.tracks().iter().find(|track| track.id() == id);
+        if let (Some(dialog), Some(track)) = (&self.track_details_dialog, track) {
+            let texts = TrackTexts::of(&self.project, track);
+            dialog.update(cx, |dialog, cx| {
+                if dialog.track() == id {
+                    dialog.set_texts(texts, cx);
+                }
+            });
+        }
     }
 }
 
@@ -394,5 +409,220 @@ mod tests {
         click(cx, "track-details-cancel");
         cx.simulate_keystrokes("down");
         assert_eq!(selected(&view, cx), [2], "from the context menu too");
+    }
+
+    /// Whether row `ix` has a typed title, and a typed artist.
+    fn typed(view: &Entity<MainWindow>, cx: &mut VisualTestContext, ix: usize) -> (bool, bool) {
+        view.read_with(cx, |this, _| {
+            let track = &this.project().tracks()[ix];
+            (
+                track.typed_title().is_some(),
+                track.typed_artist().is_some(),
+            )
+        })
+    }
+
+    /// One track, "03 denim heart.wav", with these tags.
+    fn one<'a>(
+        cx: &'a mut TestAppContext,
+        title: Option<&str>,
+        artist: Option<&str>,
+    ) -> (Entity<MainWindow>, Reads, &'a mut VisualTestContext) {
+        open(cx, &[("03 denim heart.wav", Some(tagged(title, artist)))])
+    }
+
+    #[gpui::test]
+    fn fields_start_with_the_tags_and_applying_them_unchanged_stores_nothing(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, _, cx) = one(cx, Some("Summer ★ mix"), Some("Сплин"));
+        cx.simulate_keystrokes("f2 tab tab");
+        assert!(!shown(cx, "track-details-apply-off"), "no error for a tag");
+        cx.simulate_keystrokes("shift-tab enter");
+        assert!(!shown(cx, "track-details-dialog"));
+        assert_eq!(typed(&view, cx, 0), (false, false));
+        assert!(!changed(&view, cx));
+
+        cx.simulate_keystrokes("f2 end");
+        cx.simulate_input("!");
+        cx.simulate_keystrokes("enter");
+        assert!(
+            shown(
+                cx,
+                "track-details-title-error: CD-Text titles can't hold “★”. \
+                 Use letters, digits and punctuation from Western European languages."
+            ),
+            "changed text follows the rules"
+        );
+        assert!(shown(cx, "track-details-apply-off"));
+        cx.simulate_keystrokes("backspace");
+        assert!(!shown(cx, "track-details-apply-off"), "the tag again");
+        cx.simulate_keystrokes("enter");
+        assert!(!changed(&view, cx));
+    }
+
+    #[gpui::test]
+    fn a_tag_with_a_line_break_or_over_80_characters_is_left_alone_too(cx: &mut TestAppContext) {
+        let long = "a".repeat(81);
+        let (view, _, cx) = one(cx, Some("Side A\r\nSide B"), Some(&long));
+        cx.simulate_keystrokes("f2 enter");
+        assert!(!shown(cx, "track-details-dialog"));
+        assert!(!changed(&view, cx));
+    }
+
+    #[gpui::test]
+    fn typing_the_tags_own_text_or_clearing_a_field_stores_nothing(cx: &mut TestAppContext) {
+        let (view, _, cx) = one(cx, Some("Denim Heart"), Some("Polaroid Sun"));
+        cx.simulate_keystrokes("f2 ctrl-a backspace");
+        cx.simulate_input(" Denim Heart ");
+        cx.simulate_keystrokes("tab ctrl-a backspace enter");
+        assert_eq!(typed(&view, cx, 0), (false, false));
+        assert!(!changed(&view, cx));
+
+        // Over typed text, either goes back to the tag.
+        for back in ["Denim Heart", ""] {
+            cx.simulate_keystrokes("f2 ctrl-a backspace");
+            cx.simulate_input("Denim Heart (live)");
+            cx.simulate_keystrokes("enter");
+            assert_eq!(typed(&view, cx, 0), (true, false));
+            cx.simulate_keystrokes("f2 ctrl-a backspace");
+            cx.simulate_input(back);
+            cx.simulate_keystrokes("enter");
+            assert_eq!(typed(&view, cx, 0), (false, false));
+            assert_eq!(row(&view, cx, 0).0, "Denim Heart");
+            assert!(changed(&view, cx));
+        }
+    }
+
+    #[gpui::test]
+    fn typed_text_the_file_has_since_been_tagged_with_is_no_change(cx: &mut TestAppContext) {
+        let (view, reads, cx) = one(cx, None, None);
+        cx.simulate_keystrokes("f2");
+        cx.simulate_input("Denim Heart");
+        cx.simulate_keystrokes("enter");
+        reads.borrow_mut()[0].1 = tagged(Some("Denim Heart"), None);
+        view.update(cx, |this, cx| {
+            this.project.mark_saved();
+            let track = &this.project.tracks()[0];
+            this.read(track.id(), track.path().to_owned(), cx);
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("f2 enter");
+        assert!(!changed(&view, cx));
+    }
+
+    #[gpui::test]
+    fn an_empty_field_shows_what_it_falls_back_to(cx: &mut TestAppContext) {
+        let (view, _, cx) = one(cx, None, Some("Polaroid Sun"));
+        view.update(cx, |this, _| {
+            let artist = burnarr_project::Artist::parse("Various").unwrap();
+            this.project.set_album_artist(artist);
+        });
+        cx.simulate_keystrokes("f2");
+        assert!(shown(
+            cx,
+            "track-details-title-placeholder: 03 denim heart.wav"
+        ));
+        cx.simulate_keystrokes("tab ctrl-a backspace");
+        assert!(
+            shown(cx, "track-details-artist-placeholder: Polaroid Sun"),
+            "the tag comes before the Album artist"
+        );
+    }
+
+    #[gpui::test]
+    fn the_album_artist_stands_in_for_an_artist_of_the_tracks_own(cx: &mut TestAppContext) {
+        let (view, _, cx) = one(cx, None, None);
+        cx.simulate_keystrokes("f2");
+        for artist in ["Various", ""] {
+            assert!(!shown(
+                cx,
+                format!("track-details-artist-placeholder: {artist}")
+            ));
+        }
+        cx.simulate_keystrokes("escape");
+        view.update(cx, |this, _| {
+            let artist = burnarr_project::Artist::parse("Various").unwrap();
+            this.project.set_album_artist(artist);
+        });
+        cx.simulate_keystrokes("f2");
+        assert!(shown(cx, "track-details-artist-placeholder: Various"));
+        cx.simulate_keystrokes("enter");
+        assert_eq!(typed(&view, cx, 0), (false, false));
+    }
+
+    #[gpui::test]
+    fn it_shows_what_cd_text_will_carry_when_that_differs(cx: &mut TestAppContext) {
+        let (_view, _, cx) = one(cx, Some("Don’t ★ Stop"), Some("東京"));
+        cx.simulate_keystrokes("f2");
+        let title = "track-details-title-hint: CD-Text will read “Don't ? Stop”";
+        assert!(shown(cx, title));
+        assert!(shown(
+            cx,
+            "track-details-artist-hint: CD-Text can't hold this artist, so it will be blank"
+        ));
+
+        // Typed text is carried as it is, or refused.
+        cx.simulate_input("Don't Stop");
+        assert!(!shown(cx, title));
+        cx.simulate_keystrokes("ctrl-a backspace");
+        assert!(shown(cx, title), "back to the tag");
+    }
+
+    #[gpui::test]
+    fn a_title_from_the_files_name_goes_on_the_disc_without_its_extension(cx: &mut TestAppContext) {
+        let (_view, _, cx) = one(cx, None, Some("Polaroid Sun"));
+        cx.simulate_keystrokes("f2");
+        let hint = "track-details-title-hint: CD-Text will read “03 denim heart”";
+        assert!(shown(cx, hint));
+        cx.simulate_input("Denim Heart");
+        assert!(!shown(cx, hint));
+        assert!(
+            !shown(
+                cx,
+                "track-details-artist-hint: CD-Text will read “Polaroid Sun”"
+            ),
+            "it's carried as it reads"
+        );
+    }
+
+    #[gpui::test]
+    fn a_file_read_again_while_the_dialog_is_open_updates_what_it_falls_back_to(
+        cx: &mut TestAppContext,
+    ) {
+        let missing = ReadState::Error(ReadError::Missing);
+        let (view, reads, cx) = open(cx, &[("gone.wav", Some(missing))]);
+        cx.simulate_keystrokes("f2");
+        assert!(shown(cx, "track-details-title-placeholder: gone.wav"));
+        reads.borrow_mut()[0].1 = tagged(Some("Denim Heart"), None);
+        cx.deactivate_window();
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        assert!(shown(cx, "track-details-title-placeholder: Denim Heart"));
+        cx.simulate_input("Denim Heart");
+        cx.simulate_keystrokes("enter");
+        assert_eq!(typed(&view, cx, 0), (false, false));
+    }
+
+    #[gpui::test]
+    fn edits_survive_reading_the_file_again(cx: &mut TestAppContext) {
+        let missing = ReadState::Error(ReadError::Missing);
+        let (view, reads, cx) = open(cx, &[("gone.wav", Some(missing))]);
+        cx.simulate_keystrokes("f2");
+        cx.simulate_input("Mine");
+        cx.simulate_keystrokes("tab");
+        cx.simulate_input("Me");
+        cx.simulate_keystrokes("enter");
+        reads.borrow_mut()[0].1 = tagged(Some("Theirs"), Some("Them"));
+        cx.deactivate_window();
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        view.read_with(cx, |this, _| {
+            assert_eq!(this.project().tracks()[0].tag_title(), Some("Theirs"));
+        });
+        assert_eq!(
+            row(&view, cx, 0),
+            ("Mine".to_owned(), Some("Me".to_owned()))
+        );
     }
 }

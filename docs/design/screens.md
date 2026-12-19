@@ -26,13 +26,13 @@ Menus: the title bar's menu bar draws its own dropdowns (`.menu`), each item a v
 | Menu | Items (shortcut) |
 |---|---|
 | File | New project (CTRL+N), Open project… (CTRL+SHIFT+O) · Save (CTRL+S), Save as… (CTRL+SHIFT+S), Project properties… (CTRL+P) · Add tracks… (CTRL+O), Add folder… · Settings… (CTRL+,), Exit (ALT+F4) |
-| Edit | Select all (CTRL+A) · Move up (ALT+↑), Move down (ALT+↓) · Remove (DEL, red) |
+| Edit | Select all (CTRL+A) · Track details… (F2) · Move up (ALT+↑), Move down (ALT+↓) · Remove (DEL, red) |
 | Disc | Burn… (CTRL+B) |
 | Help | About Burnarr… |
 
-(· is a separator.) An item that's off is dimmed (`text-dim`) with its reason as a second line in `type-small` `neon-warn` text, the same words as the control it shares an action with: Move up/down "Select tracks to move", "Already at the top", "Already at the bottom"; Remove "Select tracks to remove"; Burn… the [one-reason rule](patterns.md#when-burn-is-off) ("Add tracks to burn"). Clicking it, Enter on it, or its shortcut does nothing. Exit closes the window like the close button, so it asks to save changes first. Save is always on (it acts as Save as on an untitled project). Alt+F, Alt+E, Alt+D and Alt+H open the menus with their first item highlighted; F10 highlights File without opening it; ←/→ move between menus, ↑/↓ between items (separators are skipped), Enter runs, Escape closes and gives focus back. Clicking a header opens its menu and clicking it again closes it; with a menu open, pointing at another header opens that one; clicking anywhere else closes it.
+(· is a separator.) An item that's off is dimmed (`text-dim`) with its reason as a second line in `type-small` `neon-warn` text, the same words as the control it shares an action with: Track details… "Select one track to edit" (for none and for several), "Still reading this track"; Move up/down "Select tracks to move", "Already at the top", "Already at the bottom"; Remove "Select tracks to remove"; Burn… the [one-reason rule](patterns.md#when-burn-is-off) ("Add tracks to burn"). Clicking it, Enter on it, or its shortcut does nothing. Exit closes the window like the close button, so it asks to save changes first. Save is always on (it acts as Save as on an untitled project). Alt+F, Alt+E, Alt+D and Alt+H open the menus with their first item highlighted; F10 highlights File without opening it; ←/→ move between menus, ↑/↓ between items (separators are skipped), Enter runs, Escape closes and gives focus back. Clicking a header opens its menu and clicking it again closes it; with a menu open, pointing at another header opens that one; clicking anywhere else closes it.
 
-Track context menu: right-clicking a row opens Move up, Move down, a separator and Remove (red) at the pointer, with the Edit menu's shortcuts and reasons. Right-clicking an unselected row first selects only that row; right-clicking a selected row keeps the selection.
+Track context menu: right-clicking a row opens [Track details…](#track-details-dialog), a separator, Move up, Move down, a separator and Remove (red) at the pointer, with the Edit menu's shortcuts and reasons. Right-clicking an unselected row first selects only that row; right-clicking a selected row keeps the selection.
 Unsaved changes: New (Ctrl+N), Open (Ctrl+Shift+O) and closing the window (the drawn close button, Alt+F4, File › Exit) first ask "Save changes to Summer mix?" (before the first save, the Album title, else "Untitled") in a [prompt](components.md#prompts) over the window: a warning icon and the question as a cyan title, then **Don't save**, **Cancel** and **Save** (primary, focused) at the bottom right. Save saves (Save as for an untitled project) and carries on; Don't save carries on; Cancel or Escape leaves everything as it was, as does cancelling Save as's dialog. Open's file dialog comes after the prompt. While the prompt is open, the scrim covers everything below the title bar, the menu bar and the app's shortcuts do nothing, and the title bar still drags, minimises and maximises the window.
 
 States:
@@ -193,9 +193,35 @@ The Album title is written to the disc as its CD-Text title. It and the Album ar
 
 In the Album artist's errors, "titles" reads "artists": "CD-Text artists are limited to 80 characters."
 
+## Track details dialog
+
+F2, Enter, a double-click on a row, and "Track details…" in the Edit and track context menus open a [dialog](components.md#dialog) over the main window, with the usual scrim, inertness and focus rules ([Dialogs](patterns.md#dialogs)). Like every app shortcut, these do nothing while a modal is open. It edits the [Track title and Track artist](patterns.md#projects) of one track, the selected one. The edits belong to the project: the audio file is never changed.
+
+It is off, with the reason in the menus, when no track or several are selected ("Select one track to edit") and while the track is still being read ("Still reading this track"). Error rows can be edited. Ctrl+click, Shift+click and dragging a row never open it, however fast.
+
+| Region | Contents |
+|---|---|
+| Header | Title "Track details", cyan, no icon. `.dialog--sm`. |
+| Body | The **Title** [field](components.md#form-controls), all of it selected, focused when the dialog opens, then the **Artist** field. Each starts with the text the user typed before, else the file's tag. With neither it's empty. An empty field shows what it falls back to as its placeholder: the tag, else the file's name for the title and the Album artist for the artist (nothing if there isn't one). |
+| Footer | **Cancel** (secondary), then **Apply** (primary). |
+
+**Apply**, or Enter in either field, sets both and closes the dialog; the list shows them at once. Clearing a field goes back to the tag or fallback. Text the same as the tag isn't stored as typed, so the track keeps following its file. It marks the project changed only if something changed. **Cancel** or Escape closes it and changes nothing. Either way focus goes back to the same row, so Enter, ↓, F2 moves on to the next track.
+
+Typed text follows the Album title's rules, with the same field errors shown at the same times ([Project properties](#project-properties-dialog)); the artist's say "artists". A tag left as it is never shows an error, even one that breaks the rules.
+
+When CD-Text would carry a title or artist differently from how it reads, the field's hint (`.field__hint`) says what will be written. That happens only to tags and file names, since typed text is carried as it is:
+
+| Case | Hint |
+|---|---|
+| The tag has characters CD-Text can't hold, or is over 80 characters | "CD-Text will read “Don't ? Stop”" |
+| The title comes from the file's name, which loses its extension | "CD-Text will read “03 denim heart”" |
+| Nothing readable is left | "CD-Text can't hold this title, so it will be blank" ("this artist" for the artist) |
+
+A field error takes the hint's place. If the track's file is read again while the dialog is open, the placeholders and hints follow it and the fields keep their text.
+
 ## Update prompt
 
-When Burnarr starts, it checks for an Update in the background (if Settings allow it) and, when one is found, says so in a [prompt](components.md#prompts). It waits while a modal is open (the Burn dialog, About, Settings, Project properties or another prompt), so it never interrupts a Burn. A failed check says nothing.
+When Burnarr starts, it checks for an Update in the background (if Settings allow it) and, when one is found, says so in a [prompt](components.md#prompts). It waits while a modal is open (the Burn dialog, About, Settings, Project properties, Track details or another prompt), so it never interrupts a Burn. A failed check says nothing.
 
 | Region | Contents |
 |---|---|
@@ -209,7 +235,6 @@ Download opens the Release's page in the browser; Burnarr downloads and installs
 
 When designing these, follow the [steps in the README](README.md#designing-a-new-ui) and add them here:
 
-- Track details editor (title, artist for CD-Text; F2).
 - More Settings (tabs: Burning, Audio, Drives), growing the Settings dialog.
 - Erase disc confirm and progress.
 - First-run / no drives found.

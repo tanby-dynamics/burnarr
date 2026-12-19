@@ -552,6 +552,7 @@ impl MainWindow {
             let state = read.await;
             this.update(cx, |this, cx| {
                 if this.generation == generation && this.project.set_read_state(id, state) {
+                    this.refresh_track_details(id, cx);
                     cx.notify();
                 }
             })

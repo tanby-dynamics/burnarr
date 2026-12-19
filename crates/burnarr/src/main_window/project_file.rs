@@ -438,6 +438,7 @@ mod tests {
         cx.update(|cx| {
             super::super::bind_keys(cx);
             burnarr_ui::bind_modal_keys(cx);
+            burnarr_ui::bind_text_input_keys(cx);
             burnarr_ui::install_prompts(cx);
         });
         let (track_io, project_io) = (dialogs.track_io(read_existing()), dialogs.project_io());
@@ -647,6 +648,40 @@ mod tests {
         });
         assert_eq!(title(&view, cx), "Summer mix.burn");
         assert!(cx.debug_bounds("track-problem-1").is_some());
+    }
+
+    #[gpui::test]
+    fn edits_in_track_details_survive_saving_and_opening(cx: &mut TestAppContext) {
+        let dir = TempDir::new("track-details");
+        let song = touch(&dir.0.join("01 a.flac"));
+        let file = dir.0.join("Summer mix.burn");
+        let dialogs = Dialogs::default();
+        dialogs.tracks.borrow_mut().push(vec![song]);
+        dialogs.save.borrow_mut().push(Some(file.clone()));
+        dialogs.open.borrow_mut().push(Some(file));
+        let (view, cx) = open_window(cx, &dialogs);
+        cx.simulate_keystrokes("ctrl-o");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("f2");
+        cx.simulate_input("Denim Heart");
+        cx.simulate_keystrokes("tab");
+        cx.simulate_input("Polaroid Sun");
+        cx.simulate_keystrokes("enter ctrl-s");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("ctrl-n");
+        cx.run_until_parked();
+        assert_eq!(track_count(&view, cx), 0);
+
+        cx.simulate_keystrokes("ctrl-shift-o");
+        cx.run_until_parked();
+
+        view.read_with(cx, |this, _| {
+            let track = &this.project().tracks()[0];
+            assert!(track.length().is_some(), "read again");
+            assert_eq!(track.title(), "Denim Heart");
+            assert_eq!(track.own_artist(), Some("Polaroid Sun"));
+            assert!(!this.project().is_changed());
+        });
     }
 
     #[gpui::test]

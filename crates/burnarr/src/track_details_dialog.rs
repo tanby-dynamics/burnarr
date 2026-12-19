@@ -1,7 +1,9 @@
 //! Track details…: one track's title and artist, changed on Apply.
 
-use burnarr_project::{Artist, Project, Track, TrackId, TrackTitle, TypedTextError};
-use burnarr_ui::{Button, Dialog, Field, ModalOverlay, Submit, TextInput, TextInputEvent};
+use burnarr_project::{AdaptedText, Artist, Project, Track, TrackId, TrackTitle, TypedTextError};
+use burnarr_ui::{
+    Button, Dialog, Field, ModalOverlay, Submit, TextInput, TextInputEvent, one_line,
+};
 use gpui::{
     App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
     Subscription, Window, div, prelude::*,
@@ -31,13 +33,23 @@ pub struct TrackTexts {
 impl TrackTexts {
     pub fn of(project: &Project, track: &Track) -> Self {
         let owned = |text: Option<&str>| text.map(str::to_owned);
-        let _ = project;
+        let album_artist = project.album_artist().map(Artist::as_str);
         Self {
             title: FieldTexts {
                 typed: owned(track.typed_title().map(TrackTitle::as_str)),
+                tag: owned(track.tag_title()),
+                fallback: Some(Fallback {
+                    reads: track.file_name().to_owned(),
+                    burned: track.file_stem().to_owned(),
+                }),
             },
             artist: FieldTexts {
                 typed: owned(track.typed_artist().map(Artist::as_str)),
+                tag: owned(track.tag_artist()),
+                fallback: album_artist.map(|artist| Fallback {
+                    reads: artist.to_owned(),
+                    burned: artist.to_owned(),
+                }),
             },
         }
     }
@@ -47,24 +59,66 @@ impl TrackTexts {
 struct FieldTexts {
     /// What the user typed before.
     typed: Option<String>,
+    /// The file's tag.
+    tag: Option<String>,
+    /// What stands in when there is neither.
+    fallback: Option<Fallback>,
+}
+
+/// The text that stands in for a title or artist the track doesn't have.
+struct Fallback {
+    /// As the list shows it: for a title, the file's name.
+    reads: String,
+    /// As it goes to CD-Text: for a title, without the file's extension.
+    burned: String,
 }
 
 impl FieldTexts {
     /// What the field starts with.
-    fn start(&self) -> String {
-        self.typed.clone().unwrap_or_default()
+    fn start(&self) -> &str {
+        self.typed.as_ref().or(self.tag.as_ref()).map_or("", |t| t)
     }
 
-    /// What to store for the field's `text`, or why it can't be stored.
+    /// What an empty field falls back to, if anything.
+    fn placeholder(&self) -> &str {
+        let fallback = self.fallback.as_ref().map(|fallback| &fallback.reads);
+        self.tag.as_ref().or(fallback).map_or("", |t| t)
+    }
+
+    /// Whether the field's `text` is the tag as the field shows it.
+    fn is_tag(&self, text: &str) -> bool {
+        self.tag
+            .as_ref()
+            .is_some_and(|tag| one_line(tag) == text.trim())
+    }
+
+    /// What to store for the field's `text`, or why it can't be stored. The
+    /// tag's own text isn't stored, so it's never an error, unless the user
+    /// typed it before the file had that tag: then it stays as it was.
     fn to_store<T>(
         &self,
         text: &str,
         parse: fn(&str) -> Result<Option<T>, TypedTextError>,
     ) -> Result<Option<T>, TypedTextError> {
+        let unchanged = self.typed.as_deref() == Some(text.trim());
+        if self.is_tag(text) && !unchanged {
+            return Ok(None);
+        }
         parse(text)
     }
-}
 
+    /// What CD-Text will carry for the field's `text`, if that differs from
+    /// how it reads. Typed text never does: it's carried as it is, or is in
+    /// error.
+    fn adapted(&self, text: &str) -> Option<AdaptedText> {
+        let (reads, burned) = match (&self.tag, &self.fallback) {
+            (Some(tag), _) if text.trim().is_empty() || self.is_tag(text) => (tag, tag),
+            (None, Some(fallback)) if text.trim().is_empty() => (&fallback.reads, &fallback.burned),
+            _ => return None,
+        };
+        Some(AdaptedText::adapt(burned)).filter(|adapted| adapted.as_str() != reads)
+    }
+}
 /// The Track details dialog: edits a copy of one track's title and artist,
 /// which its owner sets on [`TrackDetailsEvent::Apply`]. Its owner puts it
 /// beside the window's content, as with the Project properties dialog.
@@ -80,6 +134,8 @@ pub struct TrackDetailsDialog {
 /// A field, and whether its error may show: once the user has left the field
 /// or tried to apply, never while they're typing for the first time.
 struct DetailField {
+    /// What the field is for, in its hint.
+    kind: &'static str,
     texts: FieldTexts,
     input: Entity<TextInput>,
     show_error: bool,
@@ -93,6 +149,16 @@ impl DetailField {
     ) -> Result<Option<T>, TypedTextError> {
         self.texts.to_store(self.input.read(cx).text(), parse)
     }
+
+    /// What will be written to the disc, when that differs from the text.
+    fn hint(&self, cx: &App) -> Option<String> {
+        let adapted = self.texts.adapted(self.input.read(cx).text())?;
+        Some(if adapted.is_blank() {
+            format!("CD-Text can't hold this {}, so it will be blank", self.kind)
+        } else {
+            format!("CD-Text will read “{}”", adapted.as_str())
+        })
+    }
 }
 
 impl TrackDetailsDialog {
@@ -105,6 +171,7 @@ impl TrackDetailsDialog {
         let mut subscriptions = Vec::new();
         let title = Self::field(
             texts.title,
+            "title",
             "Title",
             "track-details-title",
             |this| &mut this.title,
@@ -114,6 +181,7 @@ impl TrackDetailsDialog {
         );
         let artist = Self::field(
             texts.artist,
+            "artist",
             "Artist",
             "track-details-artist",
             |this| &mut this.artist,
@@ -136,10 +204,19 @@ impl TrackDetailsDialog {
         self.track
     }
 
+    /// The track's file was read again: what the fields fall back to may
+    /// have changed. Their text stays as it is.
+    pub fn set_texts(&mut self, texts: TrackTexts, cx: &mut Context<Self>) {
+        self.title.texts = texts.title;
+        self.artist.texts = texts.artist;
+        self.refresh(cx);
+    }
+
     /// A field on `texts`. Adds the subscriptions that keep its error up to
     /// date. `field` finds it in the dialog.
     fn field(
         texts: FieldTexts,
+        kind: &'static str,
         label: &'static str,
         selector: &'static str,
         field: fn(&mut Self) -> &mut DetailField,
@@ -148,9 +225,11 @@ impl TrackDetailsDialog {
         cx: &mut Context<Self>,
     ) -> DetailField {
         let input = cx.new(|cx| {
-            TextInput::new(texts.start(), cx)
+            let mut input = TextInput::new(texts.start(), cx)
                 .aria_label(label)
-                .selector(selector)
+                .selector(selector);
+            input.set_placeholder(texts.placeholder(), cx);
+            input
         });
         subscriptions
             .push(cx.subscribe(&input, |this, _, _: &TextInputEvent, cx| this.refresh(cx)));
@@ -165,6 +244,7 @@ impl TrackDetailsDialog {
             }),
         );
         DetailField {
+            kind,
             texts,
             input,
             show_error: false,
@@ -183,16 +263,17 @@ impl TrackDetailsDialog {
         error.filter(|_| self.artist.show_error)
     }
 
-    /// Redraws the fields and their errors after a text or `show_error`
-    /// changed.
+    /// Redraws the fields, their placeholders and their errors after a text,
+    /// what it falls back to or `show_error` changed.
     fn refresh(&mut self, cx: &mut Context<Self>) {
         for (field, error) in [
             (&self.title, self.title_error(cx)),
             (&self.artist, self.artist_error(cx)),
         ] {
-            field
-                .input
-                .update(cx, |input, cx| input.set_invalid(error.is_some(), cx));
+            field.input.update(cx, |input, cx| {
+                input.set_placeholder(field.texts.placeholder(), cx);
+                input.set_invalid(error.is_some(), cx);
+            });
         }
         cx.notify();
     }
@@ -234,10 +315,14 @@ impl Render for TrackDetailsDialog {
         let apply_off = title_error.is_some() || artist_error.is_some();
         let title = Field::new("Title", self.title.input.clone())
             .error(title_error)
-            .error_selector("track-details-title-error");
+            .error_selector("track-details-title-error")
+            .hint(self.title.hint(cx))
+            .hint_selector("track-details-title-hint");
         let artist = Field::new("Artist", self.artist.input.clone())
             .error(artist_error)
-            .error_selector("track-details-artist-error");
+            .error_selector("track-details-artist-error")
+            .hint(self.artist.hint(cx))
+            .hint_selector("track-details-artist-hint");
         let mut focus_order = vec![
             self.focus_handle(cx),
             self.artist.input.focus_handle(cx),
