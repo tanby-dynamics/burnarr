@@ -36,6 +36,7 @@ impl TrackTexts {
         let album_artist = project.album_artist().map(Artist::as_str);
         Self {
             title: FieldTexts {
+                kind: "title",
                 typed: owned(track.typed_title().map(TrackTitle::as_str)),
                 tag: owned(track.tag_title()),
                 fallback: Some(Fallback {
@@ -44,6 +45,7 @@ impl TrackTexts {
                 }),
             },
             artist: FieldTexts {
+                kind: "artist",
                 typed: owned(track.typed_artist().map(Artist::as_str)),
                 tag: owned(track.tag_artist()),
                 fallback: album_artist.map(|artist| Fallback {
@@ -57,6 +59,8 @@ impl TrackTexts {
 
 /// Where one field's text comes from.
 struct FieldTexts {
+    /// What the field is for, in its hint.
+    kind: &'static str,
     /// What the user typed before.
     typed: Option<String>,
     /// The file's tag.
@@ -134,8 +138,6 @@ pub struct TrackDetailsDialog {
 /// A field, and whether its error may show: once the user has left the field
 /// or tried to apply, never while they're typing for the first time.
 struct DetailField {
-    /// What the field is for, in its hint.
-    kind: &'static str,
     texts: FieldTexts,
     input: Entity<TextInput>,
     show_error: bool,
@@ -154,7 +156,10 @@ impl DetailField {
     fn hint(&self, cx: &App) -> Option<String> {
         let adapted = self.texts.adapted(self.input.read(cx).text())?;
         Some(if adapted.is_blank() {
-            format!("CD-Text can't hold this {}, so it will be blank", self.kind)
+            format!(
+                "CD-Text can't hold this {}, so it will be blank",
+                self.texts.kind
+            )
         } else {
             format!("CD-Text will read “{}”", adapted.as_str())
         })
@@ -171,7 +176,6 @@ impl TrackDetailsDialog {
         let mut subscriptions = Vec::new();
         let title = Self::field(
             texts.title,
-            "title",
             "Title",
             "track-details-title",
             |this| &mut this.title,
@@ -181,7 +185,6 @@ impl TrackDetailsDialog {
         );
         let artist = Self::field(
             texts.artist,
-            "artist",
             "Artist",
             "track-details-artist",
             |this| &mut this.artist,
@@ -216,7 +219,6 @@ impl TrackDetailsDialog {
     /// date. `field` finds it in the dialog.
     fn field(
         texts: FieldTexts,
-        kind: &'static str,
         label: &'static str,
         selector: &'static str,
         field: fn(&mut Self) -> &mut DetailField,
@@ -244,7 +246,6 @@ impl TrackDetailsDialog {
             }),
         );
         DetailField {
-            kind,
             texts,
             input,
             show_error: false,
