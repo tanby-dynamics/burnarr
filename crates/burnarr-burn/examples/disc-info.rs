@@ -133,8 +133,11 @@ fn read_cd_text(letter: &str) -> windows::core::Result<Vec<u8>> {
     const CDTEXT: [u8; 4] = [5, 0, 0, 0];
 
     let path = HSTRING::from(format!(r"\\.\{}", letter.trim_end_matches('\\')));
-    // The length field is 16 bits, so the answer fits in 64 KiB.
-    let mut buf = vec![0u8; 0x1_0000];
+    // The most CD-Text there can be: 8 blocks of 256 packs of 18 bytes, after
+    // the 4-byte header (36,868 bytes), rounded up to a multiple of 256. Not
+    // 64 KiB: cdrom.sys refuses an output buffer over 65,535 bytes (the
+    // command's allocation length is 16 bits) with ERROR_INVALID_PARAMETER.
+    let mut buf = vec![0u8; 0x9100];
     let mut got = 0u32;
     unsafe {
         let handle = CreateFileW(
