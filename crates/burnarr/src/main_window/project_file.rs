@@ -421,6 +421,7 @@ mod tests {
             Task::ready(if path.exists() {
                 ReadState::Ready(TrackInfo {
                     title: None,
+                    artist: None,
                     length: Length::new(200 * 44_100, 44_100),
                     channels: 2,
                 })

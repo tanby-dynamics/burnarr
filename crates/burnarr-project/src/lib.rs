@@ -9,10 +9,11 @@ mod file;
 mod layout;
 mod natural;
 mod selection;
+mod typed_text;
 
 use std::path::{Path, PathBuf};
 
-pub use album_title::{AlbumTitle, AlbumTitleError};
+pub use album_title::AlbumTitle;
 pub use burn_blocked::{BurnBlocked, MAX_TRACKS};
 pub use file::{EXTENSION, OpenError, project_name, suggested_file_name, with_extension};
 pub use layout::{
@@ -20,6 +21,7 @@ pub use layout::{
     TrackLayout, layout, time_text,
 };
 pub use selection::{Mode, Nav, Selection};
+pub use typed_text::{Artist, TextKind, TrackTitle, TypedTextError};
 
 /// Identifies one track in a project. Stable while the track exists, even as
 /// tracks are added, moved or removed around it.
@@ -33,12 +35,15 @@ impl TrackId {
     }
 }
 
-/// One entry in a project: an audio file, and what reading it found.
+/// One entry in a project: an audio file, what reading it found, and the
+/// title and artist the user typed for it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Track {
     id: TrackId,
     path: PathBuf,
     read_state: ReadState,
+    typed_title: Option<TrackTitle>,
+    typed_artist: Option<Artist>,
 }
 
 impl Track {
@@ -54,13 +59,59 @@ impl Track {
         &self.read_state
     }
 
-    /// The tag title once read, otherwise the file's name.
+    /// The Track title: the typed one, else the tag's once read, else the
+    /// file's name.
     pub fn title(&self) -> &str {
+        self.own_title().unwrap_or_else(|| self.file_name())
+    }
+
+    /// Whether [`title`](Self::title) is only the file's name, because
+    /// there is neither a typed title nor a tag title.
+    pub fn title_is_file_name(&self) -> bool {
+        self.own_title().is_none()
+    }
+
+    fn own_title(&self) -> Option<&str> {
+        self.typed_title
+            .as_ref()
+            .map(TrackTitle::as_str)
+            .or_else(|| self.tag_title())
+    }
+
+    /// The track's own artist: the typed one, else the tag's once read. The
+    /// Track artist also falls back to the Album artist: see
+    /// [`Project::track_artist`].
+    pub fn own_artist(&self) -> Option<&str> {
+        self.typed_artist
+            .as_ref()
+            .map(Artist::as_str)
+            .or_else(|| self.tag_artist())
+    }
+
+    /// The title the user typed, if any.
+    pub fn typed_title(&self) -> Option<&TrackTitle> {
+        self.typed_title.as_ref()
+    }
+
+    /// The artist the user typed, if any.
+    pub fn typed_artist(&self) -> Option<&Artist> {
+        self.typed_artist.as_ref()
+    }
+
+    /// The file's tag title, once read, if it has a non-blank one.
+    pub fn tag_title(&self) -> Option<&str> {
+        self.tag(|info| info.title.as_deref())
+    }
+
+    /// The file's tag artist, once read, if it has a non-blank one.
+    pub fn tag_artist(&self) -> Option<&str> {
+        self.tag(|info| info.artist.as_deref())
+    }
+
+    fn tag(&self, value: impl Fn(&TrackInfo) -> Option<&str>) -> Option<&str> {
         match &self.read_state {
-            ReadState::Ready(TrackInfo {
-                title: Some(title), ..
-            }) if !title.trim().is_empty() => title,
-            _ => self.file_name(),
+            ReadState::Ready(info) => value(info).map(str::trim).filter(|text| !text.is_empty()),
+            _ => None,
         }
     }
 
@@ -134,6 +185,8 @@ pub enum ReadState {
 pub struct TrackInfo {
     /// The tag title, if the file has one.
     pub title: Option<String>,
+    /// The tag artist, if the file has one.
+    pub artist: Option<String>,
     pub length: Length,
     pub channels: u16,
 }
@@ -278,13 +331,15 @@ impl std::fmt::Display for MoveBlocked {
     }
 }
 
-/// An ordered list of tracks, a gap mode and an optional Album title.
+/// An ordered list of tracks, a gap mode, and an optional Album title and
+/// Album artist.
 #[derive(Clone, Debug, Default)]
 pub struct Project {
     tracks: Vec<Track>,
     next_id: u64,
     gap_mode: GapMode,
     album_title: Option<AlbumTitle>,
+    album_artist: Option<Artist>,
     changed: bool,
 }
 
@@ -323,6 +378,49 @@ impl Project {
         }
     }
 
+    /// None for a new project.
+    pub fn album_artist(&self) -> Option<&Artist> {
+        self.album_artist.as_ref()
+    }
+
+    /// Changes the Album artist, marking the project changed if it differs.
+    pub fn set_album_artist(&mut self, artist: Option<Artist>) {
+        if self.album_artist != artist {
+            self.album_artist = artist;
+            self.changed = true;
+        }
+    }
+
+    /// A track's Track artist: its [own](Track::own_artist), else the Album
+    /// artist. A track may have none.
+    pub fn track_artist<'a>(&'a self, track: &'a Track) -> Option<&'a str> {
+        track
+            .own_artist()
+            .or_else(|| self.album_artist().map(Artist::as_str))
+    }
+
+    /// Changes a track's typed title, marking the project changed if it
+    /// differs. `None` goes back to the tag title or the file's name.
+    pub fn set_track_title(&mut self, id: TrackId, title: Option<TrackTitle>) {
+        if let Some(track) = self.tracks.iter_mut().find(|track| track.id == id)
+            && track.typed_title != title
+        {
+            track.typed_title = title;
+            self.changed = true;
+        }
+    }
+
+    /// Changes a track's typed artist, marking the project changed if it
+    /// differs. `None` goes back to the tag artist or the Album artist.
+    pub fn set_track_artist(&mut self, id: TrackId, artist: Option<Artist>) {
+        if let Some(track) = self.tracks.iter_mut().find(|track| track.id == id)
+            && track.typed_artist != artist
+        {
+            track.typed_artist = artist;
+            self.changed = true;
+        }
+    }
+
     /// Whether the project has changes that haven't been saved.
     pub fn is_changed(&self) -> bool {
         self.changed
@@ -347,6 +445,8 @@ impl Project {
                 id,
                 path,
                 read_state: ReadState::Reading,
+                typed_title: None,
+                typed_artist: None,
             });
             ids.push(id);
         }
@@ -539,6 +639,7 @@ mod tests {
     fn ready(title: Option<&str>, frames: u64, sample_rate: u32) -> ReadState {
         ReadState::Ready(TrackInfo {
             title: title.map(str::to_owned),
+            artist: None,
             length: Length::new(frames, sample_rate),
             channels: 2,
         })
@@ -697,6 +798,7 @@ mod tests {
     fn read_with(frames: u64, sample_rate: u32, channels: u16) -> Track {
         read_as(ReadState::Ready(TrackInfo {
             title: Some("x".to_owned()),
+            artist: None,
             length: Length::new(frames, sample_rate),
             channels,
         }))
@@ -913,5 +1015,131 @@ mod tests {
         project.set_album_title(None);
         assert_eq!(project.album_title(), None);
         assert!(project.is_changed());
+    }
+
+    fn track_title(text: &str) -> Option<TrackTitle> {
+        TrackTitle::parse(text).unwrap()
+    }
+
+    fn artist(text: &str) -> Option<Artist> {
+        Artist::parse(text).unwrap()
+    }
+
+    fn tagged(title: &str, artist: &str) -> ReadState {
+        ReadState::Ready(TrackInfo {
+            title: Some(title.to_owned()),
+            artist: Some(artist.to_owned()),
+            length: Length::new(44_100, 44_100),
+            channels: 2,
+        })
+    }
+
+    #[test]
+    fn the_track_title_is_the_typed_one_then_the_tags_then_the_files_name() {
+        let (mut project, id) = one_track("D:/Music/04 Closer.flac");
+        assert_eq!(project.tracks()[0].title(), "04 Closer.flac");
+        assert!(project.tracks()[0].title_is_file_name());
+
+        project.set_read_state(id, tagged("Closer", "Polaroid Sun"));
+        assert_eq!(project.tracks()[0].title(), "Closer");
+        assert!(!project.tracks()[0].title_is_file_name());
+
+        project.set_track_title(id, track_title("Closer (live)"));
+        let track = &project.tracks()[0];
+        assert_eq!(track.title(), "Closer (live)");
+        assert_eq!(track.tag_title(), Some("Closer"), "still known");
+        assert_eq!(track.typed_title(), track_title("Closer (live)").as_ref());
+
+        project.set_track_title(id, None);
+        assert_eq!(project.tracks()[0].title(), "Closer");
+
+        project.set_read_state(id, ready(None, 1, 1));
+        project.set_track_title(id, track_title("04 Closer.flac"));
+        assert!(
+            !project.tracks()[0].title_is_file_name(),
+            "typed, even if it reads the same"
+        );
+    }
+
+    #[test]
+    fn the_track_artist_is_the_typed_one_then_the_tags_then_the_album_artist() {
+        let (mut project, id) = one_track("D:/Music/04 Closer.flac");
+        let shown = |project: &Project| {
+            project
+                .track_artist(&project.tracks()[0])
+                .map(str::to_owned)
+        };
+        assert_eq!(shown(&project), None);
+
+        project.set_album_artist(artist("Various"));
+        assert_eq!(shown(&project).as_deref(), Some("Various"));
+        assert_eq!(project.tracks()[0].own_artist(), None);
+
+        project.set_read_state(id, tagged("Closer", "  "));
+        assert_eq!(shown(&project).as_deref(), Some("Various"), "a blank tag");
+
+        project.set_read_state(id, tagged("Closer", "Polaroid Sun"));
+        assert_eq!(shown(&project).as_deref(), Some("Polaroid Sun"));
+
+        project.set_track_artist(id, artist("Vector Bloom"));
+        let track = &project.tracks()[0];
+        assert_eq!(shown(&project).as_deref(), Some("Vector Bloom"));
+        assert_eq!(track.own_artist(), Some("Vector Bloom"));
+        assert_eq!(track.tag_artist(), Some("Polaroid Sun"), "still known");
+        assert_eq!(track.typed_artist(), artist("Vector Bloom").as_ref());
+
+        project.set_track_artist(id, None);
+        assert_eq!(shown(&project).as_deref(), Some("Polaroid Sun"));
+    }
+
+    #[test]
+    fn two_tracks_of_the_same_file_have_their_own_typed_text() {
+        let mut project = Project::new();
+        let ids = project.add(["a.wav", "a.wav"].map(PathBuf::from));
+        project.set_track_title(ids[1], track_title("Reprise"));
+        project.set_track_artist(ids[1], artist("Vector Bloom"));
+        assert_eq!(project.tracks()[0].title(), "a.wav");
+        assert_eq!(project.tracks()[0].own_artist(), None);
+        assert_eq!(project.tracks()[1].title(), "Reprise");
+    }
+
+    #[test]
+    fn typed_text_outlasts_every_read_of_the_file() {
+        let (mut project, id) = one_track("D:/Music/04 Closer.flac");
+        project.set_track_title(id, track_title("Denim Heart"));
+        project.set_track_artist(id, artist("Vector Bloom"));
+        for state in [
+            ReadState::Error(ReadError::Missing),
+            ReadState::Reading,
+            tagged("Closer", "Polaroid Sun"),
+        ] {
+            project.set_read_state(id, state);
+            assert_eq!(project.tracks()[0].title(), "Denim Heart");
+            assert_eq!(project.tracks()[0].own_artist(), Some("Vector Bloom"));
+        }
+    }
+
+    #[test]
+    fn typed_text_and_the_album_artist_mark_the_project_changed_only_when_they_differ() {
+        let (mut project, id) = one_track("a.wav");
+        project.mark_saved();
+        project.set_album_artist(None);
+        project.set_track_title(id, None);
+        project.set_track_artist(id, None);
+        assert!(!project.is_changed(), "still none");
+
+        let edits: [fn(&mut Project, TrackId); 3] = [
+            |project, _| project.set_album_artist(artist("Various")),
+            |project, id| project.set_track_title(id, track_title("Denim Heart")),
+            |project, id| project.set_track_artist(id, artist("Vector Bloom")),
+        ];
+        for edit in edits {
+            edit(&mut project, id);
+            assert!(project.is_changed());
+            project.mark_saved();
+            edit(&mut project, id);
+            assert!(!project.is_changed(), "the same text again");
+        }
+        assert_eq!(project.album_artist(), artist("Various").as_ref());
     }
 }

@@ -1467,6 +1467,7 @@ mod tests {
     fn ready(seconds: u64, channels: u16) -> ReadState {
         ReadState::Ready(TrackInfo {
             title: None,
+            artist: None,
             length: Length::new(seconds * 44_100, 44_100),
             channels,
         })
@@ -2203,6 +2204,7 @@ mod tests {
         Rc::new(move |_, _| {
             Task::ready(ReadState::Ready(TrackInfo {
                 title: None,
+                artist: None,
                 length: Length::new(seconds * 44_100, 44_100),
                 channels: 2,
             }))

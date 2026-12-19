@@ -1,15 +1,17 @@
 //! Reading audio files for burnarr: which files count as audio, and what a
-//! file holds (title, exact length, channels).
+//! file holds (title, artist, exact length, channels).
 //!
-//! GPUI-free. Lengths come from Symphonia, titles from lofty, which also reads
-//! the `id3 ` chunk Symphonia skips in WAV files.
+//! GPUI-free. Lengths come from Symphonia, tags from lofty, which also reads the
+//! `id3 ` chunk Symphonia skips in WAV files.
 
+use std::borrow::Cow;
 use std::fs::File;
 use std::io;
 use std::path::Path;
 
 use lofty::config::ParseOptions;
 use lofty::prelude::*;
+use lofty::tag::Tag;
 use symphonia::core::codecs::audio::well_known::CODEC_ID_MP3;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, Track, TrackType};
@@ -39,6 +41,8 @@ pub fn is_supported(path: &Path) -> bool {
 pub struct Probe {
     /// The tag title, if the file has a non-blank one.
     pub title: Option<String>,
+    /// The tag artist, if the file has a non-blank one.
+    pub artist: Option<String>,
     /// The exact number of frames (samples per channel) a decode yields.
     pub frames: u64,
     pub sample_rate: u32,
@@ -54,8 +58,8 @@ pub enum ProbeError {
     Unreadable,
 }
 
-/// Reads a file's title, exact length and channel count, without decoding
-/// it (MP3s without a Xing/Info/VBRI header have their frames counted).
+/// Reads a file's title, artist, exact length and channel count, without
+/// decoding it (MP3s without a Xing/Info/VBRI header have their frames counted).
 /// Blocks on file I/O: call it off the UI thread.
 pub fn probe(path: &Path) -> Result<Probe, ProbeError> {
     let mut format = open_format(path)?;
@@ -84,8 +88,10 @@ pub fn probe(path: &Path) -> Result<Probe, ProbeError> {
         _ => count_frames(format.as_mut(), &track)?,
     };
 
+    let tags = read_tags(path);
     Ok(Probe {
-        title: read_title(path),
+        title: tags.title,
+        artist: tags.artist,
         frames,
         sample_rate,
         channels,
@@ -134,23 +140,35 @@ fn count_frames(format: &mut dyn FormatReader, track: &Track) -> Result<u64, Pro
     Ok(packets * frames_per_packet)
 }
 
-/// The file's tag title, if any tag has a non-blank one.
-fn read_title(path: &Path) -> Option<String> {
-    let file = lofty::probe::Probe::open(path)
-        .ok()?
-        .options(
-            ParseOptions::new()
-                .read_properties(false)
-                .read_cover_art(false),
-        )
-        .read()
-        .ok()?;
-    file.primary_tag()
-        .into_iter()
-        .chain(file.tags())
-        .find_map(|tag| {
-            tag.title()
-                .map(|title| title.trim().to_owned())
-                .filter(|title| !title.is_empty())
-        })
+/// What a file's tags say, without blank values.
+#[derive(Default)]
+struct Tags {
+    title: Option<String>,
+    artist: Option<String>,
+}
+
+/// The file's tag title and tag artist, each from the first tag that has a
+/// non-blank one. A file whose tags can't be read has neither.
+fn read_tags(path: &Path) -> Tags {
+    let options = ParseOptions::new()
+        .read_properties(false)
+        .read_cover_art(false);
+    let Ok(file) = lofty::probe::Probe::open(path).and_then(|probe| probe.options(options).read())
+    else {
+        return Tags::default();
+    };
+    let first = |value: fn(&Tag) -> Option<Cow<'_, str>>| {
+        file.primary_tag()
+            .into_iter()
+            .chain(file.tags())
+            .find_map(|tag| {
+                value(tag)
+                    .map(|text| text.trim().to_owned())
+                    .filter(|text| !text.is_empty())
+            })
+    };
+    Tags {
+        title: first(|tag| tag.title()),
+        artist: first(|tag| tag.artist()),
+    }
 }
