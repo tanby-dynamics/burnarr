@@ -12,7 +12,7 @@ type Result<T> = std::result::Result<T, String>;
 
 /// Top-level sections of `tokens.json` this generator knows how to emit.
 const SECTIONS: &[&str] = &[
-    "color", "font", "type", "space", "radius", "glow", "focus", "size",
+    "color", "font", "type", "space", "radius", "glow", "opacity", "focus", "size",
 ];
 
 /// Generates the `tokens` module body from the contents of `tokens.json`.
@@ -36,6 +36,7 @@ pub fn tokens_rs(json: &str) -> Result<String> {
     out += &pixels_module("space", "S", section(root, "space")?)?;
     out += &pixels_module("radius", "", section(root, "radius")?)?;
     out += &glow_module(section(root, "glow")?)?;
+    out += &opacity_module(section(root, "opacity")?)?;
     out += &focus_module(section(root, "focus")?)?;
     out += &pixels_module("size", "", section(root, "size")?)?;
     Ok(out)
@@ -225,6 +226,20 @@ fn glow_module(glow: &Map<String, Value>) -> Result<String> {
             screaming(name)
         )
         .unwrap();
+    }
+    out += "}\n";
+    Ok(out)
+}
+
+fn opacity_module(opacity: &Map<String, Value>) -> Result<String> {
+    let mut out = String::from("pub mod opacity {\n");
+    for (name, leaf) in opacity {
+        let path = format!("opacity.{name}");
+        let value = number(as_object(leaf, &path)?, "value", &path)?;
+        if !(0.0..=1.0).contains(&value) {
+            return Err(format!("{path}.value: expected 0 to 1, got {value}"));
+        }
+        writeln!(out, "    pub const {}: f32 = {value:?};", screaming(name)).unwrap();
     }
     out += "}\n";
     Ok(out)
@@ -433,6 +448,7 @@ mod tests {
         "space": { "4": 16 },
         "radius": { "md": 4 },
         "glow": { "soft": { "blur": 8 } },
+        "opacity": { "lift": { "value": 0.6 } },
         "focus": { "color": "#FFE14D", "width": 2, "offset": 3 },
         "size": { "targetMin": 44 }
     }"##;
@@ -484,6 +500,7 @@ mod tests {
             "pub const S4: Pixels = px(16.0)",
             "pub const MD: Pixels = px(4.0)",
             "pub const SOFT_BLUR: Pixels = px(8.0)",
+            "pub const LIFT: f32 = 0.6",
             "pub const WIDTH: Pixels = px(2.0)",
             "pub const TARGET_MIN: Pixels = px(44.0)",
         ] {
@@ -515,6 +532,13 @@ mod tests {
         );
         let err = tokens_rs(&json).unwrap_err();
         assert!(err.contains("color.shadowMenu.blur"), "{err}");
+    }
+
+    #[test]
+    fn an_opacity_must_be_between_0_and_1() {
+        let bad = MINIMAL.replace(r#""value": 0.6"#, r#""value": 60"#);
+        let err = tokens_rs(&bad).unwrap_err();
+        assert!(err.contains("opacity.lift.value"), "{err}");
     }
 
     #[test]

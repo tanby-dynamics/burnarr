@@ -24,7 +24,7 @@ use burnarr_project::{
 use burnarr_ui::{
     Alert, BurnButton, Button, Icon, IconButton, MenuState, Meter, MeterState, Scrollbar,
     ToolbarGroup, TrackedText, WindowFrame,
-    tokens::{color, focus, font, radius, shadow, size, space, typography},
+    tokens::{color, focus, font, opacity, radius, size, space, typography},
 };
 use gpui::{
     App, Bounds, ClickEvent, Context, DispatchPhase, DragMoveEvent, Entity, ExternalPaths,
@@ -1413,7 +1413,8 @@ impl Render for LiftedRow {
             .justify_center()
             .rounded(px(3.))
             .bg(color::DENIM_500)
-            .shadow(shadow::LIFT.boxes())
+            // Translucent, so the drop line shows through.
+            .opacity(opacity::LIFT)
             .child(columns(
                 TrackedText::new(self.number.clone(), track_number_style()).color(color::NEON_CYAN),
                 true,
@@ -1432,6 +1433,7 @@ impl Render for LiftedRow {
                     .font_family(font::UI)
                     .text_size(px(15.))
                     .font_weight(FontWeight(500.))
+                    .text_color(color::TEXT_PRIMARY)
                     .child(SharedString::from(self.length.clone())),
             ))
     }

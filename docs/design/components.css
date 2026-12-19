@@ -320,7 +320,7 @@ body {
 .track-row.is-playing .track-row__title { color: var(--neon-play); }
 .track-row.is-dragging {
   background: var(--denim-500); transform: translateX(12px);
-  box-shadow: var(--shadow-lift);
+  opacity: var(--opacity-lift);
 }
 /* A track that can't be burned. No fill: the number, icon and reason carry it, even when selected. */
 .track-row.track-row--error .track-row__num { color: var(--neon-error); }

@@ -155,7 +155,7 @@ Burn in the main window shows one reason at a time, the first that applies, in s
 ## Drag and drop
 
 - Files and folders dropped anywhere on the window are added to the end of the list; while files are dragged anywhere over the window, the dropzone turns cyan (`.is-over`), or the empty state's panel does when the list is empty. The cursor always shows copy; unsupported files are filtered after the drop. While a dialog or prompt is open (About, the save prompt, the Burn dialog) the project can't change: a drop is ignored and nothing lights.
-- Rows reorder by dragging the row (the grip shows it's draggable). The lifted row uses `.is-dragging` and follows the cursor; a dashed cyan drop line shows where it will land: above the row under the cursor, or below it once the cursor is past the row's middle. Letting go outside the list changes nothing.
+- Rows reorder by dragging the row (the grip shows it's draggable). The lifted row uses `.is-dragging` and follows the cursor, translucent so it never hides where it will land; a dashed cyan drop line shows where it will land: above the row under the cursor, or below it once the cursor is past the row's middle. Letting go outside the list changes nothing.
 - Dragging a selected row drags the whole selection, which lands as one block at the drop line in its list order (a scattered selection closes up). Dragging an unselected row selects it and drags only it. The lifted row names how many tracks it carries when it's more than one ("3 TRACKS").
 - Only row drags reorder. Files dragged in from outside never show the drop line, even over the rows: they're added at the end.
 - Every drag action has a keyboard equivalent (see below).
