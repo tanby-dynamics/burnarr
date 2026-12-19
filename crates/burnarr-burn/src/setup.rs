@@ -141,6 +141,11 @@ impl Unburnable {
     }
 }
 
+/// Setup's note when the project has an Album title and the chosen drive
+/// takes only P and Q subcode. It never turns Burn off.
+pub const CD_TEXT_NOTE: &str =
+    "This drive can't write CD-Text · the album title won't be on the disc";
+
 /// What setup learns about a ready disc once it's chosen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DiscCheck {

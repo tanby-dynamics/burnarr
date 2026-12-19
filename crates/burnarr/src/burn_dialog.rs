@@ -16,9 +16,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use burnarr_burn::{
-    Activity, Badge, BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, Chosen, DiscCheck,
-    DiscStatus, Done, Drive, DriveError, DriveInfo, Estimate, Failed, Footer, SessionEnd,
-    SpeedOption, WritePart, speed_options,
+    Activity, Badge, BurnEvent, BurnHandle, BurnJob, BurnOptions, BurnSnapshot, CD_TEXT_NOTE,
+    Chosen, DiscCheck, DiscStatus, Done, Drive, DriveError, DriveInfo, Estimate, Failed, Footer,
+    SessionEnd, SpeedOption, WritePart, speed_options,
 };
 use burnarr_project::{ReadError, SECTORS_PER_SECOND, TrackId, time_text};
 use burnarr_ui::{
@@ -44,6 +44,9 @@ struct SetupDrive {
     drive: Arc<dyn Drive>,
     info: DriveInfo,
     status: Option<DiscStatus>,
+    /// Whether the drive can write CD-Text, once it has said. Asked only
+    /// for a project with an Album title.
+    takes_cd_text: Option<bool>,
 }
 
 /// The badge's signal for each status.
@@ -190,8 +193,8 @@ pub enum BurnDialogEvent {
 }
 
 pub struct BurnDialog {
-    /// The project's name, for the summary well.
-    name: String,
+    /// The Album title, else the project's name, for the summary well.
+    name: SharedString,
     snapshot: BurnSnapshot,
     setup: BurnSetup,
     drives: Vec<SetupDrive>,
@@ -228,6 +231,7 @@ pub struct BurnDialog {
     burn_focus: FocusHandle,
     _poll: Option<Task<()>>,
     _check: Option<Task<()>>,
+    _cd_text: Option<Task<()>>,
     _events: Option<Task<()>>,
 }
 
@@ -235,7 +239,7 @@ impl EventEmitter<BurnDialogEvent> for BurnDialog {}
 
 impl BurnDialog {
     pub fn new(
-        name: String,
+        name: SharedString,
         snapshot: BurnSnapshot,
         setup: BurnSetup,
         cx: &mut Context<Self>,
@@ -248,6 +252,7 @@ impl BurnDialog {
                 info: drive.info(),
                 drive,
                 status: None,
+                takes_cd_text: None,
             })
             .collect();
         let poll = (!drives.is_empty()).then(|| Self::poll(cx));
@@ -277,6 +282,7 @@ impl BurnDialog {
             burn_focus: cx.focus_handle(),
             _poll: poll,
             _check: None,
+            _cd_text: None,
             _events: None,
         }
     }
@@ -372,11 +378,46 @@ impl BurnDialog {
             this.update(cx, |this, cx| {
                 if this.checked == Some(ix) {
                     this.check = Some(check);
+                    this.ask_about_cd_text(cx);
                     cx.notify();
                 }
             })
             .ok();
         }));
+    }
+
+    /// Asks the chosen drive whether it can write CD-Text, once, off the UI
+    /// thread and apart from the polls: only when there's an Album title to
+    /// write, and after the disc has been read, so it holds up neither.
+    fn ask_about_cd_text(&mut self, cx: &mut Context<Self>) {
+        let ix = self.chosen;
+        let Some(chosen) = self.drives.get(ix) else {
+            return;
+        };
+        if self.snapshot.album_title().is_none() || chosen.takes_cd_text.is_some() {
+            return;
+        }
+        let drive = chosen.drive.clone();
+        self._cd_text = Some(cx.spawn(async move |this, cx| {
+            let takes = cx
+                .background_spawn(async move { drive.takes_cd_text() })
+                .await;
+            this.update(cx, |this, cx| {
+                this.drives[ix].takes_cd_text = takes;
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    /// Whether setup says the Album title won't be on the disc: there is one,
+    /// and the chosen drive can't write CD-Text. It never turns Burn off.
+    fn misses_cd_text(&self) -> bool {
+        self.snapshot.album_title().is_some()
+            && self
+                .drives
+                .get(self.chosen)
+                .is_some_and(|drive| drive.takes_cd_text == Some(false))
     }
 
     /// The setup footer: how the project fits, or why Burn is off.
@@ -449,6 +490,11 @@ impl BurnDialog {
     #[cfg(test)]
     pub fn phase(&self) -> &Phase {
         &self.phase
+    }
+
+    #[cfg(test)]
+    pub fn name(&self) -> &str {
+        &self.name
     }
 
     #[cfg(test)]
@@ -619,6 +665,7 @@ impl BurnDialog {
         // Setup is gone: so is its polling.
         self._poll = None;
         self._check = None;
+        self._cd_text = None;
         self.speed_open = false;
         let (tx, mut rx) = futures::channel::mpsc::unbounded();
         let root = self.setup.cache_root.clone();
@@ -696,7 +743,7 @@ impl BurnDialog {
         cx.notify();
     }
 
-    /// The summary well: the project's name, and "8 TRK · 33:32 · GAPLESS".
+    /// The summary well: the Album title, else the project's name, and "8 TRK · 33:32 · GAPLESS".
     fn summary_well(&self) -> impl IntoElement {
         let readout = TypeStyle {
             size: px(24.),
@@ -988,6 +1035,15 @@ impl Render for BurnDialog {
                 dialog = dialog
                     .child(self.summary_well())
                     .child(self.drive_picker(cx))
+                    .when(self.misses_cd_text(), |dialog| {
+                        dialog.child(
+                            typography::SMALL
+                                .apply(div())
+                                .debug_selector(|| "burn-cd-text-note".into())
+                                .text_color(color::TEXT_MUTED)
+                                .child(CD_TEXT_NOTE),
+                        )
+                    })
                     .when(!self.drives.is_empty(), |dialog| {
                         dialog.child(self.options(cx))
                     })

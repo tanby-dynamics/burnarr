@@ -33,7 +33,9 @@ pub use failed::{Failed, Stage, TempSpace};
 pub use fake::{FakeDrive, FakeDrives, Written};
 pub use job::{BurnEvent, BurnHandle, BurnJob, BurnOptions, Done, Failure, SessionEnd};
 pub use progress::{Estimate, RateMeter, RawProgress, WritePart};
-pub use setup::{Badge, Chosen, DiscCheck, Footer, SpeedOption, WriteSpeed, speed_options};
+pub use setup::{
+    Badge, CD_TEXT_NOTE, Chosen, DiscCheck, Footer, SpeedOption, WriteSpeed, speed_options,
+};
 pub use snapshot::{BurnSnapshot, SnapshotTrack};
 pub use space::CacheRoot;
 

@@ -205,7 +205,7 @@ impl MainWindow {
         let Ok(snapshot) = BurnSnapshot::new(&self.project) else {
             return;
         };
-        let name = self.name();
+        let name = self.header_title();
         let setup = self.burn_setup.clone();
         let dialog = cx.new(|cx| BurnDialog::new(name, snapshot, setup, cx));
         cx.subscribe_in(
@@ -255,7 +255,7 @@ mod tests {
         Activity, Badge, BurnEvent, BusyReason, DiscStatus, DriveError, Effects, FakeDrive,
         FakeDrives, Footer, Taskbar, WriteSpeed,
     };
-    use burnarr_project::{GapMode, Length, ReadError, TrackInfo};
+    use burnarr_project::{AlbumTitle, GapMode, Length, ReadError, TrackInfo};
     use gpui::{
         ExternalPaths, FileDropEvent, Modifiers, MouseButton, Task, TestAppContext,
         VisualTestContext, px,
@@ -744,6 +744,99 @@ mod tests {
         assert_eq!(summary, "2 TRK · 00:12 · GAPLESS");
         assert!(cx.debug_bounds("burn-summary").is_some());
         assert!(cx.debug_bounds("burn-drive-0").is_some());
+    }
+
+    /// Opens the Burn dialog on one track titled `title`, burning to `drive`.
+    fn open_titled<'a>(
+        cx: &'a mut TestAppContext,
+        name: &str,
+        title: &str,
+        drive: &FakeDrive,
+    ) -> (
+        gpui::Entity<MainWindow>,
+        &'a mut VisualTestContext,
+        Burnable,
+    ) {
+        let (view, cx, burnable) = open_with(cx, name, 1, vec![drive.clone()], None);
+        cx.simulate_keystrokes("ctrl-o");
+        view.update(cx, |this, _| {
+            this.project
+                .set_album_title(AlbumTitle::parse(title).unwrap())
+        });
+        cx.simulate_keystrokes("ctrl-b");
+        cx.run_until_parked();
+        (view, cx, burnable)
+    }
+
+    #[gpui::test]
+    fn the_summary_well_shows_the_album_title(cx: &mut TestAppContext) {
+        let drive = FakeDrive::new("E:", "Fake Writer");
+        let (view, cx, _burnable) = open_titled(cx, "titled", "Road Trip '26", &drive);
+        assert_eq!(dialog(&view, cx, |d| d.name().to_owned()), "Road Trip '26");
+    }
+
+    #[gpui::test]
+    fn a_saved_projects_summary_well_prefers_the_album_title_to_the_files_name(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx, _burnable) = open(cx, "titled-saved", 1);
+        cx.simulate_keystrokes("ctrl-o");
+        view.update(cx, |this, _| this.file = Some("Summer mix.burn".into()));
+        cx.simulate_keystrokes("ctrl-b");
+        assert_eq!(dialog(&view, cx, |d| d.name().to_owned()), "Summer mix");
+        cx.simulate_keystrokes("escape");
+
+        view.update(cx, |this, _| {
+            this.project
+                .set_album_title(AlbumTitle::parse("Road Trip '26").unwrap())
+        });
+        cx.simulate_keystrokes("ctrl-b");
+        assert_eq!(dialog(&view, cx, |d| d.name().to_owned()), "Road Trip '26");
+    }
+
+    #[gpui::test]
+    fn a_drive_that_cant_write_cd_text_says_so_and_still_burns(cx: &mut TestAppContext) {
+        let drive = FakeDrive::new("E:", "P and Q only")
+            .with_step(2_000)
+            .without_cd_text();
+        let (view, cx, _burnable) = open_titled(cx, "pq-only", "Road Trip '26", &drive);
+
+        assert!(cx.debug_bounds("burn-cd-text-note").is_some());
+        assert!(matches!(footer(&view, cx), Footer::Fits(_)));
+        click(cx, "burn-start");
+        assert!(matches!(wait_for_result(&view, cx), Phase::Done(_)));
+    }
+
+    #[gpui::test]
+    fn without_an_album_title_there_is_no_note_and_the_drive_isnt_asked(cx: &mut TestAppContext) {
+        let drive = FakeDrive::new("E:", "P and Q only").without_cd_text();
+        let (_view, cx, _burnable) = open_titled(cx, "untitled", "", &drive);
+        assert!(cx.debug_bounds("burn-cd-text-note").is_none());
+        assert_eq!(drive.cd_text_asks(), 0);
+    }
+
+    #[gpui::test]
+    fn a_drive_that_can_write_cd_text_or_doesnt_say_shows_no_note(cx: &mut TestAppContext) {
+        let drives = [
+            FakeDrive::new("E:", "Fake Writer"),
+            FakeDrive::new("F:", "Silent").silent_about_cd_text(),
+        ];
+        for drive in drives {
+            let (_view, cx, _burnable) = open_titled(cx, "takes", "Road Trip '26", &drive);
+            assert_eq!(drive.cd_text_asks(), 1);
+            assert!(cx.debug_bounds("burn-cd-text-note").is_none());
+        }
+    }
+
+    #[gpui::test]
+    fn polling_never_asks_about_cd_text(cx: &mut TestAppContext) {
+        let drive = FakeDrive::new("E:", "P and Q only").without_cd_text();
+        let (_view, cx, _burnable) = open_titled(cx, "cd-text-polls", "Road Trip '26", &drive);
+        let reads = drive.status_reads();
+        next_poll(cx);
+        next_poll(cx);
+        assert!(drive.status_reads() >= reads + 2);
+        assert_eq!(drive.cd_text_asks(), 1);
     }
 
     #[gpui::test]

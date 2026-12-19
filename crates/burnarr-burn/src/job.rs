@@ -335,6 +335,7 @@ fn prepare_and_write(
             layout,
             files,
             speed,
+            snapshot.cd_text().as_ref(),
             &mut |progress: RawProgress| {
                 if finishing {
                     return;

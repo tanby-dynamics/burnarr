@@ -13,25 +13,27 @@ use std::sync::mpsc::Sender;
 
 use burnarr_project::{DiscLayout, GapMode, SAMPLES_PER_SECTOR};
 use windows::Win32::Foundation::{
-    E_INVALIDARG, E_NOTIMPL, E_UNEXPECTED, VARIANT_FALSE, VARIANT_TRUE,
+    E_INVALIDARG, E_NOTIMPL, E_OUTOFMEMORY, E_UNEXPECTED, VARIANT_FALSE, VARIANT_TRUE,
 };
 use windows::Win32::Storage::Imapi::{
     DDiscFormat2RawCDEvents, DDiscFormat2RawCDEvents_Impl, DISPID_DDISCFORMAT2RAWCDEVENTS_UPDATE,
     IDiscFormat2RawCD, IDiscFormat2RawCDEventArgs, IDiscRecorder2, IMAPI_CD_SECTOR_AUDIO,
     IMAPI_FORMAT2_RAW_CD_DATA_SECTOR_TYPE, IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_COOKED,
-    IMAPI_FORMAT2_RAW_CD_SUBCODE_PQ_ONLY, IRawCDImageCreator, MsftRawCDImageCreator,
+    IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_RAW, IMAPI_FORMAT2_RAW_CD_SUBCODE_PQ_ONLY, IRawCDImageCreator,
+    MsftRawCDImageCreator,
 };
 use windows::Win32::System::Com::{
     CLSCTX_ALL, CoCreateInstance, DISPATCH_FLAGS, DISPPARAMS, EXCEPINFO, IConnectionPointContainer,
-    IDispatch, IDispatch_Impl, IStream, ITypeInfo,
+    IDispatch, IDispatch_Impl, IStream, ITypeInfo, STATFLAG_NONAME, STATSTG,
 };
-use windows::Win32::System::Variant::{VARIANT, VT_DISPATCH, VariantToInt32};
-use windows::Win32::UI::Shell::SHCreateStreamOnFileEx;
+use windows::Win32::System::Variant::{VARIANT, VT_DISPATCH};
+use windows::Win32::UI::Shell::{SHCreateMemStream, SHCreateStreamOnFileEx};
 use windows::core::{AsImpl, BSTR, GUID, HSTRING, Interface, PCWSTR, Ref, implement};
 
-use super::status::{Writing, write_failure};
-use super::{CLIENT_NAME, hresult, owner, raw_writer, recorder, variants};
+use super::status::{Subcode, Writing, cd_text_subcode, plain_subcode, write_failure};
+use super::{CLIENT_NAME, hresult, owner, raw_writer, recorder, subcodes};
 use crate::RawProgress;
+use crate::cd_text::{CdText, SUBCODE_PER_SECTOR};
 use crate::drive::{Cancel, DiscState, DriveError, WriteFailure};
 use crate::setup::WriteSpeed;
 
@@ -40,6 +42,14 @@ const SECTOR_BYTES: u64 = SAMPLES_PER_SECTOR * 4;
 
 /// The 2-second pregap before track 1, which `holds` and `needs` count.
 const PREGAP: u64 = 150;
+
+/// Sectors of lead-in at the front of IMAPI2's image, before the pregap:
+/// 5 minutes, MSF 95:00:00 (where `WriteMedia` says an image starts) to
+/// 99:59:74. A disc's own lead-in is shorter, so the drive starts partway in.
+const IMAGE_LEAD_IN: i64 = 5 * 60 * 75;
+
+/// Bytes a sector takes in an image with P to W subcode.
+const SECTOR_WITH_SUBCODE: u64 = SECTOR_BYTES + SUBCODE_PER_SECTOR as u64;
 
 /// `STGM_READ | STGM_SHARE_DENY_WRITE`: the cache's files are only read.
 const STREAM_MODE: u32 = 0x20;
@@ -111,6 +121,39 @@ impl Image {
     /// The finished image, for `WriteMedia`.
     fn stream(&self) -> windows::core::Result<IStream> {
         unsafe { self.creator.CreateResultImage() }
+    }
+
+    /// The finished image with `text` in the lead-in of a disc the drive
+    /// writes from LBA `start`. The image must have P to W subcode.
+    ///
+    /// What `AddSubcodeRWGenerator` does, from Microsoft Learn: 96 bytes a
+    /// sector, P and Q clear, for every sector of the image (lead-in and
+    /// lead-out included), given any time before `CreateResultImage`.
+    ///
+    /// From this module's tests against imapi2.dll 10.0.26100: it ORs each
+    /// byte into the image as it is, the same for cooked and raw, leaving
+    /// its own P and Q. But it never seeks the stream: each sector read from
+    /// the image takes the stream's next 96 bytes, wherever in the image it
+    /// is. `CreateResultImage` takes two sectors, then `WriteMedia` seeks the
+    /// image to the disc's own lead-in, and the stream doesn't follow. So
+    /// the stream starts with that lead-in's CD-Text, not with the image's.
+    /// It ends two sectors early, which costs nothing (the packs have gone
+    /// round thousands of times) and keeps it out of the pregap. Nor does
+    /// IMAPI2 check the length: past the end it writes rubbish.
+    ///
+    /// Still a guess, until a disc is read in a CD-Text player: that
+    /// `WriteMedia` reads the image once, in order, after one seek, and that
+    /// the drive puts the subcode on the disc as it's given.
+    fn stream_with_cd_text(&self, text: &CdText, start: i64) -> windows::core::Result<IStream> {
+        let mut stat = STATSTG::default();
+        unsafe { self.stream()?.Stat(&mut stat, STATFLAG_NONAME)? };
+        let sectors = stat.cbSize / SECTOR_WITH_SUBCODE;
+        let subcode = lead_in_subcode(text, start, sectors).ok_or(E_UNEXPECTED)?;
+        unsafe {
+            let subcode = SHCreateMemStream(Some(&subcode)).ok_or(E_OUTOFMEMORY)?;
+            self.creator.AddSubcodeRWGenerator(&subcode)?;
+        }
+        self.stream()
     }
 }
 
@@ -260,12 +303,19 @@ unsafe fn dispatch(v: &VARIANT) -> Option<IDispatch> {
     }
 }
 
+/// What to write: the tracks, one cached file each, and the CD-Text, if any.
+#[derive(Clone, Copy)]
+pub(super) struct Disc<'a> {
+    pub layout: &'a DiscLayout,
+    pub files: &'a [PathBuf],
+    pub cd_text: Option<&'a CdText>,
+}
+
 /// The whole write, on the write's COM thread: prepare the disc, build the
 /// image, check it fits, write it, and always release the disc.
 pub(super) fn write_disc(
     id: &str,
-    layout: &DiscLayout,
-    files: &[PathBuf],
+    disc: Disc,
     speed: WriteSpeed,
     progress: Sender<RawProgress>,
     cancel: Cancel,
@@ -281,7 +331,7 @@ pub(super) fn write_disc(
             .map_err(before)?;
         writer.PrepareMedia().map_err(before)?;
     }
-    let result = write_prepared(&recorder, &writer, layout, files, speed, progress, cancel);
+    let result = write_prepared(&recorder, &writer, disc, speed, progress, cancel);
     // The drive is burnarr's until this, whatever happened.
     let _ = unsafe { writer.ReleaseMedia() };
     result
@@ -290,8 +340,7 @@ pub(super) fn write_disc(
 fn write_prepared(
     recorder: &IDiscRecorder2,
     writer: &IDiscFormat2RawCD,
-    layout: &DiscLayout,
-    files: &[PathBuf],
+    disc: Disc,
     speed: WriteSpeed,
     progress: Sender<RawProgress>,
     cancel: Cancel,
@@ -299,42 +348,29 @@ fn write_prepared(
     let before =
         |e: windows::core::Error| write_failure(hresult(&e), owner(recorder), Writing::NotStarted);
     let limit = unsafe { writer.LastPossibleStartOfLeadout() }.map_err(before)?;
-    let sector_type = sector_type(writer).map_err(before)?;
-    let image = Image::build(layout, files, sector_type).map_err(before)?;
-    // Every track must sit where the layout (and the carry-over the cache
-    // was converted with) put it, or the disc would be wrong.
-    let expected: Vec<i64> = layout
-        .tracks()
-        .iter()
-        .map(|t| t.start_lba() as i64)
-        .collect();
-    if image.track_starts().map_err(before)? != expected {
-        return Err(WriteFailure {
-            disc: DiscState::Untouched,
-            error: DriveError::Unknown(E_UNEXPECTED.0 as u32),
-        });
-    }
-    let leadout = image.start_of_leadout().map_err(before)?;
-    if leadout > i64::from(limit) {
-        return Err(WriteFailure {
-            disc: DiscState::Untouched,
-            error: DriveError::DoesNotFit {
-                holds: u64::try_from(limit).unwrap_or(0) + PREGAP,
-                needs: u64::try_from(leadout).unwrap_or(0) + PREGAP,
-            },
-        });
-    }
-    let stream = image.stream().map_err(before)?;
+    let taken = subcodes(writer).map_err(before)?;
+    // CD-Text never stops a burn. Nothing has reached the disc yet, so
+    // whatever goes wrong with it, the burn starts over without, through the
+    // same calls as a project with no Album title.
+    let with_cd_text = disc
+        .cd_text
+        .and_then(|text| image_with_cd_text(writer, disc, text, &taken, limit).ok());
+    let (_image, stream) = match with_cd_text {
+        Some(ready) => ready,
+        None => {
+            let sector_type = sector_type(plain_subcode(&taken));
+            let image = Image::build(disc.layout, disc.files, sector_type).map_err(before)?;
+            check_image(&image, disc.layout, limit, before)?;
+            let stream = image.stream().map_err(before)?;
+            unsafe { writer.SetRequestedSectorType(sector_type) }.map_err(before)?;
+            (image, stream)
+        }
+    };
     let requested = match speed {
         WriteSpeed::Max => -1,
         WriteSpeed::SectorsPerSecond(n) => i32::try_from(n).unwrap_or(-1),
     };
-    unsafe {
-        writer.SetRequestedSectorType(sector_type).map_err(before)?;
-        writer
-            .SetWriteSpeed(requested, VARIANT_FALSE)
-            .map_err(before)?;
-    }
+    unsafe { writer.SetWriteSpeed(requested, VARIANT_FALSE) }.map_err(before)?;
 
     let sink: DDiscFormat2RawCDEvents = Sink::new(progress, cancel, Some(writer.clone())).into();
     let point = writer
@@ -356,30 +392,101 @@ fn write_prepared(
     })
 }
 
-/// The subcode the image and the drive agree on: cooked when the drive
-/// takes it (as the probed drive did), else P and Q only.
-fn sector_type(
+/// Checks `image` against the layout and the disc's `limit`, the last LBA
+/// its lead-out can start at.
+fn check_image(
+    image: &Image,
+    layout: &DiscLayout,
+    limit: i32,
+    before: impl Fn(windows::core::Error) -> WriteFailure,
+) -> Result<(), WriteFailure> {
+    // Every track must sit where the layout (and the carry-over the cache
+    // was converted with) put it, or the disc would be wrong.
+    let expected: Vec<i64> = layout
+        .tracks()
+        .iter()
+        .map(|t| t.start_lba() as i64)
+        .collect();
+    if image.track_starts().map_err(&before)? != expected {
+        return Err(WriteFailure {
+            disc: DiscState::Untouched,
+            error: DriveError::Unknown(E_UNEXPECTED.0 as u32),
+        });
+    }
+    let leadout = image.start_of_leadout().map_err(&before)?;
+    if leadout > i64::from(limit) {
+        return Err(WriteFailure {
+            disc: DiscState::Untouched,
+            error: DriveError::DoesNotFit {
+                holds: u64::try_from(limit).unwrap_or(0) + PREGAP,
+                needs: u64::try_from(leadout).unwrap_or(0) + PREGAP,
+            },
+        });
+    }
+    Ok(())
+}
+
+/// The image with `text` in its lead-in, checked, and the writer set to the
+/// subcode it needs. Any error means: burn without CD-Text.
+fn image_with_cd_text(
     writer: &IDiscFormat2RawCD,
-) -> windows::core::Result<IMAPI_FORMAT2_RAW_CD_DATA_SECTOR_TYPE> {
-    let types = unsafe { variants(writer.SupportedSectorTypes()?, |v| VariantToInt32(v).ok()) };
-    let cooked = IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_COOKED;
-    Ok(if types.contains(&Some(cooked.0)) {
-        cooked
-    } else {
-        IMAPI_FORMAT2_RAW_CD_SUBCODE_PQ_ONLY
-    })
+    disc: Disc,
+    text: &CdText,
+    taken: &[Subcode],
+    limit: i32,
+) -> Result<(Image, IStream), WriteFailure> {
+    let before = |e: windows::core::Error| write_failure(hresult(&e), None, Writing::NotStarted);
+    let subcode = cd_text_subcode(taken).ok_or_else(|| before(E_NOTIMPL.into()))?;
+    let sector_type = sector_type(subcode);
+    let image = Image::build(disc.layout, disc.files, sector_type).map_err(before)?;
+    check_image(&image, disc.layout, limit, before)?;
+    // Where the drive starts writing this disc's lead-in. A guess that it's
+    // the StartLba the progress events report (-11,634 on the probed disc):
+    // Microsoft Learn says only "the start of the next write operation ...
+    // can be negative for blank media".
+    let start = unsafe { writer.StartOfNextSession() }.map_err(before)?;
+    let stream = image
+        .stream_with_cd_text(text, start.into())
+        .map_err(before)?;
+    unsafe { writer.SetRequestedSectorType(sector_type) }.map_err(before)?;
+    Ok((image, stream))
+}
+
+/// The R-W subcode to hand IMAPI2 for an image of `sectors` sectors that the
+/// drive writes from LBA `start`: CD-Text for as many sectors as the drive's
+/// lead-in has, then none. `None` when `start` isn't in the image's lead-in.
+///
+/// It begins with the lead-in because IMAPI2 reads it as it goes, not by
+/// position (see [`Image::stream_with_cd_text`]).
+fn lead_in_subcode(text: &CdText, start: i64, sectors: u64) -> Option<Vec<u8>> {
+    let first = -(PREGAP as i64) - IMAGE_LEAD_IN;
+    if !(first..-(PREGAP as i64)).contains(&start) {
+        return None;
+    }
+    let lead_in = usize::try_from(-(PREGAP as i64) - start).ok()?;
+    let mut subcode = text.subcode(lead_in);
+    subcode.resize(usize::try_from(sectors).ok()? * SUBCODE_PER_SECTOR, 0);
+    Some(subcode)
+}
+
+fn sector_type(subcode: Subcode) -> IMAPI_FORMAT2_RAW_CD_DATA_SECTOR_TYPE {
+    match subcode {
+        Subcode::PqOnly => IMAPI_FORMAT2_RAW_CD_SUBCODE_PQ_ONLY,
+        Subcode::Cooked => IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_COOKED,
+        Subcode::Raw => IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_RAW,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc::channel;
 
-    use burnarr_project::{Length, Project, ReadState, TrackInfo, layout};
+    use burnarr_project::{AlbumTitle, Length, Project, ReadState, TrackInfo, layout};
     use windows::Win32::Storage::Imapi::{
         IDiscFormat2RawCDEventArgs_Impl, IMAPI_FORMAT2_RAW_CD_WRITE_ACTION,
         IMAPI_FORMAT2_RAW_CD_WRITE_ACTION_WRITING, IWriteEngine2EventArgs_Impl,
     };
-    use windows::Win32::System::Com::DISPATCH_METHOD;
+    use windows::Win32::System::Com::{DISPATCH_METHOD, STREAM_SEEK_SET};
     use windows::Win32::System::Variant::VARIANT_0_0;
 
     use super::*;
@@ -496,6 +603,119 @@ mod tests {
                     .map(|e| e.code())
             });
         assert_eq!(wrong_size, Some(E_INVALIDARG));
+    }
+
+    /// Reads `image` from `lba` on, as `WriteMedia` does: one seek, then in
+    /// order. Each sector's audio and its 96 bytes of subcode.
+    fn read_from(image: &IStream, lba: i64, sectors: usize) -> Vec<(Vec<u8>, Vec<u8>)> {
+        let sector = SECTOR_WITH_SUBCODE as usize;
+        let at = (lba + PREGAP as i64 + IMAGE_LEAD_IN) * sector as i64;
+        let mut bytes = vec![0u8; sectors * sector];
+        unsafe {
+            image.Seek(at, STREAM_SEEK_SET, None).unwrap();
+            for chunk in bytes.chunks_mut(27 * sector) {
+                let mut got = 0;
+                image
+                    .Read(
+                        chunk.as_mut_ptr().cast(),
+                        chunk.len() as u32,
+                        Some(&mut got),
+                    )
+                    .unwrap();
+                assert_eq!(got as usize, chunk.len());
+            }
+        }
+        bytes
+            .chunks(sector)
+            .map(|s| {
+                let (audio, subcode) = s.split_at(SECTOR_BYTES as usize);
+                (audio.to_vec(), subcode.to_vec())
+            })
+            .collect()
+    }
+
+    /// The CD-Text packs in sectors' subcode: R to W, six bits a byte.
+    fn packs(sectors: &[(Vec<u8>, Vec<u8>)]) -> Vec<u8> {
+        sectors
+            .iter()
+            .flat_map(|(_, subcode)| subcode.chunks(4))
+            .flat_map(|s| {
+                let bits = s
+                    .iter()
+                    .fold(0u32, |bits, &b| bits << 6 | u32::from(b & 0x3F));
+                let [_, a, b, c] = bits.to_be_bytes();
+                [a, b, c]
+            })
+            .collect()
+    }
+
+    /// Where the probed drive started a blank 80-minute CD-R's lead-in.
+    const START: i64 = -11_634;
+
+    fn cd_text_lands_in_the_lead_in(
+        sector_type: IMAPI_FORMAT2_RAW_CD_DATA_SECTOR_TYPE,
+        name: &str,
+    ) {
+        let dir = TempDir::new(name);
+        let layout = layout(&project(GapMode::Gapless));
+        let files = track_files(&dir, &layout);
+        let title = AlbumTitle::parse("Road Trip '26").unwrap().unwrap();
+        let text = CdText::album(&title, 3).unwrap();
+        let end = layout
+            .tracks()
+            .last()
+            .map(|t| t.start_lba() + t.sectors())
+            .unwrap() as i64;
+        let (with, plain) = ComThread::spawn("burnarr image test")
+            .unwrap()
+            .run(move || {
+                let count = (end - START) as usize;
+                let image = Image::build(&layout, &files, sector_type).unwrap();
+                let plain = read_from(&image.stream().unwrap(), START, count);
+                let image = Image::build(&layout, &files, sector_type).unwrap();
+                let with = image.stream_with_cd_text(&text, START).unwrap();
+                (read_from(&with, START, count), plain)
+            });
+
+        let lead_in = (-(PREGAP as i64) - START) as usize;
+        // The packs fill the lead-in but for its last two sectors at most.
+        let all = packs(&with[..lead_in - 2]);
+        assert_eq!(
+            crate::cd_text::album_title(&all).as_deref(),
+            Some("Road Trip '26")
+        );
+        assert!(
+            all.chunks(crate::cd_text::PACK_LEN)
+                .all(|p| matches!(p[0], 0x80 | 0x8F))
+        );
+        // None in the pregap or the tracks.
+        assert!(packs(&with[lead_in..]).iter().all(|&b| b == 0));
+        // The audio and the P and Q subcode are as they are without it.
+        for (with, plain) in with.iter().zip(&plain) {
+            assert_eq!(with.0, plain.0);
+            assert!(with.1.iter().zip(&plain.1).all(|(a, b)| a & 0xC0 == *b));
+        }
+    }
+
+    #[test]
+    fn the_image_carries_raw_cd_text_in_the_lead_in_and_nowhere_else() {
+        cd_text_lands_in_the_lead_in(IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_RAW, "raw-text");
+    }
+
+    #[test]
+    fn the_image_carries_cooked_cd_text_in_the_lead_in_and_nowhere_else() {
+        cd_text_lands_in_the_lead_in(IMAPI_FORMAT2_RAW_CD_SUBCODE_IS_COOKED, "cooked-text");
+    }
+
+    #[test]
+    fn cd_text_is_refused_when_the_lead_ins_start_makes_no_sense() {
+        let title = AlbumTitle::parse("Mix").unwrap().unwrap();
+        let text = CdText::album(&title, 1).unwrap();
+        for start in [0, -150, -22_651] {
+            assert_eq!(lead_in_subcode(&text, start, 30_000), None, "{start}");
+        }
+        let subcode = lead_in_subcode(&text, START, 30_000).unwrap();
+        assert_eq!(subcode.len(), 30_000 * 96);
     }
 
     /// Event arguments as the probed drive sent them.
