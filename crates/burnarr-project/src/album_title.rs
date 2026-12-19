@@ -2,7 +2,7 @@
 //! disc as its CD-Text title.
 
 /// The most characters a CD-Text title holds.
-const MAX_CHARS: usize = 80;
+pub(crate) const MAX_CHARS: usize = 80;
 
 /// A valid Album title: trimmed, not empty, at most 80 characters, all of
 /// them printable Latin-1 (CD-Text block 0 is ISO-8859-1).
@@ -36,7 +36,7 @@ impl std::fmt::Display for AlbumTitle {
 }
 
 /// Latin-1 without its control characters.
-fn is_printable_latin_1(c: char) -> bool {
+pub(crate) fn is_printable_latin_1(c: char) -> bool {
     matches!(c, ' '..='~' | '\u{A0}'..='\u{FF}')
 }
 

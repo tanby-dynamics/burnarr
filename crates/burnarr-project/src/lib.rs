@@ -3,6 +3,7 @@
 //! Pure and GPUI-free. Reading audio files happens elsewhere (`burnarr-audio`);
 //! the results come back here through [`Project::set_read_state`].
 
+mod adapted_text;
 mod album_title;
 mod burn_blocked;
 mod file;
@@ -12,6 +13,7 @@ mod selection;
 
 use std::path::{Path, PathBuf};
 
+pub use adapted_text::AdaptedText;
 pub use album_title::{AlbumTitle, AlbumTitleError};
 pub use burn_blocked::{BurnBlocked, MAX_TRACKS};
 pub use file::{EXTENSION, OpenError, project_name, suggested_file_name, with_extension};
