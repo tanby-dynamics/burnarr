@@ -10,8 +10,10 @@
 //!   the middle one a 48 kHz FLAC.
 //! - `full-length/`: 79:53 of the tone in eight WAVs, plus a 5-second ninth
 //!   track for the misfit (about 850 MB in all).
-//! - `tone gapless.burn`, `tone 2-second gaps.burn`, `full length.burn` and
-//!   `full length misfit.burn`.
+//! - `slow/`: 72 minutes of silence in eight 191,999 Hz FLACs, which take
+//!   burnarr far longer to convert than the rest (about 3 MB in all).
+//! - `tone gapless.burn`, `tone 2-second gaps.burn`, `full length.burn`,
+//!   `full length misfit.burn` and `slow to convert.burn`.
 
 mod projects;
 mod sets;

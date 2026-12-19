@@ -1,11 +1,11 @@
-//! The ready-made `.burn` projects, one per checklist burn.
+//! The ready-made `.burn` projects the checklist opens.
 
 use std::io;
 use std::path::Path;
 
 use burnarr_project::{GapMode, Project};
 
-use crate::sets::{Piece, full_length_set, misfit_set, tone_set};
+use crate::sets::{Piece, full_length_set, misfit_set, slow_set, tone_set};
 
 /// A `.burn` project made of a set's pieces.
 pub struct Fixture {
@@ -15,8 +15,8 @@ pub struct Fixture {
     pub pieces: Vec<Piece>,
 }
 
-/// One project per checklist burn: the tone gapless and with 2-second gaps,
-/// the full-length burn, and the misfit.
+/// The checklist's projects: the tone gapless and with 2-second gaps, the
+/// full-length burn, the misfit, and the one that's slow to convert.
 pub fn fixtures() -> Vec<Fixture> {
     vec![
         Fixture {
@@ -39,6 +39,11 @@ pub fn fixtures() -> Vec<Fixture> {
             gap_mode: GapMode::Gapless,
             pieces: misfit_set(),
         },
+        Fixture {
+            file: "slow to convert.burn",
+            gap_mode: GapMode::Gapless,
+            pieces: slow_set(),
+        },
     ]
 }
 
@@ -57,7 +62,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn there_is_a_project_for_each_burn_the_checklist_makes() {
+    fn there_is_a_project_for_each_burn_the_checklist_starts() {
         let all: Vec<_> = fixtures()
             .into_iter()
             .map(|f| (f.file, f.gap_mode, f.pieces))
@@ -69,6 +74,7 @@ mod tests {
                 ("tone 2-second gaps.burn", GapMode::TwoSeconds, tone_set()),
                 ("full length.burn", GapMode::Gapless, full_length_set()),
                 ("full length misfit.burn", GapMode::Gapless, misfit_set()),
+                ("slow to convert.burn", GapMode::Gapless, slow_set()),
             ]
         );
     }

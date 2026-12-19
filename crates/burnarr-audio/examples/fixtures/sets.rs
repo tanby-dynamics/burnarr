@@ -1,5 +1,5 @@
 //! What the fixtures are: which tracks, at which rates and lengths, cut
-//! from one continuous tone.
+//! from one continuous tone (or, for the slow set, silent).
 
 /// A file format the fixtures are written in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -8,14 +8,22 @@ pub enum Format {
     Flac,
 }
 
-/// One track's file: where it sits in the tone and how it's stored.
+/// What a piece sounds like.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sound {
+    Tone,
+    Silence,
+}
+
+/// One track's file: where it sits in its set and how it's stored.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Piece {
     /// The file's path, relative to the output folder.
     pub file: String,
     pub format: Format,
+    pub sound: Sound,
     pub sample_rate: u32,
-    /// Where the piece starts in the tone, in seconds.
+    /// Where the piece starts in its set's audio, in seconds.
     pub start_seconds: u32,
     pub seconds: u32,
 }
@@ -37,11 +45,15 @@ impl Piece {
     /// one before it left off, whatever their rates.
     pub fn samples(&self) -> impl Iterator<Item = i16> + use<> {
         let rate = u64::from(self.sample_rate);
+        let peak = match self.sound {
+            Sound::Tone => PEAK,
+            Sound::Silence => 0.,
+        };
         (0..self.frames()).map(move |k| {
             // Kept as a whole-number fraction of a cycle so long pieces
             // lose no precision.
             let cycle = (HZ * k % rate) as f64 / rate as f64;
-            (PEAK * (std::f64::consts::TAU * cycle).sin()).round() as i16
+            (peak * (std::f64::consts::TAU * cycle).sin()).round() as i16
         })
     }
 }
@@ -57,6 +69,7 @@ pub fn tone_set() -> Vec<Piece> {
             Format::Flac => format!("tone/{n:02} tone 48k.flac"),
         },
         format,
+        sound: Sound::Tone,
         sample_rate,
         start_seconds: (n - 1) * 20,
         seconds: 20,
@@ -81,6 +94,7 @@ pub fn full_length_set() -> Vec<Piece> {
             let piece = Piece {
                 file: format!("full-length/{:02} full length.wav", ix + 1),
                 format: Format::Wav,
+                sound: Sound::Tone,
                 sample_rate: 44_100,
                 start_seconds,
                 seconds,
@@ -102,11 +116,32 @@ pub fn misfit_set() -> Vec<Piece> {
     set.push(Piece {
         file: "full-length/09 misfit.wav".into(),
         format: Format::Wav,
+        sound: Sound::Tone,
         sample_rate: 44_100,
         start_seconds,
         seconds: 5,
     });
     set
+}
+
+/// The slow set: eight 9:00 tracks that take burnarr long enough to convert
+/// for a person to act during Converting. The time goes on resampling: at a
+/// prime rate, the resampler's FFT has no small factors to split into, so
+/// 191,999 Hz takes several times as long as 192,000 Hz. Silence costs the
+/// resampler as much as the tone would and takes almost no disk space as
+/// FLAC. At 72 minutes it fits an 80-minute blank in either gap mode.
+pub fn slow_set() -> Vec<Piece> {
+    const SECONDS: u32 = 9 * 60;
+    (0..8)
+        .map(|ix| Piece {
+            file: format!("slow/{:02} slow to convert.flac", ix + 1),
+            format: Format::Flac,
+            sound: Sound::Silence,
+            sample_rate: 191_999,
+            start_seconds: ix * SECONDS,
+            seconds: SECONDS,
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -157,6 +192,24 @@ mod tests {
         // which is more than an 80-minute blank's 79:57.46 + pregap holds.
         assert_eq!(used_sectors(&misfit), 360_000);
         assert!(used_sectors(&misfit) > 359_821 + 150);
+    }
+
+    #[test]
+    fn the_slow_set_fits_an_80_minute_blank_in_either_gap_mode() {
+        let set = slow_set();
+        assert_eq!(set.len(), 8);
+        // 2-second gaps put 150 sectors before every track, the most either
+        // mode uses. 359,821 is a real blank's last possible lead-out.
+        let used: u32 = set.iter().map(|p| 150 + p.seconds * 75).sum();
+        assert!(used <= 359_821, "{used} sectors");
+    }
+
+    #[test]
+    fn the_slow_sets_rate_is_prime_so_resampling_it_has_no_shortcut() {
+        for piece in slow_set() {
+            let rate = piece.sample_rate;
+            assert!((2..rate).all(|n| rate % n != 0), "{rate} Hz");
+        }
     }
 
     #[test]
