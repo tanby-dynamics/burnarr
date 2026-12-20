@@ -2,12 +2,13 @@
 //! item dispatches the same action as its shortcut, and an item that's off
 //! says why in the menu, unless the list already shows it.
 
-use burnarr_project::{Direction, MoveBlocked, TrackId};
-use burnarr_ui::{ContextMenu, FocusMenuBar, Menu, MenuBar, MenuItem, OpenMenu};
+use burnarr_project::{Direction, MoveBlocked, ReadState, TrackId};
+use burnarr_ui::{ContextMenu, FocusMenuBar, Menu, MenuBar, MenuItem, OpenMenu, PreviewLook};
 use gpui::{App, Context, Focusable, KeyBinding, Pixels, Point, Window, actions, prelude::*};
 
 use crate::about::{self, AboutDialog};
 
+use super::preview::{PreviewMenuTrack, previewable};
 use super::project_file::{NewProject, OpenProject, SaveProject, SaveProjectAs};
 use super::properties::OpenProperties;
 use super::settings::OpenSettings;
@@ -28,6 +29,8 @@ actions!(
 
 /// Why Remove is off with nothing selected.
 const SELECT_TO_REMOVE: &str = "Select tracks to remove";
+/// Why Preview is off on a row still being read.
+const STILL_READING: &str = "Still reading this track";
 
 /// Alt+F, Alt+E, Alt+D and Alt+H open the menus; F10 focuses File.
 /// Bound to the main window's context, so a modal, which takes focus out of
@@ -142,12 +145,27 @@ impl MainWindow {
 
     /// The track context menu, drawn while it's open and no modal is.
     pub(super) fn track_menu(&self, window: &Window) -> Option<ContextMenu> {
-        (!self.modal_open(window)).then(|| {
-            ContextMenu::new(
-                self.track_menu.clone(),
-                self.track_items(Menu::new("Track")),
-            )
-        })
+        (!self.modal_open(window))
+            .then(|| ContextMenu::new(self.track_menu.clone(), self.track_menu_items()))
+    }
+
+    /// The track context menu: Preview (Pause preview while the
+    /// right-clicked row previews) on its own, then the track items.
+    pub(super) fn track_menu_items(&self) -> Menu {
+        let track = self
+            .menu_track
+            .and_then(|id| self.project.tracks().iter().find(|t| t.id() == id));
+        let playing = self
+            .menu_track
+            .is_some_and(|id| self.preview_look(id) == PreviewLook::Playing);
+        let label = if playing { "Pause preview" } else { "Preview" };
+        // A row being read says so; an error row already shows its reason.
+        let reading = track.is_some_and(|t| matches!(t.read_state(), ReadState::Reading));
+        let item = MenuItem::new(label, PreviewMenuTrack)
+            .shortcut("SPACE")
+            .disabled_because(reading.then_some(STILL_READING))
+            .disabled(!track.is_some_and(previewable));
+        self.track_items(Menu::new("Track").item(item).separator())
     }
 
     /// A row was right-clicked: an unselected row becomes the only
@@ -162,6 +180,7 @@ impl MainWindow {
         if !self.selection.is_selected(id) {
             self.selection.click(id);
         }
+        self.menu_track = Some(id);
         self.keyboard_focus = false;
         // Items run from the main window once the menu closes.
         window.focus(&self.focus, cx);

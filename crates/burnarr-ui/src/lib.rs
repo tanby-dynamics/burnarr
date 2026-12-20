@@ -20,6 +20,7 @@ mod icon_button;
 mod menu;
 mod meter;
 mod modal;
+mod preview_button;
 mod prompt;
 mod scrollbar;
 mod segmented;
@@ -56,6 +57,7 @@ pub use meter::{Meter, MeterState, Progress, ProgressTone};
 pub use modal::{
     Dismiss, FocusNextControl, FocusPreviousControl, MODAL_CONTEXT, ModalOverlay, bind_modal_keys,
 };
+pub use preview_button::{PreviewButton, PreviewLook};
 pub use prompt::{AnswerStyle, Arrangement, PromptView, install_prompts};
 pub use scrollbar::Scrollbar;
 pub use segmented::Segmented;

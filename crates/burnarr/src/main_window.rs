@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 mod burn;
 mod menus;
+mod preview;
 mod project_file;
 mod properties;
 mod settings;
@@ -22,8 +23,8 @@ use burnarr_project::{
     Problem, Project, ReadState, Selection, Track, TrackId, layout,
 };
 use burnarr_ui::{
-    Alert, BurnButton, Button, Icon, IconButton, MenuState, Meter, MeterState, Scrollbar,
-    ToolbarGroup, TrackedText, WindowFrame,
+    Alert, BurnButton, Button, Icon, IconButton, MenuState, Meter, MeterState, PreviewButton,
+    PreviewLook, Scrollbar, ToolbarGroup, TrackedText, WindowFrame,
     tokens::{color, focus, font, opacity, radius, size, space, typography},
 };
 use gpui::{
@@ -56,8 +57,7 @@ actions!(
     ]
 );
 
-/// The main window's keyboard shortcuts. Space is left unbound on purpose:
-/// it does nothing in the MVP.
+/// The main window's keyboard shortcuts.
 pub fn bind_keys(cx: &mut App) {
     let list = Some("MainWindow");
     let bindings = [
@@ -83,6 +83,7 @@ pub fn bind_keys(cx: &mut App) {
     properties::bind_keys(cx);
     track_details::bind_keys(cx);
     menus::bind_keys(cx);
+    preview::bind_keys(cx);
 }
 
 /// A binding whose `secondary-` modifier is Ctrl on Windows and Linux and
@@ -153,6 +154,17 @@ pub struct MainWindow {
     menu_bar: Entity<MenuState>,
     /// The right-click menu on a track row.
     track_menu: Entity<MenuState>,
+    /// The row the track menu was opened on, for its Preview item.
+    menu_track: Option<TrackId>,
+    /// Plays previews: the system's output, or a fake in tests.
+    previewer: std::sync::Arc<dyn burnarr_preview::Previewer>,
+    /// The Track previewing now, playing or paused.
+    previewing: Option<preview::Previewing>,
+    /// Counts the previews started, so a finished one's checks stop.
+    preview_serial: u64,
+    /// Why the last preview couldn't start or stopped, until dismissed or
+    /// the next preview starts.
+    preview_failure: Option<SharedString>,
     /// The About dialog, while it's open.
     about: Option<Entity<crate::about::AboutDialog>>,
     /// The user's Settings, read at startup.
@@ -208,6 +220,11 @@ impl MainWindow {
             interrupted: None,
             menu_bar: cx.new(MenuState::new),
             track_menu: cx.new(MenuState::new),
+            menu_track: None,
+            previewer: preview::previewer(),
+            previewing: None,
+            preview_serial: 0,
+            preview_failure: None,
             about: None,
             settings: crate::settings::Settings::load(&settings_io),
             settings_io,
@@ -255,6 +272,7 @@ impl MainWindow {
     /// Remove, Delete and Backspace: never confirms, never touches files.
     fn remove_selected(&mut self, cx: &mut Context<Self>) {
         if let Some(first) = self.project.remove(&self.selection()) {
+            self.keep_preview_valid(cx);
             self.selection.select_after_remove(&self.order(), first);
             self.scroll_to_focus();
             cx.notify();
@@ -546,14 +564,23 @@ impl MainWindow {
         cx.spawn(async move |this, cx| {
             let state = read.await;
             this.update(cx, |this, cx| {
-                if this.generation == generation && this.project.set_read_state(id, state) {
-                    this.refresh_track_details(cx);
-                    cx.notify();
+                if this.generation == generation {
+                    this.set_read_state(id, state, cx);
                 }
             })
             .ok();
         })
         .detach();
+    }
+
+    /// Records what reading a track's file found. A file gone missing
+    /// stops its preview.
+    fn set_read_state(&mut self, id: TrackId, state: ReadState, cx: &mut Context<Self>) {
+        if self.project.set_read_state(id, state) {
+            self.keep_preview_valid(cx);
+            self.refresh_track_details(cx);
+            cx.notify();
+        }
     }
 
     /// Reads the files of missing and unreadable tracks again. Their rows
@@ -636,6 +663,7 @@ impl Render for MainWindow {
             .on_file_drop_exit(cx.listener(Self::drag_files_out));
         let root = self.project_actions(root, cx);
         let root = self.menu_actions(root, cx);
+        let root = self.preview_actions(root, cx);
         let frame = WindowFrame::new()
             .version(self.title_bar_version(window, cx))
             .document(self.document_name())
@@ -677,6 +705,10 @@ impl Render for MainWindow {
                                             .child(Alert::error(text)),
                                     )
                                 })
+                                // Then why the last preview couldn't start
+                                // or stopped, until dismissed or the next
+                                // preview starts.
+                                .children(self.preview_alert(cx))
                                 // Then a burn the last run was cut off in.
                                 .children(self.interrupted_alert(cx))
                                 // Then the last add's skipped files, which can
@@ -1081,14 +1113,16 @@ fn empty_state(cx: &mut Context<MainWindow>) -> impl IntoElement {
 }
 
 /// Widths of the `.track-row` columns that don't stretch.
+const PREVIEW_WIDTH: f32 = 40.;
 const NUM_WIDTH: f32 = 48.;
 const GRIP_WIDTH: f32 = 28.;
 const FILE_WIDTH: f32 = 220.;
 const LENGTH_WIDTH: f32 = 80.;
 
-/// One `.track-row` or `.track-list__head` line: number, grip, title, file,
-/// length. The head has no grip.
+/// One `.track-row` or `.track-list__head` line: preview button, number,
+/// grip, title, file, length. The head has no grip and no button.
 fn columns(
+    preview: Option<impl IntoElement>,
     num: impl IntoElement,
     grip: bool,
     title: impl IntoElement,
@@ -1100,6 +1134,13 @@ fn columns(
         .items_center()
         .gap(space::S3)
         .px(space::S3)
+        .child(
+            div()
+                .w(px(PREVIEW_WIDTH))
+                .flex_none()
+                .flex()
+                .children(preview),
+        )
         .child(div().w(px(NUM_WIDTH)).flex_none().child(num))
         .child(
             // `.track-row__grip`: shows the row can be dragged.
@@ -1160,6 +1201,7 @@ impl MainWindow {
             .min_h_0()
             .child(
                 columns(
+                    None::<gpui::Div>,
                     head_label("#"),
                     false,
                     head_label("Title"),
@@ -1219,17 +1261,38 @@ impl MainWindow {
         let reading = matches!(track.read_state(), ReadState::Reading);
         let problem = track.problem_text();
         let description = problem.clone();
+        let look = self.preview_look(id);
+        // Only sound coming out gives the row its magenta look, over
+        // selected and error alike; paused rows look as they would.
+        let playing = look == PreviewLook::Playing;
         let accent = match (problem.is_some(), selected) {
+            _ if playing => color::NEON_PLAY,
             // An error row's number stays red, selected or not.
             (true, _) => color::NEON_ERROR,
             (false, true) => color::NEON_CYAN,
             (false, false) => color::TEXT_DIM,
         };
         let title_color = match (selected, reading) {
+            _ if playing => color::NEON_PLAY,
             (true, _) => color::NEON_CYAN,
             (false, true) => color::TEXT_DIM,
             (false, false) => color::TEXT_PRIMARY,
         };
+        let group = SharedString::from(format!("track-row-{}", id_number(id)));
+        let preview_button = preview::previewable(track).then(|| {
+            PreviewButton::new(
+                SharedString::from(format!("preview-{ix}")),
+                preview::preview_label(track.title(), look),
+            )
+            .look(look)
+            .lit(selected)
+            .lit_with(group.clone())
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                // The list keeps the keyboard, for Space.
+                window.focus(&this.focus, cx);
+                this.toggle_preview(id, cx)
+            }))
+        });
         let number = TrackedText::new(format!("{:02}", ix + 1), track_number_style()).color(accent);
         let title = div()
             .debug_selector(move || format!("track-title-{ix}"))
@@ -1295,6 +1358,7 @@ impl MainWindow {
             .aria_position_in_set(ix + 1)
             // The reason describes the row (`aria-describedby` in the design).
             .when_some(description, |el, reason| el.aria_description(reason))
+            .group(group)
             .relative()
             .flex_none()
             .min_h(size::ROW_HEIGHT)
@@ -1302,8 +1366,35 @@ impl MainWindow {
             .flex_col()
             .justify_center()
             .rounded(px(3.))
-            .hover(|style| style.bg(color::DENIM_600))
-            .when(selected, |el| {
+            .when(!playing, |el| el.hover(|style| style.bg(color::DENIM_600)))
+            .when(playing, |el| {
+                // `.is-playing`: a magenta fill, inner ring and glow.
+                el.bg(gpui::Rgba {
+                    a: 0.08,
+                    ..color::NEON_PLAY
+                })
+                .shadow(vec![gpui::BoxShadow {
+                    color: gpui::Rgba {
+                        a: 0.3,
+                        ..color::NEON_PLAY
+                    }
+                    .into(),
+                    offset: gpui::point(px(0.), px(0.)),
+                    blur_radius: px(14.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }])
+                .child(
+                    div()
+                        .debug_selector(move || format!("track-row-{ix}-playing"))
+                        .absolute()
+                        .inset_0()
+                        .rounded(px(3.))
+                        .border_1()
+                        .border_color(color::NEON_PLAY),
+                )
+            })
+            .when(selected && !playing, |el| {
                 el.bg(color::DENIM_600).child(
                     // The 3px cyan inner left edge of a selected row.
                     div()
@@ -1315,7 +1406,7 @@ impl MainWindow {
                         .bg(color::NEON_CYAN),
                 )
             })
-            .child(columns(number, true, title, file, length))
+            .child(columns(preview_button, number, true, title, file, length))
             .when_some(drop_line, |el, (gap, edge)| {
                 el.child(drop_line_at(gap, edge))
             })
@@ -1414,6 +1505,7 @@ impl Render for LiftedRow {
             // Translucent, so the drop line shows through.
             .opacity(opacity::LIFT)
             .child(columns(
+                None::<gpui::Div>,
                 TrackedText::new(self.number.clone(), track_number_style()).color(color::NEON_CYAN),
                 true,
                 div()
