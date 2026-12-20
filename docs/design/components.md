@@ -124,7 +124,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 
 **Classes:** `.track-list`, `.track-list__head`, `.track-row` (+ `__num`, `__grip`, `__title`, `__artist`, `__file`, `__reason`, `__len`, `--error`), `.track-list__drop-line`, `.preview-btn`, `.dropzone`.
 
-- Columns: number (VT323 24px) · grip · title over artist · file name · length (Chakra 500 15px, `tabular-nums`) · preview button. Narrow windows scroll the list horizontally inside its panel (min width 640px).
+- Columns: preview button · number (VT323 24px) · grip · title over artist · file name · length (Chakra 500 15px, `tabular-nums`). The preview and grip columns have blank headers. Narrow windows scroll the list horizontally inside its panel (min width 640px).
 - The artist (`.track-row__artist`, muted) is the Track artist, styled the same when it comes from the Album artist. A track with none leaves it out and centres its title. Every row has the same height (`--row-height`), with or without one.
 - Rows that don't fit scroll under the column header, with the [scrolling well's](#scrolling-well) scrollbar beside them. The header keeps the scrollbar's 12px clear on its right so its labels stay over their columns.
 - `role="listbox"` with rows as `role="option"`; multi-select allowed.
@@ -132,13 +132,16 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 | State | How to show it |
 |---|---|
 | Default | No fill; dim number; preview ring `denim-300` |
-| Hover | `denim-600` fill; preview button turns cyan |
+| Hover | `denim-600` fill; preview button turns cyan (also while selected) |
 | Selected (`aria-selected="true"`) | `denim-600` fill, 3px cyan inner left edge, cyan number and title |
-| Playing (`.is-playing`) | Magenta 8% fill, 1px magenta inner ring, magenta glow, magenta number and title, pause icon |
+| Playing (`.is-playing`) | Sound is coming out: magenta 8% fill, 1px magenta inner ring, magenta glow, magenta number and title; the preview button magenta with its glow and the pause icon |
+| Paused | The preview button keeps a magenta ring with the play icon and no glow (`.preview-btn.is-paused`); the row has its normal or selected look |
 | Dragging (`.is-dragging`) | The lifted copy under the cursor: `denim-500` fill, the whole row at `opacity-lift` (60%) so the drop line and rows beneath show through, no shadow, 12px nudge, cyan number and title; carrying several tracks, a cyan "N TRACKS" label in the file column. A dashed cyan `.track-list__drop-line` (inset 12px) marks the drop point on the edge of the row it goes before, or under the last row |
 | Error (`.track-row--error`) | No fill; red number; 18px red error icon before the title; the red reason (`.track-row__reason`, `type-small`) in place of the file name, linked by `aria-describedby` |
 
-- Selected and playing can both apply; playing wins visually.
+- Selected and playing can both apply; playing wins visually. The full magenta row and glow mean only that sound is coming out.
+- The preview button (`.preview-btn`, 40px round, 16px icon) is named "Preview <Track title>" at rest or paused and "Pause preview" while playing. ▶ starts the Track from the beginning, stopping any other preview; ❚❚ pauses; ▶ on a paused Track resumes it. Rows still being read, "File not found" and "Can't read this file" rows leave the cell empty, with no disabled button; too-short and 5.1 rows keep it (5.1 is mixed down to stereo). Pressing it never selects the row, starts a drag or, double-clicked, opens Track details. It isn't in the Tab order: Space previews the focused row.
+- GPUI: `PreviewButton::new(id, label).look(PreviewLook::{Rest, Playing, Paused}).lit(selected).lit_with(row_group)`.
 - An error row can also be selected: it gets the selected fill, edge and title, and keeps its red number, icon and reason.
 - The dropzone sits after the last row, dashed, outside the scrolling rows so it stays in view. While files are dragged anywhere over the window, `.is-over` turns it cyan (border, text and a 6% cyan fill). When the list is empty, use the [empty state](#empty-state) instead: its panel is the dropzone and lights the same way (dashed cyan border, 6% cyan fill).
 ## Preview deck

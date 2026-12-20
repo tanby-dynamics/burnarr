@@ -302,7 +302,7 @@ body {
 .track-list { display: flex; flex-direction: column; min-width: 640px; }
 .track-row, .track-list__head {
   display: grid;
-  grid-template-columns: 48px 28px minmax(0, 1fr) minmax(0, 220px) 80px 52px;
+  grid-template-columns: 40px 48px 28px minmax(0, 1fr) minmax(0, 220px) 80px;
   gap: var(--space-3); align-items: center; padding: 0 12px;
 }
 .track-list__head {
@@ -347,6 +347,8 @@ body {
 .preview-btn.is-playing, .track-row.is-playing .preview-btn {
   border-color: var(--neon-play); color: var(--neon-play); box-shadow: 0 0 12px rgba(255, 79, 216, .6);
 }
+/* Paused partway: a magenta ring with play and no glow; the row keeps its own look. */
+.track-row .preview-btn.is-paused { border-color: var(--neon-play); color: var(--neon-play); }
 
 .dropzone {
   margin-top: 10px; padding: var(--space-4);
