@@ -2,7 +2,7 @@
 
 Welcome to burnarr, a desktop CD burner written in Rust on [GPUI](https://gpui.rs), the UI framework behind the Zed editor. This guide gets you from a fresh machine to a running app, then shows you where things live and how we work.
 
-**Where the project is:** the app opens its main window, styled by the Burnarr design system, but nothing behind it works yet. There's no track list and no burning. Windows is the only supported platform for now; macOS and Linux are the long-term plan.
+**Where the project is:** the MVP works and is released. You can build a project of tracks, save it as a `.burn` file, see how much of a disc it fills, and burn it to an audio CD with CD-Text. Burnarr also has a Windows installer and tells users about updates. Windows is the only supported platform for now; Linux and macOS releases are planned, so keep platform-specific code behind `cfg`.
 
 ## 1. Set up your machine
 
@@ -24,7 +24,16 @@ cd burnarr
 cargo run
 ```
 
-The first build takes a few minutes. You should see a dark denim window with a cyan glowing **BURNARR** wordmark in a custom title bar.
+The first build takes a few minutes. You should see a dark denim window with a cyan glowing **BURNARR** wordmark in a custom title bar, and an empty project waiting for tracks.
+
+You don't need a CD drive to try burning. Debug builds can offer a fake drive, E:, that "writes" a disc in about half a minute:
+
+```powershell
+$env:BURNARR_FAKE_DRIVE = "1"
+cargo run
+```
+
+Debug builds don't check for updates at startup. To see the update prompt, set `BURNARR_FAKE_UPDATE` to a version such as `9.9.9` in the same way.
 
 Before you push, make sure these pass. They're the bar for every change:
 
@@ -40,20 +49,28 @@ To run a single test, pass part of its name: `cargo test -p burnarr-ui stripes_a
 
 ```
 crates/
-  burnarr/        the app: opens windows, will own app state
-  burnarr-ui/     the design system in Rust: tokens, fonts, icons, components
-    build.rs      generates tokens and icons from docs/design/ at build time
-    examples/     specimen.rs, a visual check of text styles
+  burnarr/          the app: windows, dialogs, menus, settings and app state
+  burnarr-project/  the project model: tracks, titles, capacity, the .burn format
+  burnarr-audio/    reads audio files and converts them to CD audio
+  burnarr-burn/     drives and burning: Windows' IMAPI2, CD-Text, the fake drive
+  burnarr-update/   checks GitHub for a newer release
+  burnarr-ui/       the design system in Rust: tokens, fonts, icons, components
 docs/
-  design/         the Burnarr design system (the source of truth for the UI)
-  adr/            architecture decision records: why things are the way they are
-CLAUDE.md         guidance for AI coding agents; also a good quick reference
+  design/           the Burnarr design system (the source of truth for the UI)
+  adr/              architecture decision records: why things are the way they are
+  testing/          the checklist for burning on a real drive
+  releasing.md      versions, the installer and cutting a release
+installer/          the Inno Setup script for the Windows installer
+GLOSSARY.md         what we call things: project, track, disc, drive and so on
+CLAUDE.md           guidance for AI coding agents; also a good quick reference
 ```
 
 Two boundaries matter:
 
-- **`burnarr-ui` knows nothing about discs or burning.** It's only the look and feel.
-- **Burning logic will live in its own crates, which must not depend on GPUI.** That keeps it testable without a window.
+- **`burnarr-ui` knows nothing about tracks, discs or burning.** It's only the look and feel.
+- **The engine crates (`burnarr-project`, `burnarr-audio`, `burnarr-burn` and `burnarr-update`) must not depend on GPUI or `burnarr-ui`.** That keeps them testable without a window. Only the `burnarr` app sees both sides.
+
+Tests don't need a drive, a disc or the network: those sit behind traits with fakes, such as `FakeDrive` and `FakeReleaseSource`.
 
 Read [docs/adr/](docs/adr/) before your first change. It's short, and it explains choices that otherwise look odd. For example, we use GPUI without a component library, and we draw text glow ourselves.
 
@@ -83,8 +100,10 @@ To check that the text styles still match the design, run `cargo run -p burnarr-
 
 - **Issues** are in GitHub Issues on `tanby-dynamics/burnarr`. New issues get the `needs-triage` label. An issue is ready to pick up when it's labelled `ready-for-human` or `ready-for-agent`. [docs/agents/triage-labels.md](docs/agents/triage-labels.md) lists all five triage labels.
 - **Branches and PRs:** never commit to `main` directly. Work on a branch and open a pull request.
+- **Testing on real hardware:** if you change the `imapi` module in `burnarr-burn`, the conversion in `burnarr-audio` or the Burn dialog's phases, run the smoke steps in the [hardware burn checklist](docs/testing/hardware-burn-checklist.md). They need a real drive and blank discs.
+- **Releases:** [docs/releasing.md](docs/releasing.md) covers versions, the installer and publishing.
 - **Decisions:** when you make a choice that is hard to reverse, would surprise a newcomer, and came from a real trade-off, record it as a new ADR in `docs/adr/`. One paragraph is enough.
-- **Vocabulary:** domain terms such as "project", "track" and "disc" will be defined in a `GLOSSARY.md` at the repo root as they're settled. Design terms (ground, panel, well, signal, glow, readout) are defined in the design system README.
+- **Vocabulary:** domain terms such as "project", "track" and "disc" are defined in [GLOSSARY.md](GLOSSARY.md). Use them in code, issues and UI copy, and add new ones as they're settled. Design terms (ground, panel, well, signal, glow, readout) are defined in the design system README.
 - **AI agents:** `CLAUDE.md` and `.claude/skills/` set up AI coding agents. The skills are vendored from `mattpocock/skills` and pinned in `skills-lock.json`, so don't edit them in place; put project guidance in `CLAUDE.md` instead.
 
 ## Getting help
