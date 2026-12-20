@@ -5,11 +5,25 @@
 use std::time::Duration;
 
 use burnarr_preview::PreviewState;
-use burnarr_ui::{PreviewDeck, PreviewLook, Scrubber, Seek};
-use gpui::{ClickEvent, Context, IntoElement};
+use burnarr_ui::{
+    FocusNextControl, FocusPreviousControl, PreviewDeck, PreviewLook, Scrubber, Seek,
+};
+use gpui::{App, ClickEvent, Context, IntoElement, KeyBinding, Window, prelude::*};
 
 use super::MainWindow;
 use super::preview::previewable;
+
+/// How far ← and → on the scrubber move, and how far from the end End goes.
+const SEEK_STEP: Duration = Duration::from_secs(5);
+
+/// Tab and Shift+Tab move between the list and the deck.
+pub fn bind_keys(cx: &mut App) {
+    let window = Some("MainWindow");
+    cx.bind_keys([
+        KeyBinding::new("tab", FocusNextControl, window),
+        KeyBinding::new("shift-tab", FocusPreviousControl, window),
+    ]);
+}
 
 /// What the deck shows.
 #[derive(Clone, Debug, PartialEq)]
@@ -101,32 +115,107 @@ impl MainWindow {
         let scrubber = Scrubber::new("deck-scrubber", "Preview position")
             .fill(state.fill)
             .value(state.elapsed.clone())
+            .focus(&self.scrubber_focus)
             .on_seek(cx.listener(|this, seek: &Seek, _, cx| this.seek_preview(*seek, cx)));
         PreviewDeck::new("deck", label, state.text, scrubber)
             .look(state.look)
+            .focus(&self.deck_focus)
             .disabled(state.disabled)
             .failed(state.failed)
             .readouts(state.elapsed, state.total)
             .on_toggle(cx.listener(|this, _: &ClickEvent, _, cx| this.press_deck(cx)))
     }
 
-    /// The deck's button.
+    /// The deck's button: pauses or resumes the preview, as its row's
+    /// button would. Stopped, it previews the first selected Track that
+    /// can be previewed, or else the first in the list.
     fn press_deck(&mut self, cx: &mut Context<Self>) {
-        let _ = cx;
+        // A preview that has ended but isn't checked yet counts as gone.
+        if let Some(id) = self.previewing.as_ref().map(|p| p.track)
+            && self.preview_look(id) != PreviewLook::Rest
+        {
+            self.toggle_preview(id, cx);
+            return;
+        }
+        let selected = self.selection();
+        let tracks = self.project.tracks();
+        let first = selected
+            .iter()
+            .find_map(|id| tracks.iter().find(|t| t.id() == *id && previewable(t)))
+            .or_else(|| tracks.iter().find(|t| previewable(t)))
+            .map(|t| t.id());
+        if let Some(id) = first {
+            self.toggle_preview(id, cx);
+        }
     }
 
-    /// The scrubber was clicked, dragged or keyed.
+    /// The scrubber was clicked, dragged or keyed: the preview moves there,
+    /// playing or paused as it was. ←/→ step 5 seconds; End goes 5 seconds
+    /// from the end. Nothing while stopped.
     fn seek_preview(&mut self, seek: Seek, cx: &mut Context<Self>) {
-        let _ = (seek, cx);
+        let Some(id) = self.previewing.as_ref().map(|p| p.track) else {
+            return;
+        };
+        if self.preview_look(id) == PreviewLook::Rest {
+            return;
+        }
+        let Some(previewing) = &self.previewing else {
+            return;
+        };
+        let preview = previewing.preview.as_ref();
+        let (position, length) = (preview.position(), preview.length());
+        let to = match seek {
+            Seek::To(fraction) => length.mul_f32(fraction.clamp(0., 1.)),
+            Seek::Back => position.saturating_sub(SEEK_STEP),
+            Seek::Forward => position + SEEK_STEP,
+            Seek::Start => Duration::ZERO,
+            Seek::End => length.saturating_sub(SEEK_STEP),
+        };
+        preview.seek(to);
+        cx.notify();
+    }
+
+    /// Tab and Shift+Tab: the list, then the deck's button and scrubber.
+    pub(super) fn deck_actions(
+        &self,
+        root: gpui::Stateful<gpui::Div>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        root.on_action(
+            cx.listener(|this, _: &FocusNextControl, window, cx| this.cycle_focus(1, window, cx)),
+        )
+        .on_action(cx.listener(|this, _: &FocusPreviousControl, window, cx| {
+            this.cycle_focus(-1, window, cx)
+        }))
+    }
+
+    /// Whether the deck's button or scrubber has the keyboard.
+    pub(super) fn deck_has_focus(&self, window: &Window) -> bool {
+        self.deck_focus.is_focused(window) || self.scrubber_focus.is_focused(window)
+    }
+
+    fn cycle_focus(&mut self, step: isize, window: &mut Window, cx: &mut Context<Self>) {
+        let mut order = vec![self.focus.clone()];
+        if !self.deck_state().disabled {
+            order.push(self.deck_focus.clone());
+        }
+        order.push(self.scrubber_focus.clone());
+        let len = order.len() as isize;
+        let next = match order.iter().position(|h| h.is_focused(window)) {
+            Some(ix) => (ix as isize + step).rem_euclid(len) as usize,
+            None => 0,
+        };
+        window.focus(&order[next], cx);
+        cx.notify();
     }
 }
 
 #[cfg(test)]
 mod tests {
     use burnarr_project::{ReadError, ReadState};
-    use gpui::{Entity, TestAppContext, VisualTestContext};
+    use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext};
 
-    use super::super::preview::tests::{three, tick, with_tracks};
+    use super::super::preview::tests::{look, path, ready, three, tick, with_tracks};
     use super::super::test_support::{click, shown};
     use super::*;
 
@@ -243,6 +332,194 @@ mod tests {
         let playing = deck(&view, cx);
         assert!(!playing.failed);
         assert_eq!(playing.text, "Previewing · 1.wav");
+    }
+
+    #[gpui::test]
+    fn play_starts_the_first_selected_track_that_can_preview(cx: &mut TestAppContext) {
+        let (_view, cx, fake) = with_tracks(
+            cx,
+            vec![
+                ready(180, 2),
+                ReadState::Reading,
+                ready(180, 2),
+                ready(180, 2),
+            ],
+        );
+        // Rows 2 to 4 selected; row 2 is still being read.
+        cx.simulate_keystrokes(
+            "home shift-down shift-down shift-down ctrl-up ctrl-up ctrl-up ctrl-space",
+        );
+        click(cx, "deck-play");
+        assert_eq!(fake.sounding(), [path(3)]);
+    }
+
+    #[gpui::test]
+    fn with_nothing_selected_play_starts_the_first_track_that_can_preview(cx: &mut TestAppContext) {
+        let (view, cx, fake) =
+            with_tracks(cx, vec![ReadState::Reading, ready(180, 2), ready(180, 2)]);
+        view.update(cx, |this, cx| {
+            this.selection.set(Vec::new());
+            cx.notify();
+        });
+        click(cx, "deck-play");
+        assert_eq!(fake.sounding(), [path(2)]);
+    }
+
+    #[gpui::test]
+    fn the_deck_and_the_rows_pause_and_resume_the_same_preview(cx: &mut TestAppContext) {
+        let (view, cx, fake) = three(cx);
+        click(cx, "preview-2");
+        click(cx, "deck-play");
+        assert_eq!(fake.paused(), [path(3)]);
+        assert_eq!(look(&view, cx, 2), PreviewLook::Paused);
+        assert_eq!(deck(&view, cx).look, PreviewLook::Paused);
+
+        click(cx, "preview-2");
+        assert_eq!(deck(&view, cx).look, PreviewLook::Playing);
+        click(cx, "deck-play");
+        click(cx, "deck-play");
+        assert_eq!(fake.sounding(), [path(3)]);
+        assert_eq!(look(&view, cx, 2), PreviewLook::Playing);
+        assert_eq!(fake.asked(), [path(3)], "resumed, never started again");
+    }
+
+    #[gpui::test]
+    fn after_a_track_ends_play_follows_the_stopped_rule(cx: &mut TestAppContext) {
+        let (view, cx, fake) = three(cx);
+        cx.simulate_keystrokes("home");
+        click(cx, "preview-2");
+        fake.advance(Duration::from_secs(180));
+        tick(cx);
+        assert_eq!(
+            deck(&view, cx).text,
+            "Preview stopped · click ▶ on any track"
+        );
+        click(cx, "deck-play");
+        assert_eq!(fake.sounding(), [path(1)], "not the one that ended");
+    }
+
+    #[gpui::test]
+    fn the_off_button_does_nothing(cx: &mut TestAppContext) {
+        let (_view, cx, fake) = with_tracks(cx, vec![ReadState::Reading]);
+        click(cx, "deck-play");
+        assert!(fake.asked().is_empty());
+    }
+
+    /// The point `at` of the way along the scrubber.
+    fn along(cx: &mut VisualTestContext, at: f32) -> gpui::Point<gpui::Pixels> {
+        let bar = cx.debug_bounds("deck-scrubber").expect("the scrubber");
+        gpui::point(bar.origin.x + bar.size.width * at, bar.center().y)
+    }
+
+    #[gpui::test]
+    fn clicking_the_scrubber_jumps_and_keeps_previewing(cx: &mut TestAppContext) {
+        let (view, cx, fake) = three(cx);
+        click(cx, "preview-0");
+        let at = along(cx, 0.25);
+        cx.simulate_click(at, Modifiers::none());
+        cx.run_until_parked();
+        let at = fake.position().unwrap().as_secs_f32();
+        assert!((at - 45.).abs() < 1., "at {at}s");
+        assert_eq!(fake.sounding(), [path(1)]);
+        assert_eq!(deck(&view, cx).elapsed, mm_ss(fake.position().unwrap()));
+    }
+
+    #[gpui::test]
+    fn dragging_the_scrubber_moves_live_and_pausing_survives_it(cx: &mut TestAppContext) {
+        let (_view, cx, fake) = three(cx);
+        click(cx, "preview-0");
+        click(cx, "preview-0");
+        let (start, middle, end) = (along(cx, 0.25), along(cx, 0.5), along(cx, 0.75));
+        cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(middle, MouseButton::Left, Modifiers::none());
+        let at = fake.position().unwrap().as_secs_f32();
+        assert!((at - 90.).abs() < 1., "live, at {at}s");
+        cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+        // Moving after letting go doesn't seek.
+        cx.simulate_mouse_move(start, None, Modifiers::none());
+        let at = fake.position().unwrap().as_secs_f32();
+        assert!((at - 135.).abs() < 1., "at {at}s");
+        assert_eq!(fake.paused(), [path(1)], "still paused");
+    }
+
+    #[gpui::test]
+    fn the_keys_seek_while_the_scrubber_has_focus(cx: &mut TestAppContext) {
+        let (view, cx, fake) = three(cx);
+        click(cx, "preview-1");
+        fake.advance(Duration::from_secs(60));
+        // Tab goes from the list to the deck's button, then the scrubber.
+        cx.simulate_keystrokes("tab");
+        assert!(focused(&view, cx, |this| &this.deck_focus));
+        cx.simulate_keystrokes("tab");
+        assert!(focused(&view, cx, |this| &this.scrubber_focus));
+
+        cx.simulate_keystrokes("right");
+        assert_eq!(fake.position(), Some(Duration::from_secs(65)));
+        cx.simulate_keystrokes("left left");
+        assert_eq!(fake.position(), Some(Duration::from_secs(55)));
+        cx.simulate_keystrokes("end");
+        assert_eq!(
+            fake.position(),
+            Some(Duration::from_secs(175)),
+            "near the end"
+        );
+        cx.simulate_keystrokes("home");
+        assert_eq!(fake.position(), Some(Duration::ZERO));
+        assert_eq!(fake.sounding(), [path(2)]);
+        assert_eq!(selected_rows(&view, cx), 3, "the keys never reach the list");
+    }
+
+    #[gpui::test]
+    fn space_and_enter_press_the_focused_deck_button(cx: &mut TestAppContext) {
+        let (view, cx, fake) = three(cx);
+        cx.simulate_keystrokes("end tab");
+        assert!(focused(&view, cx, |this| &this.deck_focus));
+        press(cx, "space");
+        assert_eq!(fake.sounding(), [path(3)], "the deck's, not the list's");
+        press(cx, "enter");
+        assert_eq!(fake.paused(), [path(3)]);
+        assert!(!shown(cx, "track-details-dialog"));
+        cx.simulate_keystrokes("shift-tab");
+        assert!(focused(&view, cx, |this| &this.focus));
+        cx.simulate_keystrokes("home space");
+        assert_eq!(
+            fake.sounding(),
+            [path(1)],
+            "back on the list, Space is the row's"
+        );
+    }
+
+    #[gpui::test]
+    fn the_scrubber_does_nothing_while_stopped(cx: &mut TestAppContext) {
+        let (view, cx, fake) = three(cx);
+        let at = along(cx, 0.5);
+        cx.simulate_click(at, Modifiers::none());
+        cx.run_until_parked();
+        assert!(fake.asked().is_empty());
+        assert_eq!(deck(&view, cx).elapsed, "00:00");
+    }
+
+    /// A key down and up: a focused control clicks on the key's release.
+    fn press(cx: &mut VisualTestContext, key: &'static str) {
+        cx.simulate_keystrokes(key);
+        cx.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse(key).unwrap(),
+        });
+        cx.run_until_parked();
+    }
+
+    fn focused(
+        view: &Entity<MainWindow>,
+        cx: &mut VisualTestContext,
+        handle: impl Fn(&MainWindow) -> &gpui::FocusHandle,
+    ) -> bool {
+        let handle = view.read_with(cx, |this, _| handle(this).clone());
+        cx.update(|window, _| handle.is_focused(window))
+    }
+
+    fn selected_rows(view: &Entity<MainWindow>, cx: &mut VisualTestContext) -> usize {
+        view.read_with(cx, |this, _| this.selection().len())
     }
 
     #[gpui::test]

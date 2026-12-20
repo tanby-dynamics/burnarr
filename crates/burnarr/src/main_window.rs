@@ -85,6 +85,7 @@ pub fn bind_keys(cx: &mut App) {
     track_details::bind_keys(cx);
     menus::bind_keys(cx);
     preview::bind_keys(cx);
+    deck::bind_keys(cx);
 }
 
 /// A binding whose `secondary-` modifier is Ctrl on Windows and Linux and
@@ -166,6 +167,9 @@ pub struct MainWindow {
     /// Why the last preview couldn't start or stopped, for the deck, until
     /// the next preview starts.
     preview_failure: Option<SharedString>,
+    /// The deck's button and scrubber, in the Tab order after the list.
+    deck_focus: FocusHandle,
+    scrubber_focus: FocusHandle,
     /// The About dialog, while it's open.
     about: Option<Entity<crate::about::AboutDialog>>,
     /// The user's Settings, read at startup.
@@ -226,6 +230,8 @@ impl MainWindow {
             previewing: None,
             preview_serial: 0,
             preview_failure: None,
+            deck_focus: cx.focus_handle(),
+            scrubber_focus: cx.focus_handle(),
             about: None,
             settings: crate::settings::Settings::load(&settings_io),
             settings_io,
@@ -665,6 +671,7 @@ impl Render for MainWindow {
         let root = self.project_actions(root, cx);
         let root = self.menu_actions(root, cx);
         let root = self.preview_actions(root, cx);
+        let root = self.deck_actions(root, cx);
         let frame = WindowFrame::new()
             .version(self.title_bar_version(window, cx))
             .document(self.document_name())

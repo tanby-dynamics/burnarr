@@ -213,11 +213,14 @@ impl MainWindow {
         .on_action(
             cx.listener(|this, _: &OpenProperties, window, cx| this.open_properties(window, cx)),
         )
-        .on_action(
-            cx.listener(|this, _: &OpenTrackDetails, window, cx| {
-                this.open_track_details(window, cx)
-            }),
-        )
+        .on_action(cx.listener(|this, _: &OpenTrackDetails, window, cx| {
+            // On the deck's button Enter presses it.
+            if this.deck_has_focus(window) {
+                cx.propagate();
+                return;
+            }
+            this.open_track_details(window, cx)
+        }))
     }
 }
 

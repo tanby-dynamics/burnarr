@@ -221,7 +221,12 @@ impl MainWindow {
         root: gpui::Stateful<gpui::Div>,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
-        root.on_action(cx.listener(|this, _: &PreviewFocused, _, cx| {
+        root.on_action(cx.listener(|this, _: &PreviewFocused, window, cx| {
+            // On the deck's button Space presses it.
+            if this.deck_has_focus(window) {
+                cx.propagate();
+                return;
+            }
             if let Some(id) = this.selection.focus() {
                 this.toggle_preview(id, cx);
             }
