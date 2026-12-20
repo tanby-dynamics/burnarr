@@ -772,14 +772,16 @@ fn drop_catcher(cx: &mut Context<MainWindow>) -> impl IntoElement {
 }
 
 impl MainWindow {
-    /// `.footerbar`: the capacity meter, whose label shows the gap mode and
-    /// opens Project properties, and at the right end the Burn button with
-    /// the reason it's off written beside it.
+    /// `.footerbar`, on one line: the preview deck, which takes the space
+    /// left; the capacity meter, whose label shows the gap mode and opens
+    /// Project properties; and at the right end the Burn button with the
+    /// reason it's off written beside it. As the window narrows the deck's
+    /// title cuts off first; once the deck is as narrow as it goes, the
+    /// meter's label and Burn's reason give way.
     fn footer(&self, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .flex()
             .flex_none()
-            .flex_wrap()
             .items_center()
             .gap(space::S6)
             .px(px(28.))
@@ -787,7 +789,9 @@ impl MainWindow {
             .bg(color::DENIM_900)
             .border_t_1()
             .border_color(color::DENIM_500)
-            .child(div().flex_1().min_w_0().child(self.deck(cx)))
+            // Grows from nothing into the space left, but never narrower
+            // than its button, readouts and 120px scrubber.
+            .child(div().flex_1().child(self.deck(cx)))
             .child(capacity_meter(
                 self.project.tracks().len(),
                 self.project.gap_mode(),
@@ -804,7 +808,6 @@ fn burn(reason: Option<BurnBlocked>, cx: &mut Context<MainWindow>) -> impl IntoE
     let reason: Option<SharedString> = reason.map(|r| r.to_string().into());
     div()
         .flex()
-        .flex_none()
         .items_center()
         .gap(space::S3)
         .ml_auto()
@@ -814,13 +817,23 @@ fn burn(reason: Option<BurnBlocked>, cx: &mut Context<MainWindow>) -> impl IntoE
                     .apply(div())
                     .debug_selector(|| "burn-reason".into())
                     .text_color(color::NEON_WARN)
+                    // Wraps onto more lines in a narrow window.
+                    .min_w(px(100.))
                     .max_w(px(240.))
                     .child(reason),
             )
         })
-        .child(BurnButton::new("burn").disabled_because(reason).on_click(
-            cx.listener(|this, _: &ClickEvent, window, cx| this.open_burn_dialog(window, cx)),
-        ))
+        .child(
+            div()
+                .flex_none()
+                .child(
+                    BurnButton::new("burn")
+                        .disabled_because(reason)
+                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.open_burn_dialog(window, cx)
+                        })),
+                ),
+        )
 }
 
 /// The capacity meter with its label and "used / 80:00" readout. The label
@@ -846,6 +859,8 @@ fn capacity_meter(
     let label = div()
         .id("capacity-label")
         .debug_selector(|| "capacity-label".into())
+        .min_w_0()
+        .overflow_hidden()
         .cursor_pointer()
         .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.open_properties(window, cx)))
         .child(
@@ -870,8 +885,8 @@ fn capacity_meter(
         .flex()
         .flex_col()
         .gap(px(6.))
-        .flex_grow(1.)
-        .flex_basis(px(280.))
+        // As wide as its label and readout; in a narrow window the label
+        // is cut short, never the readout.
         .min_w_0()
         .child(
             div()
@@ -880,7 +895,7 @@ fn capacity_meter(
                 .justify_between()
                 .gap(space::S3)
                 .child(label)
-                .child(readout),
+                .child(div().flex_none().child(readout)),
         )
         .child(Meter::new(capacity.fill(), state).tick(Capacity::TICK))
 }

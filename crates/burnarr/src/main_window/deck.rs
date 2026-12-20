@@ -490,6 +490,64 @@ mod tests {
         );
     }
 
+    /// Checks the footer's order, left to right, and that the deck's title
+    /// cuts off before the scrubber gets narrower than 120px.
+    fn check_footer(cx: &mut VisualTestContext, burn_reason: bool) {
+        cx.run_until_parked();
+        let bounds = |cx: &mut VisualTestContext, name: &'static str| {
+            cx.debug_bounds(name).unwrap_or_else(|| panic!("no {name}"))
+        };
+        let play = bounds(cx, "deck-play");
+        let scrubber = bounds(cx, "deck-scrubber");
+        let meter = bounds(cx, "capacity-label");
+        let burn = bounds(cx, "burn");
+        assert!(scrubber.size.width >= gpui::px(120.), "{scrubber:?}");
+        assert!(play.right() < scrubber.left());
+        assert!(scrubber.right() < meter.left(), "{scrubber:?} {meter:?}");
+        if burn_reason {
+            let reason = bounds(cx, "burn-reason");
+            assert!(meter.right() < reason.left(), "{meter:?} {reason:?}");
+            assert!(reason.right() < burn.left());
+        } else {
+            assert!(meter.right() < burn.left());
+        }
+        let window = cx.update(|window, _| window.viewport_size());
+        assert!(burn.right() <= window.width, "{burn:?} in {window:?}");
+        // All on one line.
+        assert!((play.center().y - burn.center().y).abs() < gpui::px(4.));
+    }
+
+    #[gpui::test]
+    fn at_the_narrowest_window_the_footer_keeps_one_line(cx: &mut TestAppContext) {
+        let (view, cx, _fake) = three(cx);
+        view.update(cx, |this, cx| {
+            this.project.set_album_title(
+                burnarr_project::AlbumTitle::parse("A long album title for the deck").unwrap(),
+            );
+            let id = this.order()[0];
+            this.project.set_track_title(
+                id,
+                burnarr_project::TrackTitle::parse(
+                    "An extremely long track title that will never fit in the deck",
+                )
+                .unwrap(),
+            );
+            cx.notify();
+        });
+        click(cx, "preview-0");
+        cx.simulate_resize(gpui::size(gpui::px(960.), gpui::px(700.)));
+        check_footer(cx, false);
+        cx.simulate_resize(gpui::size(gpui::px(1600.), gpui::px(900.)));
+        check_footer(cx, false);
+    }
+
+    #[gpui::test]
+    fn at_the_narrowest_window_burns_reason_still_fits(cx: &mut TestAppContext) {
+        let (_view, cx, _fake) = with_tracks(cx, vec![ready(180, 2), ReadState::Reading]);
+        cx.simulate_resize(gpui::size(gpui::px(960.), gpui::px(700.)));
+        check_footer(cx, true);
+    }
+
     #[gpui::test]
     fn the_scrubber_does_nothing_while_stopped(cx: &mut TestAppContext) {
         let (view, cx, fake) = three(cx);

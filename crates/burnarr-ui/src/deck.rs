@@ -176,7 +176,10 @@ impl RenderOnce for PreviewDeck {
         let line = DECK_TEXT
             .apply(div())
             .debug_selector(move || text_selector)
-            .min_w_0()
+            // Adds nothing to the deck's narrowest width, so the title is
+            // what cuts off: as wide as the column, never wider.
+            .w_0()
+            .min_w_full()
             .overflow_hidden()
             .whitespace_nowrap()
             .text_ellipsis()
