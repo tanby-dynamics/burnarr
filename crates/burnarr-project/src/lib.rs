@@ -328,8 +328,7 @@ pub enum Direction {
     Down,
 }
 
-/// Why Move up or Move down is unavailable. Displays as the reason shown
-/// beside the disabled control.
+/// Why Move up or Move down is unavailable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MoveBlocked {
     NothingSelected,
@@ -337,13 +336,14 @@ pub enum MoveBlocked {
     AtBottom,
 }
 
-impl std::fmt::Display for MoveBlocked {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::NothingSelected => "Select tracks to move",
-            Self::AtTop => "Already at the top",
-            Self::AtBottom => "Already at the bottom",
-        })
+impl MoveBlocked {
+    /// The reason written beside the disabled control. At either end of the
+    /// list there is none: the list itself shows why.
+    pub fn reason(self) -> Option<&'static str> {
+        match self {
+            Self::NothingSelected => Some("Select tracks to move"),
+            Self::AtTop | Self::AtBottom => None,
+        }
     }
 }
 
@@ -902,13 +902,13 @@ mod tests {
     }
 
     #[test]
-    fn move_blocked_reasons_read_as_the_spec_words_them() {
+    fn only_a_move_with_nothing_selected_has_a_written_reason() {
         assert_eq!(
-            MoveBlocked::NothingSelected.to_string(),
-            "Select tracks to move"
+            MoveBlocked::NothingSelected.reason(),
+            Some("Select tracks to move")
         );
-        assert_eq!(MoveBlocked::AtTop.to_string(), "Already at the top");
-        assert_eq!(MoveBlocked::AtBottom.to_string(), "Already at the bottom");
+        assert_eq!(MoveBlocked::AtTop.reason(), None);
+        assert_eq!(MoveBlocked::AtBottom.reason(), None);
     }
 
     fn read_as(state: ReadState) -> Track {

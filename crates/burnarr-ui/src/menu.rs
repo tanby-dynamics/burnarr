@@ -69,7 +69,8 @@ pub struct MenuItem {
     label: SharedString,
     action: Box<dyn Action>,
     shortcut: Option<SharedString>,
-    disabled: Option<SharedString>,
+    disabled: bool,
+    disabled_reason: Option<SharedString>,
     danger: bool,
 }
 
@@ -79,7 +80,8 @@ impl Clone for MenuItem {
             label: self.label.clone(),
             action: self.action.boxed_clone(),
             shortcut: self.shortcut.clone(),
-            disabled: self.disabled.clone(),
+            disabled: self.disabled,
+            disabled_reason: self.disabled_reason.clone(),
             danger: self.danger,
         }
     }
@@ -92,7 +94,8 @@ impl MenuItem {
             label: label.into(),
             action: Box::new(action),
             shortcut: None,
-            disabled: None,
+            disabled: false,
+            disabled_reason: None,
             danger: false,
         }
     }
@@ -106,7 +109,15 @@ impl MenuItem {
     /// Off, with `reason` written under it in small yellow text (design
     /// rule 8). `None` leaves the item on.
     pub fn disabled_because(mut self, reason: Option<impl Into<SharedString>>) -> Self {
-        self.disabled = reason.map(Into::into);
+        self.disabled_reason = reason.map(Into::into);
+        self.disabled = self.disabled_reason.is_some();
+        self
+    }
+
+    /// Off with nothing written under it, for when the reason is plain to
+    /// see. Otherwise use [`Self::disabled_because`].
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
         self
     }
 
@@ -124,9 +135,13 @@ impl MenuItem {
         self.shortcut.as_ref()
     }
 
-    /// Why the item is off, if it is.
+    pub fn is_disabled(&self) -> bool {
+        self.disabled
+    }
+
+    /// The reason written under the item while it's off, if it has one.
     pub fn disabled_reason(&self) -> Option<&SharedString> {
-        self.disabled.as_ref()
+        self.disabled_reason.as_ref()
     }
 
     pub fn is_danger(&self) -> bool {
@@ -353,7 +368,7 @@ impl MenuState {
         let Some(MenuEntry::Item(item)) = self.entries().get(ix) else {
             return;
         };
-        if item.disabled.is_some() {
+        if item.disabled {
             return;
         }
         let action = item.action.boxed_clone();
@@ -440,14 +455,15 @@ fn menu_list(
 }
 
 /// `.menu__item`: the label, the shortcut right-aligned as a readout and,
-/// when the item is off, the reason under it in small yellow text.
+/// when the item is off for a written reason, that reason under it in small
+/// yellow text.
 fn menu_item(
     state: &Entity<MenuState>,
     ix: usize,
     item: &MenuItem,
     highlighted: bool,
 ) -> AnyElement {
-    let off = item.disabled.is_some();
+    let off = item.disabled;
     let label_color = match (off, item.danger, highlighted) {
         (true, _, _) => color::TEXT_DIM,
         (false, true, _) => color::NEON_ERROR,
@@ -461,7 +477,7 @@ fn menu_item(
         .debug_selector(move || format!("menu-item-{label}"))
         .role(Role::MenuItem)
         .aria_label(item.label.clone())
-        .when_some(item.disabled.clone(), |el, reason| {
+        .when_some(item.disabled_reason.clone(), |el, reason| {
             el.aria_description(reason)
         })
         .when_some(item.shortcut.clone(), |el, keys| el.aria_keyshortcuts(keys))
@@ -509,7 +525,7 @@ fn menu_item(
                     )
                 }),
         )
-        .when_some(item.disabled.clone(), |el, reason| {
+        .when_some(item.disabled_reason.clone(), |el, reason| {
             let label = item.label.clone();
             el.child(
                 typography::SMALL

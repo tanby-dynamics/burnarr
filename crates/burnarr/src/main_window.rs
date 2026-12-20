@@ -235,20 +235,12 @@ impl MainWindow {
         self.project.tracks().iter().map(Track::id).collect()
     }
 
-    /// Why Move up or Move down is off, shown beside the toolbar: one
-    /// reason, or both directions' joined with " · ".
-    fn move_reason(&self) -> Option<SharedString> {
-        let selected = self.selection();
-        let up = self.project.move_blocked(&selected, Direction::Up);
-        let down = self.project.move_blocked(&selected, Direction::Down);
-        match (up, down) {
-            (Some(MoveBlocked::NothingSelected), _) => {
-                Some(MoveBlocked::NothingSelected.to_string().into())
-            }
-            (Some(up), Some(down)) => Some(format!("{up} · {down}").into()),
-            (Some(only), None) | (None, Some(only)) => Some(only.to_string().into()),
-            (None, None) => None,
-        }
+    /// The reason written beside the toolbar while moving is off: only with
+    /// nothing selected, which is the same for both directions.
+    fn move_reason(&self) -> Option<&'static str> {
+        self.project
+            .move_blocked(&self.selection(), Direction::Up)
+            .and_then(MoveBlocked::reason)
     }
 
     /// Move up, Move down, Alt+↑ and Alt+↓. The selection follows the
@@ -954,8 +946,8 @@ impl MainWindow {
             )
     }
 
-    /// Move up, Move down and Remove, with the reason a move is off written
-    /// beside them (design rule 8).
+    /// Move up, Move down and Remove, with "Select tracks to move" beside
+    /// them when nothing is selected (design rule 8).
     fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let selected = self.selection();
         let blocked = |direction| self.project.move_blocked(&selected, direction).is_some();
@@ -1750,7 +1742,7 @@ mod tests {
     }
 
     fn reason(view: &gpui::Entity<MainWindow>, cx: &mut VisualTestContext) -> Option<String> {
-        view.read_with(cx, |this, _| this.move_reason().map(|r| r.to_string()))
+        view.read_with(cx, |this, _| this.move_reason().map(str::to_owned))
     }
 
     #[gpui::test]
@@ -1790,10 +1782,10 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_toolbar_moves_and_says_why_a_move_is_off(cx: &mut TestAppContext) {
+    fn the_toolbar_moves_and_asks_for_a_selection(cx: &mut TestAppContext) {
         let (view, cx) = with_tracks(cx, 3);
         click_row(cx, 0, Modifiers::none());
-        assert_eq!(reason(&view, cx).as_deref(), Some("Already at the top"));
+        assert_eq!(reason(&view, cx), None, "the edge needs no words");
 
         click(cx, "move-up");
         assert_eq!(
@@ -1806,12 +1798,11 @@ mod tests {
         assert_eq!(reason(&view, cx), None);
 
         cx.simulate_keystrokes("ctrl-a");
-        assert_eq!(
-            reason(&view, cx).as_deref(),
-            Some("Already at the top · Already at the bottom")
-        );
+        assert_eq!(reason(&view, cx), None);
         click_row(cx, 2, Modifiers::none());
-        assert_eq!(reason(&view, cx).as_deref(), Some("Already at the bottom"));
+        assert_eq!(reason(&view, cx), None);
+        click(cx, "move-down");
+        assert_eq!(order(&view, cx), [2, 1, 3]);
         click_row(cx, 2, Modifiers::control());
         assert_eq!(reason(&view, cx).as_deref(), Some("Select tracks to move"));
     }
