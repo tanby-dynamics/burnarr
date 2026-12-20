@@ -14,6 +14,7 @@ gpui = "0.3.0"
 gpui_platform = "0.3.0"
 burnarr-audio = { path = "crates/burnarr-audio" }
 burnarr-burn = { path = "crates/burnarr-burn" }
+burnarr-preview = { path = "crates/burnarr-preview" }
 burnarr-project = { path = "crates/burnarr-project" }
 burnarr-ui = { path = "crates/burnarr-ui" }
 burnarr-update = { path = "crates/burnarr-update" }
