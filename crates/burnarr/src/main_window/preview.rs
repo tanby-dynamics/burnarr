@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use burnarr_preview::{Preview, PreviewError, PreviewState, Previewer};
 use burnarr_project::{ReadState, Track, TrackId};
-use burnarr_ui::{Alert, PreviewLook};
-use gpui::{App, ClickEvent, Context, IntoElement, KeyBinding, actions, div, prelude::*};
+use burnarr_ui::PreviewLook;
+use gpui::{App, Context, KeyBinding, actions, prelude::*};
 
 use super::MainWindow;
 
@@ -43,8 +43,8 @@ pub(super) fn previewer() -> Arc<dyn Previewer> {
 
 /// The Track previewing now.
 pub(super) struct Previewing {
-    track: TrackId,
-    preview: Box<dyn Preview>,
+    pub(super) track: TrackId,
+    pub(super) preview: Box<dyn Preview>,
     /// Tells this preview's checks from an earlier one's.
     serial: u64,
 }
@@ -64,7 +64,7 @@ pub(super) fn preview_label(title: &str, look: PreviewLook) -> String {
     }
 }
 
-/// What the alert says when a preview couldn't start or stopped.
+/// What the deck says when a preview couldn't start or stopped.
 fn failure_text(error: PreviewError, title: &str) -> String {
     let why = match error {
         PreviewError::NoOutput => "no audio output found".to_owned(),
@@ -169,7 +169,12 @@ impl MainWindow {
             return false;
         };
         match previewing.preview.state() {
-            PreviewState::Playing | PreviewState::Paused => return true,
+            // A playing preview's readouts move: redraw them.
+            PreviewState::Playing => {
+                cx.notify();
+                return true;
+            }
+            PreviewState::Paused => return true,
             PreviewState::Ended => {}
             PreviewState::Failed(error) => {
                 let title = self
@@ -227,28 +232,10 @@ impl MainWindow {
             }
         }))
     }
-
-    /// Why the last preview couldn't start or stopped, until it's
-    /// dismissed or the next preview starts.
-    pub(super) fn preview_alert(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
-        let text = self.preview_failure.clone()?;
-        Some(
-            div()
-                .debug_selector(|| "preview-alert".into())
-                .flex_none()
-                .child(Alert::error(text).on_dismiss(
-                    "dismiss-preview",
-                    cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.preview_failure = None;
-                        cx.notify();
-                    }),
-                )),
-        )
-    }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::path::PathBuf;
     use std::rc::Rc;
 
@@ -265,7 +252,7 @@ mod tests {
 
     const MINUTE: Duration = Duration::from_secs(60);
 
-    fn ready(seconds: u64, channels: u16) -> ReadState {
+    pub(in crate::main_window) fn ready(seconds: u64, channels: u16) -> ReadState {
         ReadState::Ready(TrackInfo {
             title: None,
             artist: None,
@@ -276,7 +263,7 @@ mod tests {
 
     /// Opens the window previewing through a fake, with one track per
     /// state, "1.wav", "2.wav" and so on, all selected.
-    fn with_tracks(
+    pub(in crate::main_window) fn with_tracks(
         cx: &mut TestAppContext,
         states: Vec<ReadState>,
     ) -> (Entity<MainWindow>, &mut VisualTestContext, FakePreviewer) {
@@ -312,23 +299,27 @@ mod tests {
         (view, cx, fake)
     }
 
-    fn three(
+    pub(in crate::main_window) fn three(
         cx: &mut TestAppContext,
     ) -> (Entity<MainWindow>, &mut VisualTestContext, FakePreviewer) {
         with_tracks(cx, vec![ready(180, 2), ready(180, 2), ready(180, 2)])
     }
 
-    fn path(n: usize) -> PathBuf {
+    pub(in crate::main_window) fn path(n: usize) -> PathBuf {
         PathBuf::from(format!("D:/{n}.wav"))
     }
 
     /// Lets the window check on its preview.
-    fn tick(cx: &mut VisualTestContext) {
+    pub(in crate::main_window) fn tick(cx: &mut VisualTestContext) {
         cx.executor().advance_clock(POLL_EVERY * 2);
         cx.run_until_parked();
     }
 
-    fn look(view: &Entity<MainWindow>, cx: &mut VisualTestContext, ix: usize) -> PreviewLook {
+    pub(in crate::main_window) fn look(
+        view: &Entity<MainWindow>,
+        cx: &mut VisualTestContext,
+        ix: usize,
+    ) -> PreviewLook {
         view.read_with(cx, |this, _| this.preview_look(this.order()[ix]))
     }
 
@@ -352,7 +343,8 @@ mod tests {
         })
     }
 
-    fn alert(view: &Entity<MainWindow>, cx: &mut VisualTestContext) -> Option<String> {
+    /// Why the last preview couldn't start or stopped, as the deck says.
+    fn failure(view: &Entity<MainWindow>, cx: &mut VisualTestContext) -> Option<String> {
         view.read_with(cx, |this, _| {
             this.preview_failure.as_ref().map(|t| t.to_string())
         })
@@ -436,7 +428,7 @@ mod tests {
         assert!(view.read_with(cx, |this, _| this.previewing.is_none()));
         assert!(fake.sounding().is_empty());
         assert_eq!(fake.asked(), [path(1)], "the next track doesn't start");
-        assert_eq!(alert(&view, cx), None);
+        assert_eq!(failure(&view, cx), None);
     }
 
     #[gpui::test]
@@ -719,16 +711,19 @@ mod tests {
         assert!(fake.sounding().is_empty());
         assert_eq!(look(&view, cx, 0), PreviewLook::Rest);
         assert_eq!(
-            alert(&view, cx).as_deref(),
+            failure(&view, cx).as_deref(),
             Some("Can't preview · no audio output found")
         );
-        assert!(shown(cx, "preview-alert"));
+        assert!(shown(
+            cx,
+            "deck-text: Can't preview · no audio output found"
+        ));
         assert!(!shown(cx, "problem-alert"), "no error row");
 
         fake.accept();
         click(cx, "preview-1");
         assert_eq!(fake.sounding(), [path(2)]);
-        assert!(!shown(cx, "preview-alert"));
+        assert_eq!(failure(&view, cx), None);
     }
 
     #[gpui::test]
@@ -740,7 +735,7 @@ mod tests {
         assert!(view.read_with(cx, |this, _| this.previewing.is_none()));
         assert_eq!(look(&view, cx, 1), PreviewLook::Rest);
         assert_eq!(
-            alert(&view, cx).as_deref(),
+            failure(&view, cx).as_deref(),
             Some("Can't preview · 2.wav stopped partway through")
         );
         assert!(!shown(cx, "problem-alert"), "the row isn't an error row");
@@ -748,17 +743,15 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_output_going_away_stops_the_preview_and_the_alert_dismisses(cx: &mut TestAppContext) {
+    fn the_output_going_away_stops_the_preview_and_says_so(cx: &mut TestAppContext) {
         let (view, cx, fake) = three(cx);
         click(cx, "preview-0");
         fake.fail(PreviewError::OutputLost);
         tick(cx);
         assert_eq!(
-            alert(&view, cx).as_deref(),
+            failure(&view, cx).as_deref(),
             Some("Can't preview · the audio output went away")
         );
-        click(cx, "dismiss-preview");
-        assert!(!shown(cx, "preview-alert"));
     }
 
     fn prompting_none(cx: &mut VisualTestContext) -> bool {

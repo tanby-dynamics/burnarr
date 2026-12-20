@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 mod burn;
+mod deck;
 mod menus;
 mod preview;
 mod project_file;
@@ -162,7 +163,7 @@ pub struct MainWindow {
     previewing: Option<preview::Previewing>,
     /// Counts the previews started, so a finished one's checks stop.
     preview_serial: u64,
-    /// Why the last preview couldn't start or stopped, until dismissed or
+    /// Why the last preview couldn't start or stopped, for the deck, until
     /// the next preview starts.
     preview_failure: Option<SharedString>,
     /// The About dialog, while it's open.
@@ -705,10 +706,6 @@ impl Render for MainWindow {
                                             .child(Alert::error(text)),
                                     )
                                 })
-                                // Then why the last preview couldn't start
-                                // or stopped, until dismissed or the next
-                                // preview starts.
-                                .children(self.preview_alert(cx))
                                 // Then a burn the last run was cut off in.
                                 .children(self.interrupted_alert(cx))
                                 // Then the last add's skipped files, which can
@@ -783,6 +780,7 @@ impl MainWindow {
             .bg(color::DENIM_900)
             .border_t_1()
             .border_color(color::DENIM_500)
+            .child(div().flex_1().min_w_0().child(self.deck(cx)))
             .child(capacity_meter(
                 self.project.tracks().len(),
                 self.project.gap_mode(),
