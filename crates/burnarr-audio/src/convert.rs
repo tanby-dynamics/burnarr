@@ -8,13 +8,12 @@
 
 use std::path::Path;
 
-use symphonia::core::codecs::audio::well_known::CODEC_ID_MP3;
-use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
-use symphonia::core::formats::{FormatReader, TrackType};
+use symphonia::core::codecs::audio::AudioDecoder;
+use symphonia::core::formats::FormatReader;
 
 use crate::dither::Dither;
 use crate::resample::Resample;
-use crate::{ProbeError, open_format};
+use crate::{Opened, ProbeError, open_decoder};
 
 /// The CD's sample rate.
 pub(crate) const CD_RATE: u32 = 44_100;
@@ -68,35 +67,20 @@ impl CdAudio {
     /// Opens a source for decoding. Blocks on file I/O: call it off the UI
     /// thread.
     pub fn open(path: &Path) -> Result<Self, ConvertError> {
-        let format = open_format(path)?;
-        let track = format
-            .default_track(TrackType::Audio)
-            .ok_or(ConvertError::Unreadable)?;
-        let params = track
-            .codec_params
-            .as_ref()
-            .and_then(|params| params.audio())
-            .ok_or(ConvertError::Unreadable)?;
-        let rate = params.sample_rate.ok_or(ConvertError::Unreadable)?;
-        let channels = params
-            .channels
-            .as_ref()
-            .map(|c| c.count())
-            .ok_or(ConvertError::Unreadable)?;
-        match channels {
-            1 | 2 => {}
-            0 => return Err(ConvertError::Unreadable),
-            _ => return Err(ConvertError::TooManyChannels),
+        let Opened {
+            format,
+            decoder,
+            track_id,
+            rate,
+            channels,
+            bits_per_sample,
+            ..
+        } = open_decoder(path)?;
+        let channels = channels.count();
+        if channels > 2 {
+            return Err(ConvertError::TooManyChannels);
         }
-        // Without a LAME tag, Symphonia trims an MP3 to a length estimated
-        // from its first frames (Symphonia#638). `probe` counts every frame,
-        // so decode them all, untrimmed, to match.
-        let headerless_mp3 = params.codec == CODEC_ID_MP3 && track.delay.is_none();
-        let options = AudioDecoderOptions::default().gapless(!headerless_mp3);
-        let decoder = symphonia::default::get_codecs()
-            .make_audio_decoder(params, &options)
-            .map_err(|_| ConvertError::Unreadable)?;
-        let route = if rate == CD_RATE && params.bits_per_sample == Some(16) {
+        let route = if rate == CD_RATE && bits_per_sample == Some(16) {
             Route::Exact {
                 samples: Vec::new(),
             }
@@ -111,7 +95,6 @@ impl CdAudio {
                 dither: Dither::new(),
             }
         };
-        let track_id = track.id;
         Ok(Self {
             format,
             decoder,
