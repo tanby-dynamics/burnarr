@@ -1,8 +1,8 @@
 //! The menu bar (File, Edit, Disc, Help) and the track context menu. Each
 //! item dispatches the same action as its shortcut, and an item that's off
-//! says why in the menu.
+//! says why in the menu, unless the list already shows it.
 
-use burnarr_project::{Direction, TrackId};
+use burnarr_project::{Direction, MoveBlocked, TrackId};
 use burnarr_ui::{ContextMenu, FocusMenuBar, Menu, MenuBar, MenuItem, OpenMenu};
 use gpui::{App, Context, Focusable, KeyBinding, Pixels, Point, Window, actions, prelude::*};
 
@@ -111,10 +111,10 @@ impl MainWindow {
     /// apart: the end of the Edit menu and the whole track context menu.
     pub(super) fn track_items(&self, menu: Menu) -> Menu {
         let selected = self.selection();
-        let blocked = |direction| {
-            self.project
-                .move_blocked(&selected, direction)
-                .map(|reason| reason.to_string())
+        let move_item = |item: MenuItem, direction| {
+            let blocked = self.project.move_blocked(&selected, direction);
+            item.disabled_because(blocked.and_then(MoveBlocked::reason))
+                .disabled(blocked.is_some())
         };
         let details = self.project.details_blocked(&selected);
         menu.item(
@@ -123,16 +123,14 @@ impl MainWindow {
                 .disabled_because(details.map(|reason| reason.to_string())),
         )
         .separator()
-        .item(
-            MenuItem::new("Move up", MoveUp)
-                .shortcut("ALT+↑")
-                .disabled_because(blocked(Direction::Up)),
-        )
-        .item(
-            MenuItem::new("Move down", MoveDown)
-                .shortcut("ALT+↓")
-                .disabled_because(blocked(Direction::Down)),
-        )
+        .item(move_item(
+            MenuItem::new("Move up", MoveUp).shortcut("ALT+↑"),
+            Direction::Up,
+        ))
+        .item(move_item(
+            MenuItem::new("Move down", MoveDown).shortcut("ALT+↓"),
+            Direction::Down,
+        ))
         .separator()
         .item(
             MenuItem::new("Remove", Remove)
@@ -282,22 +280,32 @@ mod tests {
             .collect()
     }
 
-    /// The reason the item `label` in menu `title` is off, if it is.
+    /// The reason written under the item `label` in menu `title`, if any.
     fn reason(
         view: &Entity<MainWindow>,
         cx: &mut VisualTestContext,
         title: &str,
         label: &str,
     ) -> Option<String> {
+        item(view, cx, title, label)
+            .disabled_reason()
+            .map(|r| r.to_string())
+    }
+
+    /// The item `label` in menu `title`.
+    fn item(
+        view: &Entity<MainWindow>,
+        cx: &mut VisualTestContext,
+        title: &str,
+        label: &str,
+    ) -> MenuItem {
         view.read_with(cx, |this, _| {
             let menus = this.menus();
             let menu = menus.iter().find(|m| m.title() == title).unwrap();
             menu.entries()
                 .iter()
                 .find_map(|entry| match entry {
-                    MenuEntry::Item(item) if item.label() == label => {
-                        Some(item.disabled_reason().map(|r| r.to_string()))
-                    }
+                    MenuEntry::Item(item) if item.label() == label => Some(item.clone()),
                     _ => None,
                 })
                 .unwrap()
@@ -377,13 +385,15 @@ mod tests {
     }
 
     #[gpui::test]
-    fn move_reasons_follow_the_selection(cx: &mut TestAppContext) {
+    fn a_move_at_the_edge_is_off_without_a_reason(cx: &mut TestAppContext) {
         let (view, cx) = with_tracks(cx, 3);
         cx.simulate_keystrokes("home");
-        assert_eq!(
-            reason(&view, cx, "Edit", "Move up").as_deref(),
-            Some("Already at the top")
-        );
+        assert!(item(&view, cx, "Edit", "Move up").is_disabled());
+        assert_eq!(reason(&view, cx, "Edit", "Move up"), None);
+        assert!(!item(&view, cx, "Edit", "Move down").is_disabled());
+        cx.simulate_keystrokes("end");
+        assert!(!item(&view, cx, "Edit", "Move up").is_disabled());
+        assert!(item(&view, cx, "Edit", "Move down").is_disabled());
         assert_eq!(reason(&view, cx, "Edit", "Move down"), None);
         assert_eq!(reason(&view, cx, "Edit", "Remove"), None);
     }

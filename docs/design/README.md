@@ -40,7 +40,7 @@ Every Burnarr UI follows all of these. They are what makes something look like B
 5. **Three fonts, three jobs.** Audiowide for the wordmark, dialog titles and Burn (18px and up, never sentences). VT323 for readouts. Chakra Petch for everything else, including values in tables.
 6. **Text on panels, not on ground.** Dense content sits in a panel or well; the twill texture stays behind margins and headers.
 7. **Every control is reachable and labelled.** Real buttons, inputs and links; 44×44px minimum targets; icon-only buttons have an accessible name; the yellow focus ring shows on keyboard focus.
-8. **Disabled things say why.** The reason sits next to the control in plain text, never only in a tooltip.
+8. **Disabled things say why.** The reason sits next to the control in plain text, never only in a tooltip. The one exception: Move up at the top of the list and Move down at the bottom are just disabled.
 9. **Text meets 4.5:1.** Use only the text tokens on denim; `text-dim` only for hints and column headers.
 
 ## Designing a new UI

@@ -149,7 +149,7 @@ Burn in the main window shows one reason at a time, the first that applies, in s
 
 - The track list selects like a Windows listbox: click selects one row, Ctrl+click toggles a row, Shift+click selects the range from the last click, Ctrl+A selects every row.
 - **Move up / Move down** take each selected track one place past its unselected neighbour. Selected tracks never swap with each other, and a block already at the edge stays put: moving 2, 3 and 6 up gives 1, 2 and 5. The selection follows the tracks.
-- When a move is off, the toolbar says why beside its buttons: "Select tracks to move", "Already at the top", "Already at the bottom".
+- With nothing selected, the toolbar says "Select tracks to move" beside its buttons. At the top or bottom of the list, the move that can't happen is just disabled, with no text: the list shows why.
 - **Remove** is immediate and never confirms, whatever the count, and never touches files. Afterwards the row that took the first removed row's place is selected, or the new last row if the removed rows were at the end.
 - The keyboard has a focused row, separate from the selection, shown with the yellow focus ring while the keyboard is in use. Ctrl+↑/↓ move it without changing the selection; Ctrl+Space toggles it.
 
@@ -208,7 +208,7 @@ Check every new UI against all of these.
 - [ ] The yellow focus ring is visible on every focusable element and never hidden.
 - [ ] All text meets 4.5:1 (use the text tokens and signals only; see [Text](foundations.md#text)).
 - [ ] State is never shown by colour alone: playing has the pause icon, errors have an icon and words, selected has the edge bar.
-- [ ] Disabled controls have a written reason, linked with `aria-describedby`.
+- [ ] Disabled controls have a written reason, linked with `aria-describedby` (except Move up and Move down at the ends of the list).
 - [ ] Live changes that matter (burn progress, errors, capacity crossing a threshold) are announced through `role="status"`, `role="alert"` or `aria-live`.
 - [ ] Everything works with the keyboard alone, including reordering.
 - [ ] With `prefers-reduced-motion`, transitions are off.
