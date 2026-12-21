@@ -14,7 +14,13 @@
 
 /* ---------- Page ---------- */
 
-html { background: var(--denim-700); }
+html {
+  /* Geometry the page repeats: the widest and narrowest columns, and the gap between sections. */
+  --page-wide: 1100px;
+  --page-narrow: 760px;
+  --section-gap: calc(var(--space-12) + var(--space-6));
+  background: var(--denim-700);
+}
 body {
   min-height: 100vh;
   padding: 0 var(--space-6);
@@ -33,8 +39,8 @@ img { display: block; max-width: 100%; height: auto; }
 /* ---------- Hero ---------- */
 
 .hero {
-  max-width: 760px; margin: 0 auto;
-  padding: calc(var(--space-12) + var(--space-6)) 0 var(--space-12);
+  max-width: var(--page-narrow); margin: 0 auto;
+  padding: var(--section-gap) 0 var(--space-12);
   display: flex; flex-direction: column; align-items: center; gap: var(--space-4);
   text-align: center;
 }
@@ -43,12 +49,8 @@ img { display: block; max-width: 100%; height: auto; }
   color: var(--neon-cyan);
   filter: drop-shadow(var(--glow-soft) var(--glow-cyan));
 }
-.hero__wordmark {
-  font: var(--type-display-xl);
-  letter-spacing: .04em;
-  color: var(--neon-cyan);
-  text-shadow: var(--glow-soft) var(--glow-cyan);
-}
+/* components.css's .wordmark gives the colour and glow; only the size changes. */
+.hero__wordmark { font: var(--type-display-xl); }
 .hero__tag { font: var(--type-title); color: var(--text-primary); }
 .hero__cta {
   display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3);
@@ -57,16 +59,16 @@ img { display: block; max-width: 100%; height: auto; }
 
 /* ---------- Screenshot, features, install note ---------- */
 
-.shot {
-  width: 100%; max-width: 1100px; margin: 0 auto;
+.screenshot {
+  width: 100%; max-width: var(--page-wide); margin: 0 auto;
   border: 1px solid var(--denim-400);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-dialog);
 }
 
 .features {
-  max-width: 1100px;
-  margin: calc(var(--space-12) + var(--space-6)) auto 0;
+  max-width: var(--page-wide);
+  margin: var(--section-gap) auto 0;
   display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-4);
 }
 .feature { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-2); }
@@ -74,21 +76,21 @@ img { display: block; max-width: 100%; height: auto; }
 .feature .ico { color: var(--neon-cyan); }
 .feature p { color: var(--text-body); }
 
-.install { max-width: 760px; margin: var(--space-12) auto 0; }
+.install { max-width: var(--page-narrow); margin: var(--space-12) auto 0; }
 .install .alert__title { font: inherit; font-weight: 600; }
 
 /* ---------- Footer ---------- */
 
-.foot {
-  max-width: 1100px;
-  margin: calc(var(--space-12) + var(--space-6)) auto 0;
+.site-footer {
+  max-width: var(--page-wide);
+  margin: var(--section-gap) auto 0;
   padding: var(--space-6) 0 calc(2 * var(--space-12));
   border-top: 1px solid var(--denim-500);
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6);
 }
-.foot nav { display: flex; flex-wrap: wrap; column-gap: var(--space-6); }
+.site-footer nav { display: flex; flex-wrap: wrap; column-gap: var(--space-6); }
 /* Footer links keep the 44px minimum target. */
-.foot nav a { display: inline-flex; align-items: center; min-height: var(--target-min); }
+.site-footer nav a { display: inline-flex; align-items: center; min-height: var(--target-min); }
 
 /* ---------- Narrow screens: buttons stack, the grid is one column ---------- */
 
