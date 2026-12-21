@@ -108,6 +108,18 @@ impl Selection {
         self.focus = Some(id);
     }
 
+    /// A row starts being dragged: the selection becomes what the drag
+    /// carries. A selected row carries the whole selection, as one block.
+    /// An unselected row is selected alone, and so is any row while every
+    /// row is selected (as after adding to a new project), since the whole
+    /// list moved as one block would land where it was.
+    pub fn grab(&mut self, order: &[TrackId], id: TrackId) {
+        let every_row = order.iter().all(|id| self.is_selected(*id));
+        if !self.is_selected(id) || every_row {
+            self.click(id);
+        }
+    }
+
     /// Ctrl+A.
     pub fn select_all(&mut self, order: &[TrackId]) {
         self.selected = order.iter().copied().collect();
@@ -159,6 +171,39 @@ mod tests {
             .iter()
             .map(|id| id.get())
             .collect()
+    }
+
+    #[test]
+    fn grabbing_a_selected_row_keeps_the_selection_to_drag_as_one_block() {
+        let order = list(5);
+        let mut s = Selection::new();
+        s.set(vec![order[1], order[3]]);
+        s.grab(&order, order[3]);
+        assert_eq!(picked(&s, &order), [1, 3]);
+    }
+
+    #[test]
+    fn grabbing_an_unselected_row_selects_only_it() {
+        let order = list(5);
+        let mut s = Selection::new();
+        s.set(vec![order[1], order[3]]);
+        s.grab(&order, order[2]);
+        assert_eq!(picked(&s, &order), [2]);
+    }
+
+    #[test]
+    fn grabbing_any_row_while_every_row_is_selected_selects_only_it() {
+        let order = list(3);
+        let mut s = Selection::new();
+        s.set(order.clone());
+        s.grab(&order, order[2]);
+        assert_eq!(picked(&s, &order), [2]);
+        assert_eq!(s.focus(), Some(order[2]));
+
+        let one = list(1);
+        s.set(one.clone());
+        s.grab(&one, one[0]);
+        assert_eq!(picked(&s, &one), [0]);
     }
 
     #[test]

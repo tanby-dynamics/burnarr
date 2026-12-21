@@ -368,16 +368,10 @@ impl MainWindow {
         cx.notify();
     }
 
-    /// A row starts being dragged. An unselected row becomes the selection
-    /// first, so it's dragged alone; so does any row while every track is
-    /// selected (as after adding to a new project), since the whole list
-    /// moved as one block would land where it was. Returns what the lifted
-    /// row shows.
+    /// A row starts being dragged: the selection becomes what it carries
+    /// (see `Selection::grab`). Returns what the lifted row shows.
     fn start_drag(&mut self, id: TrackId, cx: &mut Context<Self>) -> LiftedRow {
-        let everything = self.selection().len() == self.project.tracks().len();
-        if !self.selection.is_selected(id) || everything {
-            self.selection.click(id);
-        }
+        self.selection.grab(&self.order(), id);
         self.drop_gap = None;
         cx.notify();
         let ix = self.project.tracks().iter().position(|t| t.id() == id);
