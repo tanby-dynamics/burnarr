@@ -369,9 +369,13 @@ impl MainWindow {
     }
 
     /// A row starts being dragged. An unselected row becomes the selection
-    /// first, so it's dragged alone. Returns what the lifted row shows.
+    /// first, so it's dragged alone; so does any row while every track is
+    /// selected (as after adding to a new project), since the whole list
+    /// moved as one block would land where it was. Returns what the lifted
+    /// row shows.
     fn start_drag(&mut self, id: TrackId, cx: &mut Context<Self>) -> LiftedRow {
-        if !self.selection.is_selected(id) {
+        let everything = self.selection().len() == self.project.tracks().len();
+        if !self.selection.is_selected(id) || everything {
             self.selection.click(id);
         }
         self.drop_gap = None;
@@ -2040,6 +2044,20 @@ mod tests {
 
         assert_eq!(order(&view, cx), [4, 1, 2, 3, 5]);
         assert_eq!(selected(&view, cx), [4]);
+    }
+
+    #[gpui::test]
+    fn dragging_a_row_with_every_track_selected_moves_only_it(cx: &mut TestAppContext) {
+        // Adding to a new project selects every track, as Ctrl+A does.
+        let (view, cx) = with_tracks(cx, 3);
+        assert_eq!(selected(&view, cx), [1, 2, 3]);
+
+        let to = above_row(cx, 0);
+        drag_row(cx, 2, to);
+        assert_eq!(selected(&view, cx), [3], "the grabbed row alone");
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+
+        assert_eq!(order(&view, cx), [3, 1, 2]);
     }
 
     #[gpui::test]
