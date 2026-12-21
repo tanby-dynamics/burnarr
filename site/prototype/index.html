@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE, throwaway. Lives only on the prototype/microsite-look branch.
+  Question: what should the burnarr.tanbydynamics.co page look like?
+  Three variants on one page, switchable with ?variant=A|B|C, the bottom bar, or the arrow keys.
+  Open this file straight in a browser: it reads the design system from ../../docs/design/.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Burnarr · a CD burner made for 1983 (prototype)</title>
+<link rel="stylesheet" href="../../docs/design/tokens.css">
+<link rel="stylesheet" href="../../docs/design/components.css">
+<style>
+  html { background: var(--denim-700); }
+  body { min-height: 100vh; }
+  a { color: var(--neon-cyan); }
+  a:hover { color: var(--text-cyan-hover); }
+  img { max-width: 100%; display: block; }
+  .ico { width: 20px; height: 20px; flex: none; }
+  [data-variant] { display: none; }
+  [data-variant].is-on { display: block; }
+  .shot { border: 1px solid var(--denim-400); border-radius: var(--radius-lg); box-shadow: var(--shadow-dialog); }
+  .body-copy { color: var(--text-body); margin: 0; }
+  h2, h3 { margin: 0; }
+
+  /* ---------- A: classic landing ---------- */
+  .vA { padding: 0 var(--space-6); }
+  .vA__hero { max-width: 760px; margin: 0 auto; padding: 72px 0 var(--space-12); text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); }
+  .vA__logo { width: 88px; height: 88px; color: var(--neon-cyan); filter: drop-shadow(0 0 10px var(--glow-cyan)); }
+  .vA__wordmark { font: var(--type-display-xl); color: var(--neon-cyan); text-shadow: var(--glow-soft) var(--glow-cyan); letter-spacing: .04em; margin: 0; }
+  .vA__tag { font: var(--type-title); color: var(--text-primary); margin: 0; }
+  .vA__cta { display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: center; margin-top: var(--space-4); }
+  .vA__shot { max-width: 1100px; margin: 0 auto; }
+  .vA__features { max-width: 1100px; margin: 72px auto 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-4); }
+  .vA__feature { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-2); }
+  .vA__feature h3 { font: var(--type-row-title); display: flex; gap: var(--space-2); align-items: center; }
+  .vA__feature .ico { color: var(--neon-cyan); }
+  .vA__install { max-width: 760px; margin: var(--space-12) auto 0; }
+  .vA__foot { max-width: 1100px; margin: 72px auto 0; padding: var(--space-6) 0 96px; border-top: 1px solid var(--denim-500); display: flex; flex-wrap: wrap; gap: var(--space-6); justify-content: space-between; }
+  .vA__foot nav { display: flex; gap: var(--space-6); }
+
+  /* ---------- B: the page as a Burnarr window ---------- */
+  .vB .titlebar { position: sticky; top: 0; z-index: 2; padding-right: 20px; }
+  .vB .titlebar .ico { color: var(--neon-cyan); width: 26px; height: 26px; }
+  .vB .menubar a { font: var(--type-small); font-size: 14px; color: var(--text-muted); padding: 12px 10px; border-radius: var(--radius-sm); text-decoration: none; }
+  .vB .menubar a:hover { background: var(--denim-600); color: var(--text-primary); }
+  .vB__inner { max-width: 1200px; margin: 0 auto; width: 100%; }
+  .vB__title { font: var(--type-display-md); color: var(--text-primary); margin: var(--space-2) 0 0; }
+  .vB__lede { max-width: 60ch; margin-top: var(--space-2); }
+  .vB__list { padding: var(--space-2) var(--space-4); overflow-x: auto; }
+  .vB__list .track-list { min-width: 0; }
+  .vB__row, .vB__head { display: grid; grid-template-columns: 56px 1fr 120px; gap: var(--space-4); align-items: center; padding: var(--space-3); }
+  .vB__head { border-bottom: 1px solid var(--denim-500); }
+  .vB__row + .vB__row { border-top: 1px solid var(--denim-600); }
+  .vB__row:hover { background: var(--denim-600); }
+  .vB__num { font: 400 26px/1 var(--font-readout); color: var(--text-dim); }
+  .vB__row p { margin: 2px 0 0; font: var(--type-small); color: var(--text-muted); max-width: 70ch; }
+  .vB__shotwrap { margin: var(--space-8) 0; }
+  .vB__install { margin-bottom: var(--space-8); }
+  .vB .footerbar { position: sticky; bottom: 0; margin-top: 0; justify-content: space-between; }
+  .vB__meterbox { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: var(--space-2); }
+  .vB__meterhead { display: flex; justify-content: space-between; align-items: end; gap: var(--space-4); }
+  .vB__dl { min-height: 60px; padding: 0 30px; font-size: 18px; }
+  .vB__links { display: flex; gap: var(--space-4); font: var(--type-small); }
+  @media (max-width: 640px) { .vB__row, .vB__head { grid-template-columns: 40px 1fr; } .vB__row > :last-child, .vB__head > :last-child { display: none; } .vB .menubar a { padding: 12px 6px; } }
+
+  /* ---------- C: J-card, fixed left column ---------- */
+  .vC { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; min-height: 100vh; }
+  .vC__spine { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--denim-900); border-right: 1px solid var(--denim-500); padding: var(--space-12) var(--space-8); display: flex; flex-direction: column; gap: var(--space-6); }
+  .vC__brand { display: flex; align-items: center; gap: var(--space-3); }
+  .vC__brand svg { width: 48px; height: 48px; color: var(--neon-cyan); filter: drop-shadow(0 0 8px var(--glow-cyan)); }
+  .vC__brand span { font: 400 34px/1 var(--font-display); color: var(--neon-cyan); text-shadow: var(--glow-soft) var(--glow-cyan); }
+  .vC__tag { font: var(--type-title); margin: 0; }
+  .vC__specs { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2) var(--space-4); margin: 0; }
+  .vC__specs dt { color: var(--text-muted); }
+  .vC__specs dd { margin: 0; }
+  .vC__links { display: flex; flex-direction: column; gap: var(--space-2); margin-top: auto; }
+  .vC__main { padding: var(--space-12) var(--space-12) 120px; max-width: 1100px; }
+  .vC__side { margin-top: var(--space-12); }
+  .vC__sidehead { display: flex; align-items: baseline; gap: var(--space-4); border-bottom: 1px solid var(--denim-500); padding-bottom: var(--space-3); }
+  .vC__sidehead h2 { font: var(--type-display-md); color: var(--text-primary); }
+  .vC__notes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); column-gap: var(--space-12); }
+  .vC__notes li { display: grid; grid-template-columns: 48px 1fr; gap: var(--space-3); padding: var(--space-6) 0 0; }
+  .vC__notes .readout { color: var(--neon-ok); font-size: 28px; }
+  .vC__notes h3 { font: var(--type-row-title); }
+  @media (max-width: 860px) { .vC { grid-template-columns: 1fr; } .vC__spine { position: static; height: auto; } .vC__main { padding: var(--space-8) var(--space-6) 120px; } }
+
+  /* ---------- Prototype switcher (not part of any design) ---------- */
+  .proto-bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 100; display: flex; align-items: center; gap: 4px; padding: 4px; background: #fff; color: #111; border-radius: 999px; box-shadow: 0 6px 24px rgba(0,0,0,.6); font: 600 14px/1 system-ui, sans-serif; }
+  .proto-bar button { width: 36px; height: 36px; border: 0; border-radius: 999px; background: #eee; color: #111; font-size: 18px; cursor: pointer; }
+  .proto-bar button:hover { background: #ddd; }
+  .proto-bar span { padding: 0 12px; min-width: 260px; text-align: center; }
+</style>
+</head>
+<body class="denim">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-logo" viewBox="0 0 76 76" fill="none" stroke="currentColor" stroke-width="5"><circle cx="38" cy="38" r="34"/><circle cx="38" cy="38" r="9"/></symbol>
+    <symbol id="i-track" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M9 18V6l11-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+    <symbol id="i-disc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 12h.01M12 12h.01M18 12h.01"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 4h12l4 4v12H4zM8 4v5h7V4M7 20v-7h10v7"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  </defs>
+</svg>
+
+<!-- ===================== A: classic landing ===================== -->
+<div data-variant="A" data-name="Classic landing">
+<main class="vA">
+  <header class="vA__hero">
+    <svg class="vA__logo" aria-hidden="true"><use href="#i-logo"/></svg>
+    <h1 class="vA__wordmark">BURNARR</h1>
+    <p class="vA__tag">A CD burner made for 1983.</p>
+    <p class="body-copy">Add your audio files, put them in order, and burn them to a blank disc that plays in a regular CD player.</p>
+    <div class="vA__cta">
+      <a class="btn btn--primary" href="https://github.com/tanby-dynamics/burnarr/releases/latest"><svg aria-hidden="true"><use href="#i-down"/></svg>Download for Windows</a>
+      <a class="btn btn--secondary" href="https://github.com/tanby-dynamics/burnarr">View on GitHub</a>
+    </div>
+    <p class="small">Windows · 64-bit · free and open source</p>
+  </header>
+
+  <img class="shot vA__shot" src="../../docs/screenshot.png" alt="Burnarr's main window: a ten-track project called Midnight Mixtape, with a meter showing 48:15 of 80:00 used and the Burn button">
+
+  <section class="vA__features" aria-label="Features">
+    <article class="panel vA__feature"><h3><svg class="ico" aria-hidden="true"><use href="#i-track"/></svg>Bring any audio</h3><p class="body-copy">WAV, FLAC, MP3, OGG and AIFF. Burnarr converts every track to CD audio when you burn, so there's nothing to prepare first.</p></article>
+    <article class="panel vA__feature"><h3><svg class="ico" aria-hidden="true"><use href="#i-disc"/></svg>See what fits</h3><p class="body-copy">A meter fills as you add tracks, against an 80-minute CD-R, so you know you're over before you start.</p></article>
+    <article class="panel vA__feature"><h3><svg class="ico" aria-hidden="true"><use href="#i-play"/></svg>Preview before you burn</h3><p class="body-copy">Play any track from the list to check it's the right one, and skip around in it.</p></article>
+    <article class="panel vA__feature"><h3><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg>Gapless or gaps</h3><p class="body-copy">Burn tracks back to back for live albums and mixes, or with two seconds of silence between them.</p></article>
+    <article class="panel vA__feature"><h3><svg class="ico" aria-hidden="true"><use href="#i-edit"/></svg>Titles on the disc</h3><p class="body-copy">Album and track titles and artists go on the disc as CD-Text, for players that show them. Burnarr fills them in from your files' tags.</p></article>
+    <article class="panel vA__feature"><h3><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg>Projects you can keep</h3><p class="body-copy">Save your track list as a .burn project, open it later, and burn it again.</p></article>
+  </section>
+
+  <div class="alert alert--info vA__install">
+    <svg aria-hidden="true"><use href="#i-info"/></svg>
+    <div class="alert__text">
+      <span class="alert__title">Installing</span>
+      <span class="alert__body">You need a drive that can burn and a blank CD-R. The installer isn't signed yet, so Windows SmartScreen may warn about an unknown publisher: choose More info, then Run anyway.</span>
+    </div>
+  </div>
+
+  <footer class="vA__foot small">
+    <span>Burnarr is free and open source, under the MIT licence.</span>
+    <nav><a href="https://github.com/tanby-dynamics/burnarr">GitHub</a><a href="https://github.com/tanby-dynamics/burnarr/releases">Releases</a><a href="https://github.com/tanby-dynamics/burnarr/issues">Issues</a><a href="https://github.com/tanby-dynamics/burnarr/blob/main/LICENSE">Licence</a></nav>
+  </footer>
+</main>
+</div>
+
+<!-- ===================== B: the page as a Burnarr window ===================== -->
+<div data-variant="B" data-name="Burnarr window">
+<div class="window vB">
+  <header class="titlebar">
+    <div class="titlebar__brand">
+      <svg class="ico" aria-hidden="true"><use href="#i-logo"/></svg>
+      <span class="wordmark">BURNARR</span>
+      <span class="titlebar__document">— a CD burner made for 1983</span>
+    </div>
+    <nav class="menubar" aria-label="Site">
+      <a href="#features-b">Features</a>
+      <a href="https://github.com/tanby-dynamics/burnarr/releases">Releases</a>
+      <a href="https://github.com/tanby-dynamics/burnarr">GitHub</a>
+      <a href="https://github.com/tanby-dynamics/burnarr/issues">Issues</a>
+    </nav>
+  </header>
+
+  <div class="window__header vB__inner">
+    <div>
+      <span class="label">Audio CD burner · Windows</span>
+      <h1 class="vB__title">Burnarr</h1>
+      <p class="body-copy vB__lede">Add your audio files, put them in order, and burn them to a blank disc that plays in a regular CD player.</p>
+    </div>
+  </div>
+
+  <main class="window__body vB__inner">
+    <div class="vB__shotwrap"><img class="shot" src="../../docs/screenshot.png" alt="Burnarr's main window: a ten-track project called Midnight Mixtape, with a meter showing 48:15 of 80:00 used and the Burn button"></div>
+
+    <section id="features-b" class="panel vB__list" aria-label="Features">
+      <div class="vB__head label"><span>#</span><span>Feature</span><span>Works with</span></div>
+      <div class="vB__row"><span class="vB__num">01</span><div><h3 class="track-row__title">Bring any audio</h3><p>WAV, FLAC, MP3, OGG and AIFF. Burnarr converts every track to CD audio when you burn, so there's nothing to prepare first.</p></div><span class="small">5 formats</span></div>
+      <div class="vB__row"><span class="vB__num">02</span><div><h3 class="track-row__title">See what fits</h3><p>A meter fills as you add tracks, against an 80-minute CD-R, so you know you're over before you start.</p></div><span class="readout">80:00</span></div>
+      <div class="vB__row"><span class="vB__num">03</span><div><h3 class="track-row__title">Preview before you burn</h3><p>Play any track from the list to check it's the right one, and skip around in it.</p></div><span class="badge badge--play">Preview</span></div>
+      <div class="vB__row"><span class="vB__num">04</span><div><h3 class="track-row__title">Gapless or gaps</h3><p>Burn tracks back to back for live albums and mixes, or with two seconds of silence between them.</p></div><span class="readout">0 · 2 s</span></div>
+      <div class="vB__row"><span class="vB__num">05</span><div><h3 class="track-row__title">Titles on the disc</h3><p>Album and track titles and artists go on the disc as CD-Text, for players that show them. Burnarr fills them in from your files' tags.</p></div><span class="badge badge--ok">CD-Text</span></div>
+      <div class="vB__row"><span class="vB__num">06</span><div><h3 class="track-row__title">Projects you can keep</h3><p>Save your track list as a .burn project, open it later, and burn it again.</p></div><span class="small">.burn</span></div>
+    </section>
+
+    <div class="alert alert--info vB__install" style="margin-top: var(--space-6)">
+      <svg aria-hidden="true"><use href="#i-info"/></svg>
+      <div class="alert__text">
+        <span class="alert__title">Before you install</span>
+        <span class="alert__body">You need a drive that can burn and a blank CD-R. The installer isn't signed yet, so Windows SmartScreen may warn about an unknown publisher: choose More info, then Run anyway.</span>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footerbar">
+    <div class="vB__meterbox">
+      <div class="vB__meterhead">
+        <span class="label">6 features · Windows 64-bit · MIT licence</span>
+        <span class="readout readout--ok">FREE</span>
+      </div>
+      <div class="meter" role="img" aria-label="Decorative meter"><div class="meter__fill" style="--fill: 60%"></div></div>
+      <div class="vB__links"><a href="https://github.com/tanby-dynamics/burnarr">GitHub</a><a href="https://github.com/tanby-dynamics/burnarr/blob/main/LICENSE">Licence</a></div>
+    </div>
+    <a class="btn btn--primary vB__dl" href="https://github.com/tanby-dynamics/burnarr/releases/latest"><svg aria-hidden="true"><use href="#i-down"/></svg>Download for Windows</a>
+  </footer>
+</div>
+</div>
+
+<!-- ===================== C: J-card, fixed left column ===================== -->
+<div data-variant="C" data-name="J-card">
+<div class="vC">
+  <aside class="vC__spine">
+    <div class="vC__brand"><svg aria-hidden="true"><use href="#i-logo"/></svg><span>BURNARR</span></div>
+    <p class="vC__tag">A CD burner made for 1983.</p>
+    <p class="body-copy">Add your audio files, put them in order, and burn them to a blank disc that plays in a regular CD player.</p>
+    <a class="btn btn--primary" href="https://github.com/tanby-dynamics/burnarr/releases/latest"><svg aria-hidden="true"><use href="#i-down"/></svg>Download for Windows</a>
+    <dl class="vC__specs small">
+      <dt>Runs on</dt><dd>Windows, 64-bit</dd>
+      <dt>Needs</dt><dd>A drive that can burn, a blank CD-R</dd>
+      <dt>Costs</dt><dd>Nothing · MIT licence</dd>
+    </dl>
+    <div class="well small">The installer isn't signed yet, so Windows SmartScreen may warn about an unknown publisher: choose More info, then Run anyway.</div>
+    <nav class="vC__links" aria-label="Project">
+      <a href="https://github.com/tanby-dynamics/burnarr">Source on GitHub</a>
+      <a href="https://github.com/tanby-dynamics/burnarr/releases">All releases</a>
+      <a href="https://github.com/tanby-dynamics/burnarr/issues">Report a bug or ask for a feature</a>
+    </nav>
+  </aside>
+
+  <main class="vC__main">
+    <img class="shot" src="../../docs/screenshot.png" alt="Burnarr's main window: a ten-track project called Midnight Mixtape, with a meter showing 48:15 of 80:00 used and the Burn button">
+
+    <section class="vC__side">
+      <div class="vC__sidehead"><span class="label">Side A</span><h2>Make the project</h2></div>
+      <ol class="vC__notes">
+        <li><span class="readout">01</span><div><h3>Bring any audio</h3><p class="body-copy">WAV, FLAC, MP3, OGG and AIFF. Burnarr converts every track to CD audio when you burn, so there's nothing to prepare first.</p></div></li>
+        <li><span class="readout">02</span><div><h3>Preview before you burn</h3><p class="body-copy">Play any track from the list to check it's the right one, and skip around in it.</p></div></li>
+        <li><span class="readout">03</span><div><h3>Projects you can keep</h3><p class="body-copy">Save your track list as a .burn project, open it later, and burn it again.</p></div></li>
+      </ol>
+    </section>
+
+    <section class="vC__side">
+      <div class="vC__sidehead"><span class="label">Side B</span><h2>Burn the disc</h2></div>
+      <ol class="vC__notes">
+        <li><span class="readout">04</span><div><h3>See what fits</h3><p class="body-copy">A meter fills as you add tracks, against an 80-minute CD-R, so you know you're over before you start.</p></div></li>
+        <li><span class="readout">05</span><div><h3>Gapless or gaps</h3><p class="body-copy">Burn tracks back to back for live albums and mixes, or with two seconds of silence between them.</p></div></li>
+        <li><span class="readout">06</span><div><h3>Titles on the disc</h3><p class="body-copy">Album and track titles and artists go on the disc as CD-Text, for players that show them. Burnarr fills them in from your files' tags.</p></div></li>
+      </ol>
+    </section>
+  </main>
+</div>
+</div>
+
+<!-- Prototype switcher -->
+<div class="proto-bar" role="toolbar" aria-label="Prototype variants">
+  <button type="button" id="proto-prev" aria-label="Previous variant">←</button>
+  <span id="proto-label"></span>
+  <button type="button" id="proto-next" aria-label="Next variant">→</button>
+</div>
+<script>
+  const variants = [...document.querySelectorAll('[data-variant]')];
+  const keys = variants.map(v => v.dataset.variant);
+  function show(key) {
+    if (!keys.includes(key)) key = keys[0];
+    variants.forEach(v => v.classList.toggle('is-on', v.dataset.variant === key));
+    const v = variants.find(v => v.dataset.variant === key);
+    document.getElementById('proto-label').textContent = `${key} (${v.dataset.name})`;
+    const url = new URL(location.href); url.searchParams.set('variant', key);
+    history.replaceState(null, '', url);
+    window.scrollTo(0, 0);
+    return key;
+  }
+  let current = show(new URLSearchParams(location.search).get('variant') || 'A');
+  const step = d => { current = show(keys[(keys.indexOf(current) + d + keys.length) % keys.length]); };
+  document.getElementById('proto-prev').onclick = () => step(-1);
+  document.getElementById('proto-next').onclick = () => step(1);
+  addEventListener('keydown', e => {
+    if (e.target.closest('input, textarea, [contenteditable]')) return;
+    if (e.key === 'ArrowLeft') step(-1);
+    if (e.key === 'ArrowRight') step(1);
+  });
+</script>
+</body>
+</html>
