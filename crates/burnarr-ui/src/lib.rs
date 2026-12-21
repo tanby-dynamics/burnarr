@@ -50,6 +50,7 @@ pub use choice::Choice;
 pub use deck::PreviewDeck;
 pub use dialog::{Dialog, DialogTone};
 pub use field::Field;
+pub use focus_visible::shows_focus_ring;
 pub use ground::{Ground, paint_twill};
 pub use icon_button::{IconButton, ToolbarGroup};
 pub use menu::{

@@ -4,8 +4,7 @@ use gpui::{
     Window, div, point, prelude::FluentBuilder, px,
 };
 
-use crate::button::focus_ring;
-use crate::focus_visible::shows_ring;
+use crate::focus_visible::{focus_ring, shows_ring};
 use crate::tokens::{color, radius, space, typography};
 use crate::{Badge, TrackedText, TypeStyle};
 
@@ -72,9 +71,9 @@ impl Choice {
     }
 
     /// Makes the card take keyboard focus through `handle`: Enter and Space
-    /// choose it, and the yellow focus ring shows when the keyboard put
-    /// focus there. Arrow keys between cards are the caller's (a radio
-    /// group moves its choice with them).
+    /// choose it, and the yellow focus ring shows
+    /// ([`crate::shows_focus_ring`]). Arrow keys between cards are the
+    /// caller's (a radio group moves its choice with them).
     pub fn focus(mut self, handle: &FocusHandle) -> Self {
         self.focus = Some(handle.clone());
         self

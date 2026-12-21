@@ -4,8 +4,7 @@ use gpui::{
     Window, div, linear_gradient, point, prelude::FluentBuilder, px, svg,
 };
 
-use crate::button::focus_ring;
-use crate::focus_visible::shows_ring;
+use crate::focus_visible::{focus_ring, shows_ring};
 use crate::{
     Icon, TrackedText, TypeStyle,
     tokens::{color, font, radius, size, space},
@@ -43,7 +42,7 @@ impl BurnButton {
 
     /// Makes the button take keyboard focus through `handle` while it's
     /// enabled: Enter and Space press it, and the yellow focus ring shows
-    /// when the keyboard put focus there.
+    /// ([`crate::shows_focus_ring`]).
     pub fn focus(mut self, handle: &FocusHandle) -> Self {
         self.focus = Some(handle.clone());
         self

@@ -4,8 +4,8 @@ use gpui::{
     prelude::FluentBuilder, px, svg,
 };
 
-use crate::button::{focus_ring, glow_shadow};
-use crate::focus_visible::shows_ring;
+use crate::button::glow_shadow;
+use crate::focus_visible::{focus_ring, shows_ring};
 use crate::tokens::{color, glow, radius, space, typography};
 use crate::{Icon, PreviewLook, Scrubber, TrackedText};
 

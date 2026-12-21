@@ -7,8 +7,11 @@
 //! mouse merely moves, which would hide the ring at a twitch of the mouse.
 
 use gpui::{
-    App, DispatchPhase, FocusHandle, Global, IntoElement, MouseDownEvent, Styled, Window, canvas,
+    App, DispatchPhase, FocusHandle, Global, InteractiveElement, IntoElement, MouseDownEvent,
+    Pixels, Styled, Window, canvas, div,
 };
+
+use crate::tokens::focus;
 
 /// Whether the last press was a key (`true`) or a mouse button.
 #[derive(Default)]
@@ -53,10 +56,33 @@ pub(crate) fn watch_mouse_presses() -> impl IntoElement {
     .size_0()
 }
 
-/// Whether a control focused through `handle` shows the ring.
+/// Whether a control, other than a text input, that takes focus through
+/// `handle` shows the yellow focus ring: while it has focus and the last
+/// press was a key. Every component decides its ring with this; use it for
+/// a ring drawn outside them, like a list's focused row.
+pub fn shows_focus_ring(handle: &FocusHandle, window: &Window, cx: &App) -> bool {
+    handle.is_focused(window) && cx.try_global::<KeyPressedLast>().is_some_and(|k| k.0)
+}
+
+/// [`shows_focus_ring`] for a component whose focus is optional.
 pub(crate) fn shows_ring(handle: Option<&FocusHandle>, window: &Window, cx: &App) -> bool {
-    handle.is_some_and(|h| h.is_focused(window))
-        && cx.try_global::<KeyPressedLast>().is_some_and(|k| k.0)
+    handle.is_some_and(|h| shows_focus_ring(h, window, cx))
+}
+
+/// The yellow focus ring, `focus::OFFSET` outside a control with `radius`
+/// corners. GPUI has no outline, so it is a border on an absolute child.
+pub(crate) fn focus_ring(radius: Pixels) -> impl IntoElement {
+    let outset = -(focus::OFFSET + focus::WIDTH);
+    div()
+        .debug_selector(|| "focus-ring".to_owned())
+        .absolute()
+        .top(outset)
+        .left(outset)
+        .right(outset)
+        .bottom(outset)
+        .border(focus::WIDTH)
+        .border_color(focus::COLOR)
+        .rounded(radius + focus::OFFSET)
 }
 
 #[cfg(test)]

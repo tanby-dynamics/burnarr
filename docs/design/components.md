@@ -33,7 +33,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 
 - Label with a verb or verb phrase, sentence case ("Add tracks", "Erase disc"). Leading icon optional, 18px.
 - Height 44px minimum, 22px side padding.
-- With keyboard focus, the yellow focus ring sits 3px outside the button; Enter and Space press it.
+- With keyboard focus, the yellow focus ring sits 3px outside the button (when it shows: [Focus](foundations.md#focus)); Enter and Space press it.
 - Prefer `aria-disabled="true"` over `disabled` when the button should stay focusable so its reason can be announced; pair it with `aria-describedby` pointing at the reason text.
 - In GPUI: `Button::primary(id, label)` (or `secondary`, `danger`) `.focus(&handle).disabled(bool).on_click(..)`. A disabled button takes no focus and ignores clicks, so leave it out of a modal's focus order while it's off.
 

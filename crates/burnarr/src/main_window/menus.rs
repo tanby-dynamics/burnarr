@@ -186,7 +186,6 @@ impl MainWindow {
             self.selection.click(id);
         }
         self.menu_track = Some(id);
-        self.keyboard_focus = false;
         // Items run from the main window once the menu closes.
         window.focus(&self.focus, cx);
         self.track_menu

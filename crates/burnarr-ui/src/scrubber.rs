@@ -8,8 +8,8 @@ use gpui::{
     div, prelude::FluentBuilder, px, relative,
 };
 
-use crate::button::{focus_ring, glow_shadow};
-use crate::focus_visible::shows_ring;
+use crate::button::glow_shadow;
+use crate::focus_visible::{focus_ring, shows_ring};
 use crate::tokens::{color, glow, radius, size};
 
 actions!(
@@ -102,8 +102,7 @@ impl Scrubber {
     }
 
     /// Makes it take keyboard focus through `handle`, for its keys and the
-    /// Tab order. The yellow focus ring shows when the keyboard put focus
-    /// there.
+    /// Tab order. The yellow focus ring shows ([`crate::shows_focus_ring`]).
     pub fn focus(mut self, handle: &FocusHandle) -> Self {
         self.focus = Some(handle.clone());
         self

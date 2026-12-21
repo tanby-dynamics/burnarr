@@ -234,7 +234,6 @@ impl MainWindow {
         self.project = project;
         self.file = file;
         self.selection = Selection::new();
-        self.keyboard_focus = false;
         self.scroll.scroll_to_item(0);
         let tracks: Vec<_> = self
             .project

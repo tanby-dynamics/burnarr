@@ -4,10 +4,10 @@ use gpui::{
     Window, div, point, prelude::FluentBuilder, px, svg,
 };
 
-use crate::focus_visible::shows_ring;
+use crate::focus_visible::{focus_ring, shows_ring};
 use crate::{
     Icon,
-    tokens::{color, focus, font, glow, radius, size, space},
+    tokens::{color, font, glow, radius, size, space},
 };
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -70,7 +70,7 @@ impl Button {
 
     /// Makes the button take keyboard focus through `handle`. Enter and
     /// Space click it while it has focus, and the yellow focus ring shows
-    /// when the last press was a key rather than a mouse button.
+    /// ([`crate::shows_focus_ring`]).
     pub fn focus(mut self, handle: &FocusHandle) -> Self {
         self.focus = Some(handle.clone());
         self
@@ -103,22 +103,6 @@ pub(crate) fn glow_shadow(color: Rgba, blur: gpui::Pixels) -> BoxShadow {
         spread_radius: px(0.),
         inset: false,
     }
-}
-
-/// The yellow focus ring, `focus::OFFSET` outside a control with `radius`
-/// corners. GPUI has no outline, so it is a border on an absolute child.
-pub(crate) fn focus_ring(radius: gpui::Pixels) -> impl IntoElement {
-    let outset = -(focus::OFFSET + focus::WIDTH);
-    div()
-        .debug_selector(|| "focus-ring".to_owned())
-        .absolute()
-        .top(outset)
-        .left(outset)
-        .right(outset)
-        .bottom(outset)
-        .border(focus::WIDTH)
-        .border_color(focus::COLOR)
-        .rounded(radius + focus::OFFSET)
 }
 
 impl RenderOnce for Button {

@@ -5,8 +5,7 @@ use gpui::{
 };
 
 use crate::Icon;
-use crate::button::focus_ring;
-use crate::focus_visible::shows_ring;
+use crate::focus_visible::{focus_ring, shows_ring};
 use crate::tokens::{color, radius, size, typography};
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -35,8 +34,7 @@ impl Check {
     }
 
     /// Makes the row take keyboard focus through `handle`: Space and Enter
-    /// click it, and the yellow focus ring shows when the keyboard put
-    /// focus there.
+    /// click it, and the yellow focus ring shows ([`crate::shows_focus_ring`]).
     pub fn focus(mut self, handle: &FocusHandle) -> Self {
         self.focus = Some(handle.clone());
         self

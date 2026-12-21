@@ -10,7 +10,7 @@ use gpui::{
     size,
 };
 
-use crate::button::focus_ring;
+use crate::focus_visible::focus_ring;
 use crate::tokens::{color, radius, size as sizes, space, typography};
 
 actions!(

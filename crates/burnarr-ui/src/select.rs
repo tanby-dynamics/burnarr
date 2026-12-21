@@ -6,8 +6,7 @@ use gpui::{
     prelude::FluentBuilder, px, relative, svg,
 };
 
-use crate::button::focus_ring;
-use crate::focus_visible::shows_ring;
+use crate::focus_visible::{focus_ring, shows_ring};
 use crate::tokens::{color, radius, shadow, size, space, typography};
 use crate::{Icon, TrackedText};
 
@@ -62,7 +61,7 @@ impl ReadoutSelect {
     /// Makes the control take keyboard focus through `handle`. While it has
     /// focus, Enter and Space open and close the list, and Up and Down
     /// choose the previous or next option (through [`Self::on_select`]).
-    /// The yellow focus ring shows when the keyboard put focus there.
+    /// The yellow focus ring shows ([`crate::shows_focus_ring`]).
     pub fn focus(mut self, handle: &FocusHandle) -> Self {
         self.focus = Some(handle.clone());
         self

@@ -122,9 +122,6 @@ pub struct TrackIo {
 pub struct MainWindow {
     project: Project,
     selection: Selection,
-    /// Whether the last change to the selection came from the keyboard, so
-    /// the focused row shows the focus ring.
-    keyboard_focus: bool,
     /// Where dragged rows would land: the gap before row `n` (the row
     /// count is the end), or `None` while the drag is outside the list.
     drop_gap: Option<usize>,
@@ -204,7 +201,6 @@ impl MainWindow {
         Self {
             project: Project::new(),
             selection: Selection::new(),
-            keyboard_focus: false,
             drop_gap: None,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
@@ -282,7 +278,6 @@ impl MainWindow {
 
     fn navigate(&mut self, nav: Nav, mode: Mode, cx: &mut Context<Self>) {
         self.selection.navigate(&self.order(), nav, mode);
-        self.keyboard_focus = true;
         self.scroll_to_focus();
         cx.notify();
     }
@@ -316,7 +311,6 @@ impl MainWindow {
             }))
             .on_action(cx.listener(|this, _: &ToggleFocused, _, cx| {
                 this.selection.toggle_focused();
-                this.keyboard_focus = true;
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &SelectPrevious, _, cx| {
@@ -371,7 +365,6 @@ impl MainWindow {
                 self.open_track_details(window, cx);
             }
         }
-        self.keyboard_focus = false;
         cx.notify();
     }
 
@@ -381,7 +374,6 @@ impl MainWindow {
         if !self.selection.is_selected(id) {
             self.selection.click(id);
         }
-        self.keyboard_focus = false;
         self.drop_gap = None;
         cx.notify();
         let ix = self.project.tracks().iter().position(|t| t.id() == id);
@@ -1212,7 +1204,8 @@ impl MainWindow {
     fn track_list(&self, lit: bool, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let head_label =
             |text: &'static str| TrackedText::new(text, typography::LABEL).color(color::TEXT_DIM);
-        let ring_on = (self.keyboard_focus && self.focus.is_focused(window))
+        // The focused row shows the ring by the same rule as every control.
+        let ring_on = burnarr_ui::shows_focus_ring(&self.focus, window, cx)
             .then(|| self.selection.focus())
             .flatten();
         let count = self.project.tracks().len();
