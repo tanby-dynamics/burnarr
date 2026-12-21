@@ -387,6 +387,11 @@ impl Project {
         &self.tracks
     }
 
+    /// The track `id`, if it's still in the project.
+    pub fn track(&self, id: TrackId) -> Option<&Track> {
+        self.tracks.iter().find(|t| t.id() == id)
+    }
+
     /// Gapless for a new project.
     pub fn gap_mode(&self) -> GapMode {
         self.gap_mode
@@ -663,6 +668,15 @@ mod tests {
         assert_eq!(project.tracks()[0].disc_title(), "Closer.flac", "a tag");
         project.set_track_title(id, track_title("04 Closer.wav"));
         assert_eq!(project.tracks()[0].disc_title(), "04 Closer.wav", "typed");
+    }
+
+    #[test]
+    fn a_track_is_found_by_its_id_until_its_removed() {
+        let mut project = Project::new();
+        let ids = project.add(["D:/1.wav", "D:/2.wav"].map(PathBuf::from));
+        assert_eq!(project.track(ids[1]).map(Track::file_name), Some("2.wav"));
+        project.remove(&ids[1..]);
+        assert!(project.track(ids[1]).is_none());
     }
 
     #[test]
