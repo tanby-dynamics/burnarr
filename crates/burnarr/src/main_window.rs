@@ -518,8 +518,8 @@ impl MainWindow {
         .detach();
     }
 
-    /// Appends the audio files to the project, selects them, scrolls them
-    /// into view and starts reading each one.
+    /// Appends the audio files to the project, scrolls them into view and
+    /// starts reading each one. The selection stays as it was.
     /// Each add replaces the last add's warning about skipped files.
     fn add_gathered(&mut self, gathered: Gathered, cx: &mut Context<Self>) {
         // An add that was still searching folders when Burn was pressed
@@ -539,7 +539,6 @@ impl MainWindow {
             let path = self.project.tracks()[first_new + offset].path().to_owned();
             self.read(id, path, cx);
         }
-        self.selection.set(added);
         cx.notify();
     }
 
@@ -1655,7 +1654,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn ctrl_o_adds_the_chosen_files_sorted_naturally_as_reading_rows_and_selects_them(
+    fn ctrl_o_adds_the_chosen_files_sorted_naturally_as_reading_rows_and_selects_nothing(
         cx: &mut TestAppContext,
     ) {
         let (pick_tracks, opened) = picker(Some(
@@ -1680,8 +1679,7 @@ mod tests {
             let tracks = this.project().tracks();
             assert!(tracks.iter().all(|t| t.read_state() == &ReadState::Reading));
             assert_eq!(tracks[0].length_text(), "--:--");
-            let ids: Vec<TrackId> = tracks.iter().map(Track::id).collect();
-            assert_eq!(this.selection(), ids);
+            assert!(this.selection().is_empty());
         });
     }
 
@@ -1704,7 +1702,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_later_add_appends_and_replaces_the_selection(cx: &mut TestAppContext) {
+    fn a_later_add_appends_and_leaves_the_selection_alone(cx: &mut TestAppContext) {
         let answers = Rc::new(RefCell::new(vec![
             vec![PathBuf::from("D:/b.wav")],
             vec![PathBuf::from("D:/a.wav"), PathBuf::from("D:/b.wav")],
@@ -1720,12 +1718,14 @@ mod tests {
             },
         );
 
-        cx.simulate_keystrokes("ctrl-o ctrl-o");
+        cx.simulate_keystrokes("ctrl-o");
+        click_row(cx, 0, Modifiers::none());
+        cx.simulate_keystrokes("ctrl-o");
 
         assert_eq!(files(&view, cx), ["b.wav", "a.wav", "b.wav"]);
         view.read_with(cx, |this, _| {
             let ids: Vec<TrackId> = this.project().tracks().iter().map(Track::id).collect();
-            assert_eq!(this.selection(), &ids[1..]);
+            assert_eq!(this.selection(), &ids[..1]);
         });
     }
 
@@ -1951,7 +1951,7 @@ mod tests {
         );
         cx.simulate_keystrokes("ctrl-o");
         assert_eq!(files(&view, cx), ["keep.wav"]);
-        cx.simulate_keystrokes("delete");
+        cx.simulate_keystrokes("ctrl-a delete");
         assert!(files(&view, cx).is_empty());
         assert!(file.exists());
         std::fs::remove_dir_all(&dir).ok();
@@ -2041,9 +2041,18 @@ mod tests {
     }
 
     #[gpui::test]
-    fn dragging_a_row_with_every_track_selected_moves_only_it(cx: &mut TestAppContext) {
-        // Adding to a new project selects every track, as Ctrl+A does.
+    fn the_first_drag_after_adding_tracks_moves_the_track(cx: &mut TestAppContext) {
         let (view, cx) = with_tracks(cx, 3);
+        let to = above_row(cx, 0);
+        drag_row(cx, 2, to);
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+        assert_eq!(order(&view, cx), [3, 1, 2]);
+    }
+
+    #[gpui::test]
+    fn dragging_a_row_with_every_track_selected_moves_only_it(cx: &mut TestAppContext) {
+        let (view, cx) = with_tracks(cx, 3);
+        cx.simulate_keystrokes("ctrl-a");
         assert_eq!(selected(&view, cx), [1, 2, 3]);
 
         let to = above_row(cx, 0);

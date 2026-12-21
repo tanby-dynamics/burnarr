@@ -730,6 +730,7 @@ pub(super) mod tests {
     #[gpui::test]
     fn the_context_menus_preview_item_acts_on_the_right_clicked_row(cx: &mut TestAppContext) {
         let (view, cx, fake) = three(cx);
+        cx.simulate_keystrokes("ctrl-a");
         // All three are selected; the right-clicked one previews.
         right_click_row(cx, 1);
         assert_eq!(

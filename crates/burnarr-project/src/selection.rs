@@ -111,7 +111,7 @@ impl Selection {
     /// A row starts being dragged: the selection becomes what the drag
     /// carries. A selected row carries the whole selection, as one block.
     /// An unselected row is selected alone, and so is any row while every
-    /// row is selected (as after adding to a new project), since the whole
+    /// row is selected (as after Ctrl+A), since the whole
     /// list moved as one block would land where it was.
     pub fn grab(&mut self, order: &[TrackId], id: TrackId) {
         let every_row = order.iter().all(|id| self.is_selected(*id));

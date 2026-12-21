@@ -679,7 +679,7 @@ mod tests {
         let saved = std::fs::read_to_string(dir.0.join("mix.burn")).unwrap();
         assert!(saved.contains(r#""gapMode": "twoSeconds""#), "{saved}");
 
-        cx.simulate_keystrokes("delete");
+        cx.simulate_keystrokes("ctrl-a delete");
         assert_eq!(title(&view, cx), "mix.burn •", "removing is a change");
     }
 
@@ -750,7 +750,7 @@ mod tests {
         let (view, cx) = open_window(cx, &dialogs);
         cx.simulate_keystrokes("ctrl-o");
         cx.run_until_parked();
-        cx.simulate_keystrokes("f2");
+        cx.simulate_keystrokes("ctrl-a f2");
         cx.simulate_input("Denim Heart");
         cx.simulate_keystrokes("tab");
         cx.simulate_input("Polaroid Sun");

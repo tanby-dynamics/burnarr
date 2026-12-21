@@ -109,7 +109,7 @@ Capacity is always visible in the main window footer. The meter's label names th
 - Every way of adding (Add tracks…, Add folder…, Ctrl/Cmd+O, a drop) appends to the end of the list, even when files are dropped onto rows. Within one add, files are sorted by path in natural order ("2 - x" before "10 - y"). Duplicates are allowed, silently.
 - Folders (dropped, or picked with Add folder…) are searched recursively for audio files.
 - Files that aren't audio (by extension) are skipped and reported in one dismissable `.alert--warn` per add, at the top of the body (below any error alert), naming at most three: "5 files skipped: not audio (cover.jpg, notes.txt, scan.pdf and 2 more)." One file reads "1 file skipped: not audio (cover.jpg)." The next add replaces the warning, or clears it if nothing was skipped. If everything was skipped and the list is empty, the warning sits above the empty state.
-- The added tracks become the selection and scroll into view.
+- The added tracks scroll into view. Adding never changes the selection, so the first drag after an add moves only the row grabbed.
 - Rows appear at once and fill in as each file is read: filename and "--:--" in `text-dim` first, then the tag title (else the filename), the [Track artist](#projects) if there is one, and the length. Nothing waits for the reads; a reading row can be selected.
 
 ### Tracks that can't be burned
@@ -158,7 +158,7 @@ Burn in the main window shows one reason at a time, the first that applies, in s
 
 - Files and folders dropped anywhere on the window are added to the end of the list; while files are dragged anywhere over the window, the dropzone turns cyan (`.is-over`), or the empty state's panel does when the list is empty. The cursor always shows copy; unsupported files are filtered after the drop. While a dialog or prompt is open (About, the save prompt, the Burn dialog) the project can't change: a drop is ignored and nothing lights.
 - Rows reorder by dragging the row (the grip shows it's draggable). The lifted row uses `.is-dragging` and follows the cursor, translucent so it never hides where it will land; a dashed cyan drop line shows where it will land: above the row under the cursor, or below it once the cursor is past the row's middle. Letting go outside the list changes nothing.
-- Dragging a selected row drags the whole selection, which lands as one block at the drop line in its list order (a scattered selection closes up). Dragging an unselected row selects it and drags only it, and so does dragging any row while every track is selected (as after adding to a new project), since the whole list moved as one block would land where it was. The lifted row names how many tracks it carries when it's more than one ("3 TRACKS").
+- Dragging a selected row drags the whole selection, which lands as one block at the drop line in its list order (a scattered selection closes up). Dragging an unselected row selects it and drags only it, and so does dragging any row while every track is selected (as after Ctrl+A), since the whole list moved as one block would land where it was. The lifted row names how many tracks it carries when it's more than one ("3 TRACKS").
 - Only row drags reorder. Files dragged in from outside never show the drop line, even over the rows: they're added at the end.
 - Every drag action has a keyboard equivalent (see below).
 - Unsupported files are skipped and reported once in an `.alert--warn`: "2 files skipped: not audio (cover.jpg, notes.txt)." See [Adding tracks](#adding-tracks).

@@ -558,7 +558,7 @@ mod tests {
         cx.simulate_keystrokes("home");
         assert_eq!(fake.position(), Some(Duration::ZERO));
         assert_eq!(fake.sounding(), [path(2)]);
-        assert_eq!(selected_rows(&view, cx), 3, "the keys never reach the list");
+        assert_eq!(selected_rows(&view, cx), 0, "the keys never reach the list");
     }
 
     #[gpui::test]

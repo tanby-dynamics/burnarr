@@ -428,6 +428,7 @@ mod tests {
     fn track_details_says_why_it_is_off(cx: &mut TestAppContext) {
         let (view, cx) = with_tracks(cx, 2);
         let why = |cx: &mut VisualTestContext| reason(&view, cx, "Edit", "Track details…");
+        cx.simulate_keystrokes("ctrl-a");
         assert_eq!(selected(&view, cx), [1, 2]);
         assert_eq!(why(cx).as_deref(), Some("Select one track to edit"));
         cx.simulate_keystrokes("home");
@@ -498,6 +499,7 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         let (view, cx) = with_tracks(cx, 4);
+        cx.simulate_keystrokes("ctrl-a");
         assert_eq!(selected(&view, cx), [1, 2, 3, 4]);
         right_click_row(cx, 1);
         assert!(shown(cx, "menu-open-Track"), "the track menu opens");
