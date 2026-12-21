@@ -19,8 +19,10 @@ pub use output::RodioPreviewer;
 /// What can start previews.
 pub trait Previewer: Send + Sync {
     /// Starts playing the file at `path` from its beginning. Blocks on file
-    /// I/O briefly, to open the file and read its length. Stopping any
-    /// other preview is the caller's business: dropping its [`Preview`].
+    /// I/O briefly, to open the file and read its length, but never waits
+    /// on the audio device: no output found shows later, as the preview's
+    /// [`PreviewState::Failed`]. Stopping any other preview is the
+    /// caller's business: dropping its [`Preview`].
     fn play(&self, path: &Path) -> Result<Box<dyn Preview>, PreviewError>;
 }
 
