@@ -182,10 +182,15 @@ impl MainWindow {
         if window.has_active_prompt() || self.is_stopping(cx) || !self.leave_burn(window, cx) {
             return false;
         }
+        // A preview stops with the window, without asking.
         if !self.project.is_changed() {
+            self.stop_preview(cx);
             return true;
         }
-        self.after_saving_changes(window, cx, |_, window, _| window.remove_window());
+        self.after_saving_changes(window, cx, |this, window, cx| {
+            this.stop_preview(cx);
+            window.remove_window()
+        });
         false
     }
 
@@ -224,6 +229,7 @@ impl MainWindow {
     /// Makes `project` the window's project, saved in `file` if any, and
     /// starts reading each track's file.
     fn replace_project(&mut self, project: Project, file: Option<PathBuf>, cx: &mut Context<Self>) {
+        self.stop_preview(cx);
         self.generation += 1;
         self.project = project;
         self.file = file;

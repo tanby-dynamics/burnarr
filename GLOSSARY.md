@@ -38,6 +38,10 @@ _Avoid_: Performer, author
 A **Track** that can't be burned (its file is missing or unreadable, it is under 4 seconds, or it has more than two channels), shown in the list with the reason. It stays in the **Project** until removed or fixed.
 _Avoid_: Bad track, invalid track
 
+**Preview**:
+To listen to one **Track's** audio file in Burnarr before burning: its file as it is, not as the **Disc** will hold it. Only one **Track** previews at a time; a preview can be paused and resumed, and is never saved in the **Project**.
+_Avoid_: Play, listen
+
 **Capacity**:
 How much of the disc the **Project** fills: its **Tracks'** total length plus the silence the disc needs (two seconds before the first **Track**, and the gaps when the **Gap mode** has them), measured against an 80-minute CD-R (80:00).
 _Avoid_: Metrics, usage, size

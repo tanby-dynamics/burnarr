@@ -240,6 +240,8 @@ impl MainWindow {
         let focus = dialog.read(cx).focus_handle();
         window.focus(&focus, cx);
         self.burn_dialog = Some(dialog);
+        // Nothing previews over the Burn dialog.
+        self.stop_preview(cx);
         cx.notify();
     }
 }

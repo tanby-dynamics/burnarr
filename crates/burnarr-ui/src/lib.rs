@@ -12,6 +12,7 @@ mod burn_button;
 mod button;
 mod check;
 mod choice;
+mod deck;
 mod dialog;
 mod field;
 mod fonts;
@@ -20,8 +21,10 @@ mod icon_button;
 mod menu;
 mod meter;
 mod modal;
+mod preview_button;
 mod prompt;
 mod scrollbar;
+mod scrubber;
 mod segmented;
 mod select;
 mod text;
@@ -43,6 +46,7 @@ pub use burn_button::BurnButton;
 pub use button::Button;
 pub use check::Check;
 pub use choice::Choice;
+pub use deck::PreviewDeck;
 pub use dialog::{Dialog, DialogTone};
 pub use field::Field;
 pub use ground::{Ground, paint_twill};
@@ -56,8 +60,12 @@ pub use meter::{Meter, MeterState, Progress, ProgressTone};
 pub use modal::{
     Dismiss, FocusNextControl, FocusPreviousControl, MODAL_CONTEXT, ModalOverlay, bind_modal_keys,
 };
+pub use preview_button::{PreviewButton, PreviewLook};
 pub use prompt::{AnswerStyle, Arrangement, PromptView, install_prompts};
 pub use scrollbar::Scrollbar;
+pub use scrubber::{
+    SCRUBBER_CONTEXT, Scrubber, Seek, SeekBack, SeekEnd, SeekForward, SeekStart, bind_scrubber_keys,
+};
 pub use segmented::Segmented;
 pub use select::ReadoutSelect;
 pub use text::{Glow, TrackedText};
@@ -79,7 +87,7 @@ mod icons {
 pub use icons::Icon;
 
 /// Registers the design system with the app: its bundled fonts, the keys a
-/// modal, a menu and a text input use, and the drawn prompt for `window.prompt(..)`.
+/// modal, a menu, a text input and a scrubber use, and the drawn prompt for `window.prompt(..)`.
 ///
 /// Call once at startup, before opening a window, alongside
 /// `Application::with_assets(Assets)`.
@@ -88,6 +96,7 @@ pub fn init(cx: &mut App) -> gpui::Result<()> {
     bind_modal_keys(cx);
     bind_menu_keys(cx);
     bind_text_input_keys(cx);
+    bind_scrubber_keys(cx);
     install_prompts(cx);
     Ok(())
 }

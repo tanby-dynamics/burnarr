@@ -124,7 +124,7 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 
 **Classes:** `.track-list`, `.track-list__head`, `.track-row` (+ `__num`, `__grip`, `__title`, `__artist`, `__file`, `__reason`, `__len`, `--error`), `.track-list__drop-line`, `.preview-btn`, `.dropzone`.
 
-- Columns: number (VT323 24px) · grip · title over artist · file name · length (Chakra 500 15px, `tabular-nums`) · preview button. Narrow windows scroll the list horizontally inside its panel (min width 640px).
+- Columns: preview button · number (VT323 24px) · grip · title over artist · file name · length (Chakra 500 15px, `tabular-nums`). The preview and grip columns have blank headers. Narrow windows scroll the list horizontally inside its panel (min width 640px).
 - The artist (`.track-row__artist`, muted) is the Track artist, styled the same when it comes from the Album artist. A track with none leaves it out and centres its title. Every row has the same height (`--row-height`), with or without one.
 - Rows that don't fit scroll under the column header, with the [scrolling well's](#scrolling-well) scrollbar beside them. The header keeps the scrollbar's 12px clear on its right so its labels stay over their columns.
 - `role="listbox"` with rows as `role="option"`; multi-select allowed.
@@ -132,22 +132,38 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 | State | How to show it |
 |---|---|
 | Default | No fill; dim number; preview ring `denim-300` |
-| Hover | `denim-600` fill; preview button turns cyan |
+| Hover | `denim-600` fill; preview button turns cyan (also while selected) |
 | Selected (`aria-selected="true"`) | `denim-600` fill, 3px cyan inner left edge, cyan number and title |
-| Playing (`.is-playing`) | Magenta 8% fill, 1px magenta inner ring, magenta glow, magenta number and title, pause icon |
+| Playing (`.is-playing`) | Sound is coming out: magenta 8% fill, 1px magenta inner ring, soft magenta glow (`glow-soft` in `glow-play`), magenta number and title; the preview button magenta with its hot glow and the pause icon |
+| Paused | The preview button keeps a magenta ring with the play icon and no glow (`.preview-btn.is-paused`); the row has its normal or selected look |
 | Dragging (`.is-dragging`) | The lifted copy under the cursor: `denim-500` fill, the whole row at `opacity-lift` (60%) so the drop line and rows beneath show through, no shadow, 12px nudge, cyan number and title; carrying several tracks, a cyan "N TRACKS" label in the file column. A dashed cyan `.track-list__drop-line` (inset 12px) marks the drop point on the edge of the row it goes before, or under the last row |
 | Error (`.track-row--error`) | No fill; red number; 18px red error icon before the title; the red reason (`.track-row__reason`, `type-small`) in place of the file name, linked by `aria-describedby` |
 
-- Selected and playing can both apply; playing wins visually.
+- Selected and playing can both apply; playing wins visually. The full magenta row and glow mean only that sound is coming out.
+- The preview button (`.preview-btn`, a 40px ring with a 16px icon, centred in a 44×44px target that all takes the press) is named "Preview <Track title>" at rest or paused and "Pause preview" while playing. ▶ starts the Track from the beginning, stopping any other preview; ❚❚ pauses; ▶ on a paused Track resumes it. Rows still being read, "File not found" and "Can't read this file" rows leave the cell empty, with no disabled button; too-short and 5.1 rows keep it (5.1 is mixed down to stereo). Pressing it never selects the row, starts a drag or, double-clicked, opens Track details. It isn't in the Tab order: Space previews the focused row.
+- GPUI: `PreviewButton::new(id, label).look(PreviewLook::{Rest, Playing, Paused}).lit(selected).lit_with(row_group)`.
 - An error row can also be selected: it gets the selected fill, edge and title, and keeps its red number, icon and reason.
 - The dropzone sits after the last row, dashed, outside the scrolling rows so it stays in view. While files are dragged anywhere over the window, `.is-over` turns it cyan (border, text and a 6% cyan fill). When the list is empty, use the [empty state](#empty-state) instead: its panel is the dropzone and lights the same way (dashed cyan border, 6% cyan fill).
 ## Preview deck
 
 **Classes:** `.deck`, `.deck__play` (`.is-playing`), `.scrubber`, `.scrubber__fill`.
 
-- The single place audio is controlled: play/pause, what's playing ("Previewing · Title — Artist"), elapsed and total readouts, scrubber.
-- Lives in the window footer bar, left of the capacity meter. When nothing is playing it says how to start ("Preview stopped · click ▶ on any track").
+- Play/pause, what's previewing ("Previewing · Title — Artist"), elapsed and total readouts, scrubber. The deck and each row's [preview button](#track-list-and-rows) control the same preview, so they always agree. There's no Stop.
+- Lives in the window footer bar, first, growing to fill the space left of the capacity meter. A 48px `.deck__play` button, then a column: the line of text (`type-row-title`, one line, cut off with "…") over `[elapsed] [scrubber] [total]`.
 - Only one track previews at a time; starting another stops the first.
+
+| State | Button | Text | Readouts and scrubber |
+|---|---|---|---|
+| Stopped | ▶, no glow | "Preview stopped · click ▶ on any track" | 00:00 and "--:--" muted, empty |
+| Nothing to preview | ▶, disabled (dashed `denim-500` ring, dim icon) | "Add tracks to preview" (empty list) or "No tracks to preview yet" (only reading, missing or unreadable rows): the written reason, which also describes the button. A failure shows instead while it lasts (see Failed), in `neon-error`, beside the same disabled button | as Stopped |
+| Previewing (`.is-playing`) | ❚❚, magenta glow, "Pause preview" | "Previewing · Neon Highway — The Late Shift" (just the title with no artist) | elapsed as a magenta readout, total muted, the scrubber filling |
+| Paused | ▶, no glow | "Paused · Neon Highway — The Late Shift" | held where they stopped |
+| Failed | ▶, no glow | the failure in `neon-error`: what happened, then what to do: "Can't preview · no audio output found. Connect speakers or headphones.", "Can't preview · Neon Highway stopped partway through. Replace its file if it's damaged.", until the next preview starts, even once nothing is left to preview | as Stopped |
+
+- Readouts are `mm:ss`, rounded down. The button is named "Pause preview" while previewing, "Resume preview" while paused and "Start preview" while stopped.
+- ▶ while stopped previews the first selected Track that can be previewed, or else the first in the list. After a Track ends the deck forgets it.
+- **Seeking:** the scrubber (`.scrubber`, a 6px bar in a 44px hit target, never narrower than 120px) jumps where it's clicked and follows a drag live. While it has focus, ←/→ move 5 seconds and Home/End go to the start or 5 seconds from the end; the yellow focus ring shows round it. It's in the Tab order after the deck's button, and before Burn. Seeking keeps a paused preview paused and a playing one playing; while stopped it does nothing. It's a slider named "Preview position", whose value is the elapsed time.
+- GPUI: `PreviewDeck::new(id, label, text, Scrubber::new(id, "Preview position").fill(f).value(elapsed).focus(&h).on_seek(..)).look(PreviewLook::..).disabled(..).failed(..).readouts(elapsed, total).focus(&h).on_toggle(..)`. `Scrubber` knows nothing of time: it reports `Seek::{To(fraction), Back, Forward, Start, End}`.
 
 ## Menus
 

@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 mod burn;
+mod deck;
 mod menus;
+mod preview;
 mod project_file;
 mod properties;
 mod settings;
@@ -22,9 +24,9 @@ use burnarr_project::{
     Problem, Project, ReadState, Selection, Track, TrackId, layout,
 };
 use burnarr_ui::{
-    Alert, BurnButton, Button, Icon, IconButton, MenuState, Meter, MeterState, Scrollbar,
-    ToolbarGroup, TrackedText, WindowFrame,
-    tokens::{color, focus, font, opacity, radius, size, space, typography},
+    Alert, BurnButton, Button, Icon, IconButton, MenuState, Meter, MeterState, PreviewButton,
+    PreviewLook, Scrollbar, ToolbarGroup, TrackedText, WindowFrame,
+    tokens::{color, focus, font, glow, opacity, radius, size, space, typography},
 };
 use gpui::{
     App, Bounds, ClickEvent, Context, DispatchPhase, DragMoveEvent, Entity, ExternalPaths,
@@ -56,8 +58,7 @@ actions!(
     ]
 );
 
-/// The main window's keyboard shortcuts. Space is left unbound on purpose:
-/// it does nothing in the MVP.
+/// The main window's keyboard shortcuts.
 pub fn bind_keys(cx: &mut App) {
     let list = Some("MainWindow");
     let bindings = [
@@ -83,6 +84,8 @@ pub fn bind_keys(cx: &mut App) {
     properties::bind_keys(cx);
     track_details::bind_keys(cx);
     menus::bind_keys(cx);
+    preview::bind_keys(cx);
+    deck::bind_keys(cx);
 }
 
 /// A binding whose `secondary-` modifier is Ctrl on Windows and Linux and
@@ -153,6 +156,16 @@ pub struct MainWindow {
     menu_bar: Entity<MenuState>,
     /// The right-click menu on a track row.
     track_menu: Entity<MenuState>,
+    /// The row the track menu was opened on, for its Preview item.
+    menu_track: Option<TrackId>,
+    /// The preview, what plays it (the system's output, or a fake in
+    /// tests) and why the last one failed.
+    previews: preview::Previews,
+    /// The deck's button and scrubber and the Burn button, in the Tab
+    /// order after the list.
+    deck_focus: FocusHandle,
+    scrubber_focus: FocusHandle,
+    burn_focus: FocusHandle,
     /// The About dialog, while it's open.
     about: Option<Entity<crate::about::AboutDialog>>,
     /// The user's Settings, read at startup.
@@ -208,6 +221,11 @@ impl MainWindow {
             interrupted: None,
             menu_bar: cx.new(MenuState::new),
             track_menu: cx.new(MenuState::new),
+            menu_track: None,
+            previews: preview::Previews::new(),
+            deck_focus: cx.focus_handle(),
+            scrubber_focus: cx.focus_handle(),
+            burn_focus: cx.focus_handle(),
             about: None,
             settings: crate::settings::Settings::load(&settings_io),
             settings_io,
@@ -255,6 +273,7 @@ impl MainWindow {
     /// Remove, Delete and Backspace: never confirms, never touches files.
     fn remove_selected(&mut self, cx: &mut Context<Self>) {
         if let Some(first) = self.project.remove(&self.selection()) {
+            self.keep_preview_valid(cx);
             self.selection.select_after_remove(&self.order(), first);
             self.scroll_to_focus();
             cx.notify();
@@ -546,14 +565,23 @@ impl MainWindow {
         cx.spawn(async move |this, cx| {
             let state = read.await;
             this.update(cx, |this, cx| {
-                if this.generation == generation && this.project.set_read_state(id, state) {
-                    this.refresh_track_details(cx);
-                    cx.notify();
+                if this.generation == generation {
+                    this.set_read_state(id, state, cx);
                 }
             })
             .ok();
         })
         .detach();
+    }
+
+    /// Records what reading a track's file found. A file gone missing
+    /// stops its preview.
+    fn set_read_state(&mut self, id: TrackId, state: ReadState, cx: &mut Context<Self>) {
+        if self.project.set_read_state(id, state) {
+            self.keep_preview_valid(cx);
+            self.refresh_track_details(cx);
+            cx.notify();
+        }
     }
 
     /// Reads the files of missing and unreadable tracks again. Their rows
@@ -636,6 +664,8 @@ impl Render for MainWindow {
             .on_file_drop_exit(cx.listener(Self::drag_files_out));
         let root = self.project_actions(root, cx);
         let root = self.menu_actions(root, cx);
+        let root = self.preview_actions(root, cx);
+        let root = self.deck_actions(root, cx);
         let frame = WindowFrame::new()
             .version(self.title_bar_version(window, cx))
             .document(self.document_name())
@@ -736,14 +766,16 @@ fn drop_catcher(cx: &mut Context<MainWindow>) -> impl IntoElement {
 }
 
 impl MainWindow {
-    /// `.footerbar`: the capacity meter, whose label shows the gap mode and
-    /// opens Project properties, and at the right end the Burn button with
-    /// the reason it's off written beside it.
+    /// `.footerbar`, on one line: the preview deck, which takes the space
+    /// left; the capacity meter, whose label shows the gap mode and opens
+    /// Project properties; and at the right end the Burn button with the
+    /// reason it's off written beside it. As the window narrows the deck's
+    /// title cuts off first; once the deck is as narrow as it goes, the
+    /// meter's label and Burn's reason give way.
     fn footer(&self, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .flex()
             .flex_none()
-            .flex_wrap()
             .items_center()
             .gap(space::S6)
             .px(px(28.))
@@ -751,23 +783,29 @@ impl MainWindow {
             .bg(color::DENIM_900)
             .border_t_1()
             .border_color(color::DENIM_500)
+            // Grows from nothing into the space left, but never narrower
+            // than its button, readouts and 120px scrubber.
+            .child(div().flex_1().child(self.deck(cx)))
             .child(capacity_meter(
                 self.project.tracks().len(),
                 self.project.gap_mode(),
                 self.capacity(),
                 cx,
             ))
-            .child(burn(self.burn_reason(), cx))
+            .child(burn(self.burn_reason(), &self.burn_focus, cx))
     }
 }
 
 /// The Burn button, and the reason it's off in small yellow text before it
 /// (design rule 8). It opens the Burn dialog.
-fn burn(reason: Option<BurnBlocked>, cx: &mut Context<MainWindow>) -> impl IntoElement {
+fn burn(
+    reason: Option<BurnBlocked>,
+    focus: &FocusHandle,
+    cx: &mut Context<MainWindow>,
+) -> impl IntoElement {
     let reason: Option<SharedString> = reason.map(|r| r.to_string().into());
     div()
         .flex()
-        .flex_none()
         .items_center()
         .gap(space::S3)
         .ml_auto()
@@ -777,13 +815,22 @@ fn burn(reason: Option<BurnBlocked>, cx: &mut Context<MainWindow>) -> impl IntoE
                     .apply(div())
                     .debug_selector(|| "burn-reason".into())
                     .text_color(color::NEON_WARN)
+                    // Wraps onto more lines in a narrow window.
+                    .min_w(px(100.))
                     .max_w(px(240.))
                     .child(reason),
             )
         })
-        .child(BurnButton::new("burn").disabled_because(reason).on_click(
-            cx.listener(|this, _: &ClickEvent, window, cx| this.open_burn_dialog(window, cx)),
-        ))
+        .child(
+            div().flex_none().child(
+                BurnButton::new("burn")
+                    .disabled_because(reason)
+                    .focus(focus)
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.open_burn_dialog(window, cx)
+                    })),
+            ),
+        )
 }
 
 /// The capacity meter with its label and "used / 80:00" readout. The label
@@ -809,6 +856,8 @@ fn capacity_meter(
     let label = div()
         .id("capacity-label")
         .debug_selector(|| "capacity-label".into())
+        .min_w_0()
+        .overflow_hidden()
         .cursor_pointer()
         .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.open_properties(window, cx)))
         .child(
@@ -833,8 +882,8 @@ fn capacity_meter(
         .flex()
         .flex_col()
         .gap(px(6.))
-        .flex_grow(1.)
-        .flex_basis(px(280.))
+        // As wide as its label and readout; in a narrow window the label
+        // is cut short, never the readout.
         .min_w_0()
         .child(
             div()
@@ -843,7 +892,7 @@ fn capacity_meter(
                 .justify_between()
                 .gap(space::S3)
                 .child(label)
-                .child(readout),
+                .child(div().flex_none().child(readout)),
         )
         .child(Meter::new(capacity.fill(), state).tick(Capacity::TICK))
 }
@@ -1011,6 +1060,14 @@ fn drop_tint() -> gpui::Rgba {
     }
 }
 
+/// The `.track-row.is-playing` fill: magenta at 8%.
+fn play_tint() -> gpui::Rgba {
+    gpui::Rgba {
+        a: 0.08,
+        ..color::NEON_PLAY
+    }
+}
+
 /// `.dropzone`, after the last row. `lit` while files are dragged over the
 /// window (`.is-over`).
 fn dropzone(lit: bool) -> impl IntoElement {
@@ -1080,15 +1137,20 @@ fn empty_state(cx: &mut Context<MainWindow>) -> impl IntoElement {
     )
 }
 
+/// `.track-row`'s corners.
+const ROW_RADIUS: Pixels = px(3.);
+
 /// Widths of the `.track-row` columns that don't stretch.
+const PREVIEW_WIDTH: f32 = 44.;
 const NUM_WIDTH: f32 = 48.;
 const GRIP_WIDTH: f32 = 28.;
 const FILE_WIDTH: f32 = 220.;
 const LENGTH_WIDTH: f32 = 80.;
 
-/// One `.track-row` or `.track-list__head` line: number, grip, title, file,
-/// length. The head has no grip.
+/// One `.track-row` or `.track-list__head` line: preview button, number,
+/// grip, title, file, length. The head has no grip and no button.
 fn columns(
+    preview: Option<impl IntoElement>,
     num: impl IntoElement,
     grip: bool,
     title: impl IntoElement,
@@ -1100,6 +1162,13 @@ fn columns(
         .items_center()
         .gap(space::S3)
         .px(space::S3)
+        .child(
+            div()
+                .w(px(PREVIEW_WIDTH))
+                .flex_none()
+                .flex()
+                .children(preview),
+        )
         .child(div().w(px(NUM_WIDTH)).flex_none().child(num))
         .child(
             // `.track-row__grip`: shows the row can be dragged.
@@ -1160,6 +1229,7 @@ impl MainWindow {
             .min_h_0()
             .child(
                 columns(
+                    None::<gpui::Div>,
                     head_label("#"),
                     false,
                     head_label("Title"),
@@ -1219,17 +1289,38 @@ impl MainWindow {
         let reading = matches!(track.read_state(), ReadState::Reading);
         let problem = track.problem_text();
         let description = problem.clone();
+        let look = self.preview_look(id);
+        // Only sound coming out gives the row its magenta look, over
+        // selected and error alike; paused rows look as they would.
+        let playing = look == PreviewLook::Playing;
         let accent = match (problem.is_some(), selected) {
+            _ if playing => color::NEON_PLAY,
             // An error row's number stays red, selected or not.
             (true, _) => color::NEON_ERROR,
             (false, true) => color::NEON_CYAN,
             (false, false) => color::TEXT_DIM,
         };
         let title_color = match (selected, reading) {
+            _ if playing => color::NEON_PLAY,
             (true, _) => color::NEON_CYAN,
             (false, true) => color::TEXT_DIM,
             (false, false) => color::TEXT_PRIMARY,
         };
+        let group = SharedString::from(format!("track-row-{}", id_number(id)));
+        let preview_button = preview::previewable(track).then(|| {
+            PreviewButton::new(
+                SharedString::from(format!("preview-{ix}")),
+                preview::preview_label(track.title(), look),
+            )
+            .look(look)
+            .lit(selected)
+            .lit_with(group.clone())
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                // The list keeps the keyboard, for Space.
+                window.focus(&this.focus, cx);
+                this.toggle_preview(id, cx)
+            }))
+        });
         let number = TrackedText::new(format!("{:02}", ix + 1), track_number_style()).color(accent);
         let title = div()
             .debug_selector(move || format!("track-title-{ix}"))
@@ -1295,15 +1386,37 @@ impl MainWindow {
             .aria_position_in_set(ix + 1)
             // The reason describes the row (`aria-describedby` in the design).
             .when_some(description, |el, reason| el.aria_description(reason))
+            .group(group)
             .relative()
             .flex_none()
             .min_h(size::ROW_HEIGHT)
             .flex()
             .flex_col()
             .justify_center()
-            .rounded(px(3.))
-            .hover(|style| style.bg(color::DENIM_600))
-            .when(selected, |el| {
+            .rounded(ROW_RADIUS)
+            .when(!playing, |el| el.hover(|style| style.bg(color::DENIM_600)))
+            .when(playing, |el| {
+                // `.is-playing`: a magenta fill, inner ring and soft glow;
+                // the hot glow is its button's.
+                el.bg(play_tint())
+                    .shadow(vec![gpui::BoxShadow {
+                        color: color::NEON_PLAY_GLOW.into(),
+                        offset: gpui::point(px(0.), px(0.)),
+                        blur_radius: glow::SOFT_BLUR,
+                        spread_radius: px(0.),
+                        inset: false,
+                    }])
+                    .child(
+                        div()
+                            .debug_selector(move || format!("track-row-{ix}-playing"))
+                            .absolute()
+                            .inset_0()
+                            .rounded(ROW_RADIUS)
+                            .border_1()
+                            .border_color(color::NEON_PLAY),
+                    )
+            })
+            .when(selected && !playing, |el| {
                 el.bg(color::DENIM_600).child(
                     // The 3px cyan inner left edge of a selected row.
                     div()
@@ -1315,7 +1428,7 @@ impl MainWindow {
                         .bg(color::NEON_CYAN),
                 )
             })
-            .child(columns(number, true, title, file, length))
+            .child(columns(preview_button, number, true, title, file, length))
             .when_some(drop_line, |el, (gap, edge)| {
                 el.child(drop_line_at(gap, edge))
             })
@@ -1326,7 +1439,7 @@ impl MainWindow {
                     div()
                         .absolute()
                         .inset_0()
-                        .rounded(px(3.))
+                        .rounded(ROW_RADIUS)
                         .border(focus::WIDTH)
                         .border_color(focus::COLOR),
                 )
@@ -1409,11 +1522,12 @@ impl Render for LiftedRow {
             .flex()
             .flex_col()
             .justify_center()
-            .rounded(px(3.))
+            .rounded(ROW_RADIUS)
             .bg(color::DENIM_500)
             // Translucent, so the drop line shows through.
             .opacity(opacity::LIFT)
             .child(columns(
+                None::<gpui::Div>,
                 TrackedText::new(self.number.clone(), track_number_style()).color(color::NEON_CYAN),
                 true,
                 div()

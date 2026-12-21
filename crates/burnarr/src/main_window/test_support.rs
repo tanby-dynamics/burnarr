@@ -37,6 +37,7 @@ pub fn open_window_with(
         burnarr_ui::bind_modal_keys(cx);
         burnarr_ui::bind_menu_keys(cx);
         burnarr_ui::bind_text_input_keys(cx);
+        burnarr_ui::bind_scrubber_keys(cx);
         burnarr_ui::install_prompts(cx);
     });
     let (view, cx) = cx.add_window_view(|window, cx| build(MainWindow::new(io, window, cx)));

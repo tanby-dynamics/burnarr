@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 burnarr-audio.workspace = true
 burnarr-burn.workspace = true
+burnarr-preview.workspace = true
 burnarr-project.workspace = true
 burnarr-ui.workspace = true
 burnarr-update.workspace = true

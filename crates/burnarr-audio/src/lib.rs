@@ -20,10 +20,12 @@ use symphonia::core::meta::MetadataOptions;
 
 mod convert;
 mod dither;
+mod file_audio;
 mod gather;
 mod resample;
 
 pub use convert::{CdAudio, ConvertError};
+pub use file_audio::FileAudio;
 pub use gather::{Gathered, gather};
 
 /// The file extensions burnarr reads, lowercase and without the dot.
@@ -117,6 +119,55 @@ fn open_format(path: &Path) -> Result<Box<dyn FormatReader>, ProbeError> {
             MetadataOptions::default(),
         )
         .map_err(|_| ProbeError::Unreadable)
+}
+
+/// A source file opened for decoding its default audio track.
+pub(crate) struct Opened {
+    pub format: Box<dyn FormatReader>,
+    pub decoder: Box<dyn symphonia::core::codecs::audio::AudioDecoder>,
+    pub track_id: u32,
+    pub time_base: Option<symphonia::core::units::TimeBase>,
+    pub rate: u32,
+    pub channels: symphonia::core::audio::Channels,
+    pub bits_per_sample: Option<u32>,
+}
+
+/// Opens a file and a decoder for its default audio track, decoding as many
+/// frames as `probe` counts.
+pub(crate) fn open_decoder(path: &Path) -> Result<Opened, ProbeError> {
+    use symphonia::core::codecs::audio::AudioDecoderOptions;
+
+    let format = open_format(path)?;
+    let track = format
+        .default_track(TrackType::Audio)
+        .ok_or(ProbeError::Unreadable)?;
+    let params = track
+        .codec_params
+        .as_ref()
+        .and_then(|params| params.audio())
+        .ok_or(ProbeError::Unreadable)?;
+    let rate = params.sample_rate.ok_or(ProbeError::Unreadable)?;
+    let channels = params.channels.clone().ok_or(ProbeError::Unreadable)?;
+    if channels.count() == 0 {
+        return Err(ProbeError::Unreadable);
+    }
+    // Without a LAME tag, Symphonia trims an MP3 to a length estimated
+    // from its first frames (Symphonia#638). `probe` counts every frame,
+    // so decode them all, untrimmed, to match.
+    let headerless_mp3 = params.codec == CODEC_ID_MP3 && track.delay.is_none();
+    let options = AudioDecoderOptions::default().gapless(!headerless_mp3);
+    let decoder = symphonia::default::get_codecs()
+        .make_audio_decoder(params, &options)
+        .map_err(|_| ProbeError::Unreadable)?;
+    Ok(Opened {
+        track_id: track.id,
+        time_base: track.time_base,
+        rate,
+        channels,
+        bits_per_sample: params.bits_per_sample,
+        decoder,
+        format,
+    })
 }
 
 /// Counts a track's frames by reading every packet, without decoding.

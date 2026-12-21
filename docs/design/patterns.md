@@ -151,7 +151,8 @@ Burn in the main window shows one reason at a time, the first that applies, in s
 - **Move up / Move down** take each selected track one place past its unselected neighbour. Selected tracks never swap with each other, and a block already at the edge stays put: moving 2, 3 and 6 up gives 1, 2 and 5. The selection follows the tracks.
 - With nothing selected, the toolbar says "Select tracks to move" beside its buttons. At the top or bottom of the list, the move that can't happen is just disabled, with no text: the list shows why.
 - **Remove** is immediate and never confirms, whatever the count, and never touches files. Afterwards the row that took the first removed row's place is selected, or the new last row if the removed rows were at the end.
-- The keyboard has a focused row, separate from the selection, shown with the yellow focus ring while the keyboard is in use. Ctrl+↑/↓ move it without changing the selection; Ctrl+Space toggles it.
+- The keyboard has a focused row, separate from the selection, shown with the yellow focus ring while the keyboard is in use. Ctrl+↑/↓ move it without changing the selection; Ctrl+Space toggles it; Space previews it or pauses its preview.
+- The track context menu starts with **Preview** (**Pause preview** while that row previews, shortcut readout SPACE), above the edit items. It acts on the right-clicked row, whatever else is selected.
 
 ## Drag and drop
 
@@ -178,6 +179,9 @@ Use Ctrl on Windows and Linux, Cmd on macOS. Show shortcuts in menus as readouts
 | Extend the selection up / down | Shift+↑ / Shift+↓ |
 | Move the focused row without selecting | Ctrl/Cmd+↑ / Ctrl/Cmd+↓ |
 | Toggle the focused row | Ctrl/Cmd+Space |
+| Preview the focused row, or pause its preview | Space |
+| Seek the preview 5 seconds back / forward (focus on the deck's scrubber) | ← / → |
+| Seek the preview to the start / 5 seconds from the end (focus on the deck's scrubber) | Home / End |
 | Select first / last track | Home / End |
 | Move selected up / down | Alt+↑ / Alt+↓ |
 | Remove selected | Delete / Backspace |
@@ -190,13 +194,14 @@ Use Ctrl on Windows and Linux, Cmd on macOS. Show shortcuts in menus as readouts
 | Run the highlighted menu item | Enter |
 | Close dialog / menu (focus goes back) | Escape |
 | Move between a dialog's controls (in the Burn dialog's setup: the chosen drive, write speed, Eject when done, Write CD-Text, Cancel, Burn) | Tab / Shift+Tab |
+| Move between the track list, the deck's button, its scrubber and Burn | Tab / Shift+Tab |
 | Press the focused button, tick the focused checkbox, open or close the focused dropdown | Enter / Space |
 | Choose another drive (focus on a drive card), or the previous / next write speed (focus on the dropdown) | ↑ ↓ (and ← → between drive cards) |
 | Close the window (asks to save changes) | Alt+F4 |
 
-Not in the MVP: Space (preview) and undo/redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) do nothing.
+Not in the MVP: undo/redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) do nothing.
 
-Tab order follows reading order: title bar menus, header actions, list, footer (deck, Burn). Inside the list, arrow keys move between rows.
+In the main window, Tab and Shift+Tab go round, in reading order, the track list, the deck's button, its scrubber and Burn, skipping the deck's button and Burn while they're off; Space and Enter press a focused button. Inside the list, arrow keys move between rows. Tab doesn't reach the title bar menus or the header actions: F10 and Alt+F/E/D/H open the menus, and every header action is also a menu item, most with a shortcut.
 
 ## Accessibility
 
