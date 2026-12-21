@@ -97,6 +97,8 @@ Text glow (`text-shadow`) is for display type and readouts only. At most one hot
 
 `:focus-visible` gets `outline: 2px solid var(--neon-warn); outline-offset: 3px` (in `tokens.css`). It is separate from glow and is never removed. Inside menus the offset is -2px so it stays within the menu.
 
+When it shows follows the browser's `:focus-visible`: a focused text input always shows it, however it got focus; any other focused control shows it from a key press until the next mouse press. Moving the mouse never hides it. In GPUI, `burnarr_ui` decides this for every component, and the mouse presses are watched by `WindowFrame`.
+
 ## Space and shape
 
 - **Space scale:** `space-1` 4 · `space-2` 8 · `space-3` 12 · `space-4` 16 · `space-6` 24 · `space-8` 32 · `space-12` 48. Window side padding is 28px; dialog padding is 28px horizontal.

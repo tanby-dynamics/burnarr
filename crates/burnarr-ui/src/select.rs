@@ -6,7 +6,8 @@ use gpui::{
     prelude::FluentBuilder, px, relative, svg,
 };
 
-use crate::button::{focus_ring, shows_ring};
+use crate::button::focus_ring;
+use crate::focus_visible::shows_ring;
 use crate::tokens::{color, radius, shadow, size, space, typography};
 use crate::{Icon, TrackedText};
 
@@ -82,9 +83,9 @@ impl ReadoutSelect {
 }
 
 impl RenderOnce for ReadoutSelect {
-    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let open = self.open;
-        let ring_shows = shows_ring(self.focus.as_ref(), window);
+        let ring_shows = shows_ring(self.focus.as_ref(), window, cx);
         let (selected, last) = (self.selected, self.options.len().saturating_sub(1));
         let value = self.options.get(self.selected).cloned().unwrap_or_default();
         let selector = self.id.clone();

@@ -4,7 +4,8 @@ use gpui::{
     Window, div, point, prelude::FluentBuilder, px,
 };
 
-use crate::button::{focus_ring, shows_ring};
+use crate::button::focus_ring;
+use crate::focus_visible::shows_ring;
 use crate::tokens::{color, radius, space, typography};
 use crate::{Badge, TrackedText, TypeStyle};
 
@@ -89,9 +90,9 @@ impl Choice {
 }
 
 impl RenderOnce for Choice {
-    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let checked = self.checked;
-        let ring_shows = shows_ring(self.focus.as_ref(), window);
+        let ring_shows = shows_ring(self.focus.as_ref(), window, cx);
         let ring = if checked {
             color::NEON_CYAN
         } else {

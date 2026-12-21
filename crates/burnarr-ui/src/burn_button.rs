@@ -4,7 +4,8 @@ use gpui::{
     Window, div, linear_gradient, point, prelude::FluentBuilder, px, svg,
 };
 
-use crate::button::{focus_ring, shows_ring};
+use crate::button::focus_ring;
+use crate::focus_visible::shows_ring;
 use crate::{
     Icon, TrackedText, TypeStyle,
     tokens::{color, font, radius, size, space},
@@ -78,10 +79,10 @@ const LABEL: TypeStyle = TypeStyle {
 };
 
 impl RenderOnce for BurnButton {
-    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let enabled = self.disabled_reason.is_none();
         let focus = self.focus.filter(|_| enabled);
-        let ring_shows = shows_ring(focus.as_ref(), window);
+        let ring_shows = shows_ring(focus.as_ref(), window, cx);
         let selector = self.id.to_string();
         let inner_glow = Rgba {
             a: 0.45,

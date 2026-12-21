@@ -8,7 +8,8 @@ use gpui::{
     div, prelude::FluentBuilder, px, relative,
 };
 
-use crate::button::{focus_ring, glow_shadow, shows_ring};
+use crate::button::{focus_ring, glow_shadow};
+use crate::focus_visible::shows_ring;
 use crate::tokens::{color, glow, radius, size};
 
 actions!(
@@ -127,7 +128,7 @@ fn fraction_at(position: Point<Pixels>, bounds: Bounds<Pixels>) -> f32 {
 impl RenderOnce for Scrubber {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let fill = self.fill.clamp(0., 1.);
-        let ring_shows = shows_ring(self.focus.as_ref(), window);
+        let ring_shows = shows_ring(self.focus.as_ref(), window, cx);
         // Whether a press on the bar is still held, across frames.
         let dragging = window.use_keyed_state(
             ElementId::Name(format!("{}-dragging", self.id).into()),

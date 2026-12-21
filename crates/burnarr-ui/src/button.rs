@@ -4,6 +4,7 @@ use gpui::{
     Window, div, point, prelude::FluentBuilder, px, svg,
 };
 
+use crate::focus_visible::shows_ring;
 use crate::{
     Icon,
     tokens::{color, focus, font, glow, radius, size, space},
@@ -69,7 +70,7 @@ impl Button {
 
     /// Makes the button take keyboard focus through `handle`. Enter and
     /// Space click it while it has focus, and the yellow focus ring shows
-    /// when the last input was the keyboard.
+    /// when the last press was a key rather than a mouse button.
     pub fn focus(mut self, handle: &FocusHandle) -> Self {
         self.focus = Some(handle.clone());
         self
@@ -104,17 +105,12 @@ pub(crate) fn glow_shadow(color: Rgba, blur: gpui::Pixels) -> BoxShadow {
     }
 }
 
-/// Whether `handle` has focus and the keyboard put it there: when the
-/// yellow focus ring shows.
-pub(crate) fn shows_ring(handle: Option<&FocusHandle>, window: &Window) -> bool {
-    handle.is_some_and(|h| h.is_focused(window) && window.last_input_was_keyboard())
-}
-
 /// The yellow focus ring, `focus::OFFSET` outside a control with `radius`
 /// corners. GPUI has no outline, so it is a border on an absolute child.
 pub(crate) fn focus_ring(radius: gpui::Pixels) -> impl IntoElement {
     let outset = -(focus::OFFSET + focus::WIDTH);
     div()
+        .debug_selector(|| "focus-ring".to_owned())
         .absolute()
         .top(outset)
         .left(outset)
@@ -126,12 +122,12 @@ pub(crate) fn focus_ring(radius: gpui::Pixels) -> impl IntoElement {
 }
 
 impl RenderOnce for Button {
-    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tint = |signal: Rgba| Rgba { a: 0.12, ..signal };
         let disabled = self.disabled;
         let focus = self.focus.filter(|_| !disabled);
         let on_click = self.on_click.filter(|_| !disabled);
-        let ring = shows_ring(focus.as_ref(), window);
+        let ring = shows_ring(focus.as_ref(), window, cx);
         let group = SharedString::from(format!("btn-{:?}", self.id));
         div()
             .id(self.id)

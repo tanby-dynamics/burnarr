@@ -10,7 +10,7 @@ use gpui::{
     size,
 };
 
-use crate::button::{focus_ring, shows_ring};
+use crate::button::focus_ring;
 use crate::tokens::{color, radius, size as sizes, space, typography};
 
 actions!(
@@ -501,7 +501,9 @@ impl EntityInputHandler for TextInput {
 impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.focus.is_focused(window);
-        let ring = shows_ring(Some(&self.focus), window);
+        // Like a browser's text input, it shows the ring whenever it has
+        // focus, however it got it: the caret is where typing goes.
+        let ring = focused;
         let border = if self.invalid {
             color::NEON_ERROR
         } else if focused {

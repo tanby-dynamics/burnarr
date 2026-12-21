@@ -15,6 +15,7 @@ mod choice;
 mod deck;
 mod dialog;
 mod field;
+mod focus_visible;
 mod fonts;
 mod ground;
 mod icon_button;
@@ -87,7 +88,8 @@ mod icons {
 pub use icons::Icon;
 
 /// Registers the design system with the app: its bundled fonts, the keys a
-/// modal, a menu, a text input and a scrubber use, and the drawn prompt for `window.prompt(..)`.
+/// modal, a menu, a text input and a scrubber use, the drawn prompt for
+/// `window.prompt(..)`, and the watch on key presses the focus ring follows.
 ///
 /// Call once at startup, before opening a window, alongside
 /// `Application::with_assets(Assets)`.
@@ -98,6 +100,7 @@ pub fn init(cx: &mut App) -> gpui::Result<()> {
     bind_text_input_keys(cx);
     bind_scrubber_keys(cx);
     install_prompts(cx);
+    focus_visible::init(cx);
     Ok(())
 }
 

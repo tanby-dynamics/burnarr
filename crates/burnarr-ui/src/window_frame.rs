@@ -3,7 +3,7 @@ use gpui::{
 };
 
 use crate::{
-    Ground, TitleBar, TitleBarButton, TitleBarVersion,
+    Ground, TitleBar, TitleBarButton, TitleBarVersion, focus_visible,
     tokens::{color, font, typography},
 };
 
@@ -92,6 +92,7 @@ impl RenderOnce for WindowFrame {
             .size_full()
             .font_family(font::UI)
             .text_color(color::TEXT_PRIMARY)
+            .child(focus_visible::watch_mouse_presses())
             .child(title_bar)
             .child(
                 div()

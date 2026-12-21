@@ -4,7 +4,8 @@ use gpui::{
     prelude::FluentBuilder, px, svg,
 };
 
-use crate::button::{focus_ring, glow_shadow, shows_ring};
+use crate::button::{focus_ring, glow_shadow};
+use crate::focus_visible::shows_ring;
 use crate::tokens::{color, glow, radius, space, typography};
 use crate::{Icon, PreviewLook, Scrubber, TrackedText};
 
@@ -103,12 +104,12 @@ impl PreviewDeck {
 }
 
 impl RenderOnce for PreviewDeck {
-    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id;
         let enabled = !self.disabled;
         let focus = self.focus.filter(|_| enabled);
         let on_toggle = self.on_toggle.filter(|_| enabled);
-        let ring_shows = shows_ring(focus.as_ref(), window);
+        let ring_shows = shows_ring(focus.as_ref(), window, cx);
         let playing = self.look == PreviewLook::Playing;
         let previewing = self.look != PreviewLook::Rest;
         let tint = if enabled {
