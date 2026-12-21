@@ -49,13 +49,10 @@ jobs:
           bash site/smoke.sh http://localhost:8080
           docker stop burnarr-site
 
-      - name: Log in to GHCR
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-
-      - name: Push latest and sha-<short sha>
+      - name: Log in to GHCR, push latest and sha-<short sha>
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           sha_tag="sha-${GITHUB_SHA::7}"
           for tag in latest "$sha_tag"; do
             docker tag burnarr-site "$IMAGE:$tag"
