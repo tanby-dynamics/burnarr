@@ -367,6 +367,10 @@ body {
 }
 .deck__play svg { width: 18px; height: 18px; fill: currentColor; }
 .deck__play.is-playing { box-shadow: 0 0 14px rgba(255, 79, 216, .6); }
+.deck__play:disabled { border-style: dashed; border-color: var(--denim-500); color: var(--text-dim); cursor: default; }
+/* The scrubber's hit target is 44px tall around its 6px bar; it never gets narrower than 120px. */
+.scrubber { position: relative; min-width: 120px; background-clip: content-box; padding: 19px 0; cursor: pointer; }
+/* Focusable (tabindex="0", role="slider"): the global :focus-visible ring applies. */
 .scrubber { flex: 1; height: 6px; background: var(--denim-500); border-radius: var(--radius-pill); }
 .scrubber__fill {
   height: 100%; width: var(--fill, 0%); background: var(--neon-play); border-radius: var(--radius-pill);

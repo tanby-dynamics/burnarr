@@ -87,7 +87,7 @@ mod icons {
 pub use icons::Icon;
 
 /// Registers the design system with the app: its bundled fonts, the keys a
-/// modal, a menu and a text input use, and the drawn prompt for `window.prompt(..)`.
+/// modal, a menu, a text input and a scrubber use, and the drawn prompt for `window.prompt(..)`.
 ///
 /// Call once at startup, before opening a window, alongside
 /// `Application::with_assets(Assets)`.

@@ -180,6 +180,8 @@ Use Ctrl on Windows and Linux, Cmd on macOS. Show shortcuts in menus as readouts
 | Move the focused row without selecting | Ctrl/Cmd+↑ / Ctrl/Cmd+↓ |
 | Toggle the focused row | Ctrl/Cmd+Space |
 | Preview the focused row, or pause its preview | Space |
+| Seek the preview 5 seconds back / forward (focus on the deck's scrubber) | ← / → |
+| Seek the preview to the start / 5 seconds from the end (focus on the deck's scrubber) | Home / End |
 | Select first / last track | Home / End |
 | Move selected up / down | Alt+↑ / Alt+↓ |
 | Remove selected | Delete / Backspace |
@@ -192,13 +194,14 @@ Use Ctrl on Windows and Linux, Cmd on macOS. Show shortcuts in menus as readouts
 | Run the highlighted menu item | Enter |
 | Close dialog / menu (focus goes back) | Escape |
 | Move between a dialog's controls (in the Burn dialog's setup: the chosen drive, write speed, Eject when done, Write CD-Text, Cancel, Burn) | Tab / Shift+Tab |
+| Move between the track list, the deck's button and its scrubber | Tab / Shift+Tab |
 | Press the focused button, tick the focused checkbox, open or close the focused dropdown | Enter / Space |
 | Choose another drive (focus on a drive card), or the previous / next write speed (focus on the dropdown) | ↑ ↓ (and ← → between drive cards) |
 | Close the window (asks to save changes) | Alt+F4 |
 
 Not in the MVP: undo/redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) do nothing.
 
-Tab order follows reading order: title bar menus, header actions, list, footer (deck, Burn). Inside the list, arrow keys move between rows.
+Tab order follows reading order: title bar menus, header actions, list, footer (the deck's button, its scrubber, Burn). Inside the list, arrow keys move between rows.
 
 ## Accessibility
 

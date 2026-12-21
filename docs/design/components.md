@@ -148,9 +148,22 @@ When no component fits, design a new one from the [foundations](foundations.md) 
 
 **Classes:** `.deck`, `.deck__play` (`.is-playing`), `.scrubber`, `.scrubber__fill`.
 
-- The single place audio is controlled: play/pause, what's playing ("Previewing · Title — Artist"), elapsed and total readouts, scrubber.
-- Lives in the window footer bar, left of the capacity meter. When nothing is playing it says how to start ("Preview stopped · click ▶ on any track").
+- Play/pause, what's previewing ("Previewing · Title — Artist"), elapsed and total readouts, scrubber. The deck and each row's [preview button](#track-list-and-rows) control the same preview, so they always agree. There's no Stop.
+- Lives in the window footer bar, first, growing to fill the space left of the capacity meter. A 48px `.deck__play` button, then a column: the line of text (Chakra Petch 600 14px, one line, cut off with "…") over `[elapsed] [scrubber] [total]`.
 - Only one track previews at a time; starting another stops the first.
+
+| State | Button | Text | Readouts and scrubber |
+|---|---|---|---|
+| Stopped | ▶, no glow | "Preview stopped · click ▶ on any track" | 00:00 and "--:--" muted, empty |
+| Nothing to preview | ▶, disabled (dashed `denim-500` ring, dim icon) | "Add tracks to preview" (empty list) or "No tracks to preview yet" (only reading, missing or unreadable rows): the written reason, which also describes the button | as Stopped |
+| Previewing (`.is-playing`) | ❚❚, magenta glow, "Pause preview" | "Previewing · Neon Highway — The Late Shift" (just the title with no artist) | elapsed as a magenta readout, total muted, the scrubber filling |
+| Paused | ▶, no glow | "Paused · Neon Highway — The Late Shift" | held where they stopped |
+| Failed | ▶, no glow | the failure in `neon-error`: "Can't preview · no audio output found", "Can't preview · Neon Highway stopped partway through", until the next preview starts | as Stopped |
+
+- Readouts are `mm:ss`, rounded down. The button is named "Pause preview" while previewing and "Play preview" otherwise.
+- ▶ while stopped previews the first selected Track that can be previewed, or else the first in the list. After a Track ends the deck forgets it.
+- **Seeking:** the scrubber (`.scrubber`, a 6px bar in a 44px hit target, never narrower than 120px) jumps where it's clicked and follows a drag live. While it has focus, ←/→ move 5 seconds and Home/End go to the start or 5 seconds from the end; the yellow focus ring shows round it. It's in the Tab order after the deck's button. Seeking keeps a paused preview paused and a playing one playing; while stopped it does nothing. It's a slider named "Preview position", whose value is the elapsed time.
+- GPUI: `PreviewDeck::new(id, label, text, Scrubber::new(id, "Preview position").fill(f).value(elapsed).focus(&h).on_seek(..)).look(PreviewLook::..).disabled(..).failed(..).readouts(elapsed, total).focus(&h).on_toggle(..)`. `Scrubber` knows nothing of time: it reports `Seek::{To(fraction), Back, Forward, Start, End}`.
 
 ## Menus
 
