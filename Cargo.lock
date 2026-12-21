@@ -652,7 +652,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
 name = "burnarr"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "burnarr-audio",
  "burnarr-burn",
@@ -671,7 +671,7 @@ dependencies = [
 
 [[package]]
 name = "burnarr-audio"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "burnarr-project",
  "lofty",
@@ -681,7 +681,7 @@ dependencies = [
 
 [[package]]
 name = "burnarr-burn"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "burnarr-audio",
  "burnarr-project",
@@ -692,7 +692,7 @@ dependencies = [
 
 [[package]]
 name = "burnarr-preview"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "burnarr-audio",
  "rodio",
@@ -700,7 +700,7 @@ dependencies = [
 
 [[package]]
 name = "burnarr-project"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -709,7 +709,7 @@ dependencies = [
 
 [[package]]
 name = "burnarr-ui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fontdue",
  "gpui",
@@ -720,7 +720,7 @@ dependencies = [
 
 [[package]]
 name = "burnarr-update"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "semver",
  "serde_json",
