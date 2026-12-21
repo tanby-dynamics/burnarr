@@ -194,14 +194,14 @@ Use Ctrl on Windows and Linux, Cmd on macOS. Show shortcuts in menus as readouts
 | Run the highlighted menu item | Enter |
 | Close dialog / menu (focus goes back) | Escape |
 | Move between a dialog's controls (in the Burn dialog's setup: the chosen drive, write speed, Eject when done, Write CD-Text, Cancel, Burn) | Tab / Shift+Tab |
-| Move between the track list, the deck's button and its scrubber | Tab / Shift+Tab |
+| Move between the track list, the deck's button, its scrubber and Burn | Tab / Shift+Tab |
 | Press the focused button, tick the focused checkbox, open or close the focused dropdown | Enter / Space |
 | Choose another drive (focus on a drive card), or the previous / next write speed (focus on the dropdown) | ↑ ↓ (and ← → between drive cards) |
 | Close the window (asks to save changes) | Alt+F4 |
 
 Not in the MVP: undo/redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) do nothing.
 
-Tab order follows reading order: title bar menus, header actions, list, footer (the deck's button, its scrubber, Burn). Inside the list, arrow keys move between rows.
+In the main window, Tab and Shift+Tab go round, in reading order, the track list, the deck's button, its scrubber and Burn, skipping the deck's button and Burn while they're off; Space and Enter press a focused button. Inside the list, arrow keys move between rows. Tab doesn't reach the title bar menus or the header actions: F10 and Alt+F/E/D/H open the menus, and every header action is also a menu item, most with a shortcut.
 
 ## Accessibility
 
