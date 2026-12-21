@@ -92,7 +92,9 @@ impl Button {
     }
 }
 
-fn glow_shadow(color: Rgba, blur: gpui::Pixels) -> BoxShadow {
+/// A glow: light all round, in a signal's glow colour, `glow::SOFT_BLUR`
+/// or `glow::HOT_BLUR` wide.
+pub(crate) fn glow_shadow(color: Rgba, blur: gpui::Pixels) -> BoxShadow {
     BoxShadow {
         color: color.into(),
         offset: point(px(0.), px(0.)),

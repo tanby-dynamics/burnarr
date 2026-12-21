@@ -1,12 +1,13 @@
 use gpui::{
-    App, BoxShadow, ClickEvent, ElementId, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, RenderOnce, Rgba, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    point, prelude::FluentBuilder, px, svg,
+    App, ClickEvent, ElementId, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, px, svg,
 };
 
 use crate::{
     Icon,
-    tokens::{color, glow, radius},
+    button::glow_shadow,
+    tokens::{color, glow, radius, size},
 };
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -23,9 +24,9 @@ pub enum PreviewLook {
     Paused,
 }
 
-/// The 40px round button that previews a track (`.preview-btn` in
-/// `components.css`). See "Track list and rows" in
-/// `docs/design/components.md`.
+/// The round button that previews a track (`.preview-btn` in
+/// `components.css`): a 40px ring in a 44px target. See "Track list and
+/// rows" in `docs/design/components.md`.
 ///
 /// It sits inside a row that selects and drags on its own clicks: pressing
 /// the button reaches neither. It takes no focus, so it isn't in the Tab
@@ -91,23 +92,16 @@ impl RenderOnce for PreviewButton {
         };
         let hover_lit = self.lit_with.filter(|_| self.look == PreviewLook::Rest);
         let selector = self.id.to_string();
-        div()
-            .id(self.id)
-            // Tests find the button by its id.
-            .debug_selector(|| selector)
-            .role(gpui::Role::Button)
-            .aria_label(self.label)
+        let ring = div()
             .flex()
-            .flex_none()
             .items_center()
             .justify_center()
-            .size(px(40.))
+            .size(px(RING))
             .rounded(radius::PILL)
             .border_2()
             .border_color(tint)
-            .cursor_pointer()
             .when(self.look == PreviewLook::Playing, |el| {
-                el.shadow(vec![glow_shadow(color::NEON_PLAY_GLOW)])
+                el.shadow(vec![glow_shadow(color::NEON_PLAY_GLOW, glow::HOT_BLUR)])
             })
             .when_some(hover_lit.clone(), |el, group| {
                 el.group_hover(group, |style| style.border_color(color::NEON_CYAN))
@@ -120,7 +114,22 @@ impl RenderOnce for PreviewButton {
                     .when_some(hover_lit, |el, group| {
                         el.group_hover(group, |style| style.text_color(color::NEON_CYAN))
                     }),
-            )
+            );
+        // The whole 44px target takes the press, not only the ring.
+        div()
+            .id(self.id)
+            // Tests find the button by its id.
+            .debug_selector(|| selector)
+            .role(gpui::Role::Button)
+            .aria_label(self.label)
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(size::TARGET_MIN)
+            .rounded(radius::PILL)
+            .cursor_pointer()
+            .child(ring)
             // The row under it never hears the press, so it neither
             // selects, opens on a double-click, nor starts a drag.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -128,13 +137,5 @@ impl RenderOnce for PreviewButton {
     }
 }
 
-/// The playing button's glow.
-fn glow_shadow(color: Rgba) -> BoxShadow {
-    BoxShadow {
-        color: color.into(),
-        offset: point(px(0.), px(0.)),
-        blur_radius: glow::HOT_BLUR,
-        spread_radius: px(0.),
-        inset: false,
-    }
-}
+/// The ring's diameter, inside the [`size::TARGET_MIN`] target.
+const RING: f32 = 40.;

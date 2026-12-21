@@ -2,14 +2,14 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, BoxShadow, DispatchPhase, ElementId, FocusHandle, InteractiveElement, IntoElement,
+    App, Bounds, DispatchPhase, ElementId, FocusHandle, InteractiveElement, IntoElement,
     KeyBinding, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point,
-    RenderOnce, Rgba, Role, SharedString, StatefulInteractiveElement, Styled, Window, actions,
-    canvas, div, point, prelude::FluentBuilder, px, relative,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, actions, canvas,
+    div, prelude::FluentBuilder, px, relative,
 };
 
-use crate::button::{focus_ring, shows_ring};
-use crate::tokens::{color, radius, size};
+use crate::button::{focus_ring, glow_shadow, shows_ring};
+use crate::tokens::{color, glow, radius, size};
 
 actions!(
     burnarr_scrubber,
@@ -124,16 +124,6 @@ fn fraction_at(position: Point<Pixels>, bounds: Bounds<Pixels>) -> f32 {
     (f32::from(position.x - bounds.origin.x) / width).clamp(0., 1.)
 }
 
-fn glow(color: Rgba, blur: Pixels) -> BoxShadow {
-    BoxShadow {
-        color: color.into(),
-        offset: point(px(0.), px(0.)),
-        blur_radius: blur,
-        spread_radius: px(0.),
-        inset: false,
-    }
-}
-
 impl RenderOnce for Scrubber {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let fill = self.fill.clamp(0., 1.);
@@ -181,13 +171,7 @@ impl RenderOnce for Scrubber {
                             .rounded(radius::PILL)
                             .bg(color::NEON_PLAY)
                             .when(fill > 0., |el| {
-                                el.shadow(vec![glow(
-                                    Rgba {
-                                        a: 0.8,
-                                        ..color::NEON_PLAY
-                                    },
-                                    px(8.),
-                                )])
+                                el.shadow(vec![glow_shadow(color::NEON_PLAY_GLOW, glow::SOFT_BLUR)])
                             }),
                     ),
             )
