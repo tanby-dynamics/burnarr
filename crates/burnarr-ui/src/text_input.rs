@@ -54,6 +54,8 @@ pub fn bind_text_input_keys(cx: &mut App) {
     };
     let bindings = [
         KeyBinding::new("backspace", Backspace, context),
+        // Shift is often still down from typing a capital.
+        KeyBinding::new("shift-backspace", Backspace, context),
         KeyBinding::new("delete", Delete, context),
         KeyBinding::new("left", Left, context),
         KeyBinding::new("right", Right, context),
@@ -840,6 +842,16 @@ mod tests {
         assert_eq!(text(&input, cx), "é");
         cx.simulate_keystrokes("left right right backspace");
         assert_eq!(text(&input, cx), "", "steps over whole characters");
+    }
+
+    #[gpui::test]
+    fn backspace_still_deletes_while_shift_is_held(cx: &mut TestAppContext) {
+        let (input, _, cx) = input_with(cx, "");
+        cx.simulate_input("ABCD");
+        cx.simulate_keystrokes("shift-backspace");
+        assert_eq!(text(&input, cx), "ABC");
+        cx.simulate_keystrokes("shift-left shift-backspace");
+        assert_eq!(text(&input, cx), "AB", "deletes the selection");
     }
 
     #[gpui::test]
