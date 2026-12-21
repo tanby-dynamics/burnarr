@@ -10,7 +10,7 @@ use std::time::Duration;
 use burnarr_preview::{Preview, PreviewError, PreviewState, Previewer};
 use burnarr_project::{ReadState, Track, TrackId};
 use burnarr_ui::PreviewLook;
-use gpui::{App, Context, KeyBinding, actions, prelude::*};
+use gpui::{App, Context, KeyBinding, SharedString, actions, prelude::*};
 
 use super::MainWindow;
 
@@ -27,6 +27,10 @@ actions!(
 /// How often a preview is checked for having ended or failed.
 const POLL_EVERY: Duration = Duration::from_millis(100);
 
+/// What the row's button, the deck's button and the menu item are called
+/// while sound is coming out.
+pub(super) const PAUSE_PREVIEW: &str = "Pause preview";
+
 /// Space previews or pauses the focused row.
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([KeyBinding::new("space", PreviewFocused, Some("MainWindow"))]);
@@ -34,11 +38,36 @@ pub fn bind_keys(cx: &mut App) {
 
 /// The system's previewer, or in tests one that plays nothing, so a test
 /// never opens an audio device.
-pub(super) fn previewer() -> Arc<dyn Previewer> {
+fn previewer() -> Arc<dyn Previewer> {
     #[cfg(not(test))]
     return Arc::new(burnarr_preview::RodioPreviewer::new());
     #[cfg(test)]
     return Arc::new(burnarr_preview::FakePreviewer::new());
+}
+
+/// The main window's previewing: what plays previews, the one preview, and
+/// why the last one couldn't start or stopped.
+pub(super) struct Previews {
+    previewer: Arc<dyn Previewer>,
+    /// The Track previewing now, playing or paused, or ended or failed
+    /// until the next check notices.
+    pub(super) now: Option<Previewing>,
+    /// Counts the previews started, so a finished one's checks stop.
+    serial: u64,
+    /// Why the last preview couldn't start or stopped, for the deck, until
+    /// the next preview starts.
+    pub(super) failure: Option<SharedString>,
+}
+
+impl Previews {
+    pub(super) fn new() -> Self {
+        Self {
+            previewer: previewer(),
+            now: None,
+            serial: 0,
+            failure: None,
+        }
+    }
 }
 
 /// The Track previewing now.
@@ -47,6 +76,18 @@ pub(super) struct Previewing {
     pub(super) preview: Box<dyn Preview>,
     /// Tells this preview's checks from an earlier one's.
     serial: u64,
+}
+
+impl Previewing {
+    /// How its button looks while it plays or is paused; `None` once it
+    /// has ended or failed.
+    pub(super) fn look(&self) -> Option<PreviewLook> {
+        match self.preview.state() {
+            PreviewState::Playing => Some(PreviewLook::Playing),
+            PreviewState::Paused => Some(PreviewLook::Paused),
+            PreviewState::Ended | PreviewState::Failed(_) => None,
+        }
+    }
 }
 
 /// Whether a Track's row has a preview button: not while it's being read,
@@ -59,40 +100,50 @@ pub(super) fn previewable(track: &Track) -> bool {
 /// The preview button's accessible name.
 pub(super) fn preview_label(title: &str, look: PreviewLook) -> String {
     match look {
-        PreviewLook::Playing => "Pause preview".to_owned(),
+        PreviewLook::Playing => PAUSE_PREVIEW.to_owned(),
         PreviewLook::Rest | PreviewLook::Paused => format!("Preview {title}"),
     }
 }
 
-/// What the deck says when a preview couldn't start or stopped.
+/// What the deck says when a preview couldn't start or stopped: what
+/// happened, then what to do.
 fn failure_text(error: PreviewError, title: &str) -> String {
-    let why = match error {
-        PreviewError::NoOutput => "no audio output found".to_owned(),
-        PreviewError::OutputLost => "the audio output went away".to_owned(),
-        PreviewError::StoppedPartway => format!("{title} stopped partway through"),
-        PreviewError::Missing | PreviewError::Unreadable => format!("can't read {title}"),
-    };
-    format!("Can't preview · {why}")
+    match error {
+        PreviewError::NoOutput => {
+            "Can't preview · no audio output found. Connect speakers or headphones.".to_owned()
+        }
+        PreviewError::OutputLost => {
+            "Can't preview · the audio output went away. Reconnect it and press ▶.".to_owned()
+        }
+        PreviewError::StoppedPartway => format!(
+            "Can't preview · {title} stopped partway through. Replace its file if it's damaged."
+        ),
+        PreviewError::Missing | PreviewError::Unreadable => {
+            format!("Can't preview · can't read {title}. Its row says what's wrong.")
+        }
+    }
 }
 
 impl MainWindow {
     /// Previews through `previewer` instead of the system's output.
     #[cfg(test)]
     pub fn with_previewer(mut self, previewer: Arc<dyn Previewer>) -> Self {
-        self.previewer = previewer;
+        self.previews.previewer = previewer;
         self
+    }
+
+    /// The preview, while it's playing or paused: one that has ended or
+    /// failed but isn't checked yet counts as gone.
+    pub(super) fn live_preview(&self) -> Option<&Previewing> {
+        self.previews.now.as_ref().filter(|p| p.look().is_some())
     }
 
     /// How `id`'s preview button looks: playing, paused or at rest.
     pub(super) fn preview_look(&self, id: TrackId) -> PreviewLook {
-        match &self.previewing {
-            Some(previewing) if previewing.track == id => match previewing.preview.state() {
-                PreviewState::Playing => PreviewLook::Playing,
-                PreviewState::Paused => PreviewLook::Paused,
-                PreviewState::Ended | PreviewState::Failed(_) => PreviewLook::Rest,
-            },
-            _ => PreviewLook::Rest,
-        }
+        self.live_preview()
+            .filter(|previewing| previewing.track == id)
+            .and_then(Previewing::look)
+            .unwrap_or(PreviewLook::Rest)
     }
 
     /// The row's button, Space and the menu item: ▶ starts `id` from the
@@ -108,26 +159,25 @@ impl MainWindow {
     }
 
     fn with_preview(&self, f: impl FnOnce(&dyn Preview)) {
-        if let Some(previewing) = &self.previewing {
+        if let Some(previewing) = &self.previews.now {
             f(previewing.preview.as_ref());
         }
     }
 
     fn start_preview(&mut self, id: TrackId, cx: &mut Context<Self>) {
-        let Some(track) = self.project.tracks().iter().find(|t| t.id() == id) else {
+        let Some(track) = self.project.track(id).filter(|t| previewable(t)) else {
             return;
         };
-        if !previewable(track) {
-            return;
-        }
         let (path, title): (PathBuf, String) = (track.path().to_owned(), track.title().to_owned());
         self.stop_preview(cx);
-        self.preview_failure = None;
-        match self.previewer.play(&path) {
+        self.previews.failure = None;
+        // Never waits on the audio device: no output shows up at the
+        // next check.
+        match self.previews.previewer.play(&path) {
             Ok(preview) => {
-                self.preview_serial += 1;
-                let serial = self.preview_serial;
-                self.previewing = Some(Previewing {
+                self.previews.serial += 1;
+                let serial = self.previews.serial;
+                self.previews.now = Some(Previewing {
                     track: id,
                     preview,
                     serial,
@@ -135,7 +185,7 @@ impl MainWindow {
                 self.watch_preview(serial, cx);
             }
             Err(error) => {
-                self.preview_failure = Some(failure_text(error, &title).into());
+                self.previews.failure = Some(failure_text(error, &title).into());
                 // The file changed since it was read: read it again, so
                 // its row says what's wrong now.
                 if matches!(error, PreviewError::Missing | PreviewError::Unreadable) {
@@ -165,7 +215,7 @@ impl MainWindow {
     /// normal; it never moves on. A failure stops it and says why. Returns
     /// whether preview `serial` is still going.
     fn check_preview(&mut self, serial: u64, cx: &mut Context<Self>) -> bool {
-        let Some(previewing) = self.previewing.as_ref().filter(|p| p.serial == serial) else {
+        let Some(previewing) = self.previews.now.as_ref().filter(|p| p.serial == serial) else {
             return false;
         };
         match previewing.preview.state() {
@@ -179,22 +229,20 @@ impl MainWindow {
             PreviewState::Failed(error) => {
                 let title = self
                     .project
-                    .tracks()
-                    .iter()
-                    .find(|t| t.id() == previewing.track)
+                    .track(previewing.track)
                     .map(|t| t.title().to_owned())
                     .unwrap_or_default();
-                self.preview_failure = Some(failure_text(error, &title).into());
+                self.previews.failure = Some(failure_text(error, &title).into());
             }
         }
-        self.previewing = None;
+        self.previews.now = None;
         cx.notify();
         false
     }
 
     /// Stops the preview, playing or paused, without asking.
     pub(super) fn stop_preview(&mut self, cx: &mut Context<Self>) {
-        if self.previewing.take().is_some() {
+        if self.previews.now.take().is_some() {
             cx.notify();
         }
     }
@@ -202,15 +250,14 @@ impl MainWindow {
     /// Stops the preview if its Track is gone or no longer has a button:
     /// removed, or its file has gone missing.
     pub(super) fn keep_preview_valid(&mut self, cx: &mut Context<Self>) {
-        let Some(previewing) = &self.previewing else {
+        let Some(previewing) = &self.previews.now else {
             return;
         };
-        let still = self
+        if !self
             .project
-            .tracks()
-            .iter()
-            .any(|t| t.id() == previewing.track && previewable(t));
-        if !still {
+            .track(previewing.track)
+            .is_some_and(previewable)
+        {
             self.stop_preview(cx);
         }
     }
@@ -222,8 +269,8 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         root.on_action(cx.listener(|this, _: &PreviewFocused, window, cx| {
-            // On the deck's button Space presses it.
-            if this.deck_has_focus(window) {
+            // On a focused footer button Space presses it.
+            if this.footer_has_focus(window) {
                 cx.propagate();
                 return;
             }
@@ -351,7 +398,7 @@ pub(super) mod tests {
     /// Why the last preview couldn't start or stopped, as the deck says.
     fn failure(view: &Entity<MainWindow>, cx: &mut VisualTestContext) -> Option<String> {
         view.read_with(cx, |this, _| {
-            this.preview_failure.as_ref().map(|t| t.to_string())
+            this.previews.failure.as_ref().map(|t| t.to_string())
         })
     }
 
@@ -430,7 +477,7 @@ pub(super) mod tests {
         tick(cx);
 
         assert_eq!(look(&view, cx, 0), PreviewLook::Rest);
-        assert!(view.read_with(cx, |this, _| this.previewing.is_none()));
+        assert!(view.read_with(cx, |this, _| this.previews.now.is_none()));
         assert!(fake.sounding().is_empty());
         assert_eq!(fake.asked(), [path(1)], "the next track doesn't start");
         assert_eq!(failure(&view, cx), None);
@@ -587,11 +634,31 @@ pub(super) mod tests {
         cx.simulate_keystrokes("x enter");
         cx.simulate_keystrokes("ctrl-p");
         cx.simulate_keystrokes("y enter");
-        // Losing focus.
-        cx.deactivate_window();
         cx.run_until_parked();
         assert_eq!(fake.sounding(), [path(1)]);
         assert_eq!(fake.asked(), [path(1)]);
+    }
+
+    #[gpui::test]
+    fn losing_focus_or_minimising_keeps_it_playing(cx: &mut TestAppContext) {
+        let (view, cx, fake) = three(cx);
+        click(cx, "preview-0");
+        fake.advance(MINUTE);
+        cx.deactivate_window();
+        tick(cx);
+        // Minimised: the platform stops presenting the window.
+        let window = cx.window_handle();
+        cx.simulate_window_visibility_change(window, gpui::WindowVisibility::Hidden);
+        fake.advance(MINUTE);
+        tick(cx);
+        assert_eq!(fake.sounding(), [path(1)]);
+        assert_eq!(fake.position(), Some(2 * MINUTE), "it kept going");
+        assert_eq!(look(&view, cx, 0), PreviewLook::Playing);
+
+        cx.simulate_window_visibility_change(window, gpui::WindowVisibility::Visible);
+        tick(cx);
+        assert_eq!(fake.sounding(), [path(1)]);
+        assert_eq!(fake.asked(), [path(1)], "never started again");
     }
 
     #[gpui::test]
@@ -683,8 +750,13 @@ pub(super) mod tests {
     fn the_menus_preview_item_is_off_for_a_row_without_a_button(cx: &mut TestAppContext) {
         let (view, cx, fake) = with_tracks(
             cx,
-            vec![ReadState::Reading, ReadState::Error(ReadError::Missing)],
+            vec![
+                ReadState::Reading,
+                ReadState::Error(ReadError::Missing),
+                ReadState::Error(ReadError::Unreadable),
+            ],
         );
+        let reason = |item: &burnarr_ui::MenuItem| item.disabled_reason().map(|r| r.to_string());
         let item = |view: &Entity<MainWindow>, cx: &mut VisualTestContext| {
             view.read_with(cx, |this, _| match &this.track_menu_items().entries()[0] {
                 burnarr_ui::MenuEntry::Item(item) => item.clone(),
@@ -695,15 +767,19 @@ pub(super) mod tests {
         let reading = item(&view, cx);
         assert!(reading.is_disabled());
         assert_eq!(
-            reading.disabled_reason().map(|r| r.to_string()).as_deref(),
+            reason(&reading).as_deref(),
             Some("Still reading this track")
         );
+        cx.simulate_keystrokes("escape");
+        right_click_row(cx, 2);
+        let unreadable = item(&view, cx);
+        assert!(unreadable.is_disabled());
+        assert_eq!(reason(&unreadable).as_deref(), Some("Can't read this file"));
         cx.simulate_keystrokes("escape");
         right_click_row(cx, 1);
         let missing = item(&view, cx);
         assert!(missing.is_disabled());
-        // The row already says what's wrong.
-        assert_eq!(missing.disabled_reason(), None);
+        assert_eq!(reason(&missing).as_deref(), Some("File not found"));
         click(cx, "menu-item-Preview");
         assert!(fake.asked().is_empty());
     }
@@ -715,14 +791,9 @@ pub(super) mod tests {
         click(cx, "preview-0");
         assert!(fake.sounding().is_empty());
         assert_eq!(look(&view, cx, 0), PreviewLook::Rest);
-        assert_eq!(
-            failure(&view, cx).as_deref(),
-            Some("Can't preview · no audio output found")
-        );
-        assert!(shown(
-            cx,
-            "deck-text: Can't preview · no audio output found"
-        ));
+        let says = "Can't preview · no audio output found. Connect speakers or headphones.";
+        assert_eq!(failure(&view, cx).as_deref(), Some(says));
+        assert!(shown(cx, leak(format!("deck-text: {says}"))));
         assert!(!shown(cx, "problem-alert"), "no error row");
 
         fake.accept();
@@ -737,11 +808,13 @@ pub(super) mod tests {
         click(cx, "preview-1");
         fake.fail(PreviewError::StoppedPartway);
         tick(cx);
-        assert!(view.read_with(cx, |this, _| this.previewing.is_none()));
+        assert!(view.read_with(cx, |this, _| this.previews.now.is_none()));
         assert_eq!(look(&view, cx, 1), PreviewLook::Rest);
         assert_eq!(
             failure(&view, cx).as_deref(),
-            Some("Can't preview · 2.wav stopped partway through")
+            Some(
+                "Can't preview · 2.wav stopped partway through. Replace its file if it's damaged."
+            )
         );
         assert!(!shown(cx, "problem-alert"), "the row isn't an error row");
         assert!(prompting_none(cx));
@@ -755,7 +828,31 @@ pub(super) mod tests {
         tick(cx);
         assert_eq!(
             failure(&view, cx).as_deref(),
-            Some("Can't preview · the audio output went away")
+            Some("Can't preview · the audio output went away. Reconnect it and press ▶.")
+        );
+    }
+
+    #[gpui::test]
+    fn no_output_found_after_starting_stops_the_preview_and_says_so(cx: &mut TestAppContext) {
+        let (view, cx, fake) = three(cx);
+        click(cx, "preview-0");
+        fake.fail(PreviewError::NoOutput);
+        tick(cx);
+        assert_eq!(look(&view, cx, 0), PreviewLook::Rest);
+        assert_eq!(
+            failure(&view, cx).as_deref(),
+            Some("Can't preview · no audio output found. Connect speakers or headphones.")
+        );
+    }
+
+    #[gpui::test]
+    fn a_file_gone_when_it_starts_says_so_and_its_row_says_why(cx: &mut TestAppContext) {
+        let (view, cx, fake) = three(cx);
+        let _fake = fake.refusing(PreviewError::Missing);
+        click(cx, "preview-0");
+        assert_eq!(
+            failure(&view, cx).as_deref(),
+            Some("Can't preview · can't read 1.wav. Its row says what's wrong.")
         );
     }
 

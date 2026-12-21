@@ -26,7 +26,7 @@ use burnarr_project::{
 use burnarr_ui::{
     Alert, BurnButton, Button, Icon, IconButton, MenuState, Meter, MeterState, PreviewButton,
     PreviewLook, Scrollbar, ToolbarGroup, TrackedText, WindowFrame,
-    tokens::{color, focus, font, opacity, radius, size, space, typography},
+    tokens::{color, focus, font, glow, opacity, radius, size, space, typography},
 };
 use gpui::{
     App, Bounds, ClickEvent, Context, DispatchPhase, DragMoveEvent, Entity, ExternalPaths,
@@ -158,18 +158,14 @@ pub struct MainWindow {
     track_menu: Entity<MenuState>,
     /// The row the track menu was opened on, for its Preview item.
     menu_track: Option<TrackId>,
-    /// Plays previews: the system's output, or a fake in tests.
-    previewer: std::sync::Arc<dyn burnarr_preview::Previewer>,
-    /// The Track previewing now, playing or paused.
-    previewing: Option<preview::Previewing>,
-    /// Counts the previews started, so a finished one's checks stop.
-    preview_serial: u64,
-    /// Why the last preview couldn't start or stopped, for the deck, until
-    /// the next preview starts.
-    preview_failure: Option<SharedString>,
-    /// The deck's button and scrubber, in the Tab order after the list.
+    /// The preview, what plays it (the system's output, or a fake in
+    /// tests) and why the last one failed.
+    previews: preview::Previews,
+    /// The deck's button and scrubber and the Burn button, in the Tab
+    /// order after the list.
     deck_focus: FocusHandle,
     scrubber_focus: FocusHandle,
+    burn_focus: FocusHandle,
     /// The About dialog, while it's open.
     about: Option<Entity<crate::about::AboutDialog>>,
     /// The user's Settings, read at startup.
@@ -226,12 +222,10 @@ impl MainWindow {
             menu_bar: cx.new(MenuState::new),
             track_menu: cx.new(MenuState::new),
             menu_track: None,
-            previewer: preview::previewer(),
-            previewing: None,
-            preview_serial: 0,
-            preview_failure: None,
+            previews: preview::Previews::new(),
             deck_focus: cx.focus_handle(),
             scrubber_focus: cx.focus_handle(),
+            burn_focus: cx.focus_handle(),
             about: None,
             settings: crate::settings::Settings::load(&settings_io),
             settings_io,
@@ -798,13 +792,17 @@ impl MainWindow {
                 self.capacity(),
                 cx,
             ))
-            .child(burn(self.burn_reason(), cx))
+            .child(burn(self.burn_reason(), &self.burn_focus, cx))
     }
 }
 
 /// The Burn button, and the reason it's off in small yellow text before it
 /// (design rule 8). It opens the Burn dialog.
-fn burn(reason: Option<BurnBlocked>, cx: &mut Context<MainWindow>) -> impl IntoElement {
+fn burn(
+    reason: Option<BurnBlocked>,
+    focus: &FocusHandle,
+    cx: &mut Context<MainWindow>,
+) -> impl IntoElement {
     let reason: Option<SharedString> = reason.map(|r| r.to_string().into());
     div()
         .flex()
@@ -824,15 +822,14 @@ fn burn(reason: Option<BurnBlocked>, cx: &mut Context<MainWindow>) -> impl IntoE
             )
         })
         .child(
-            div()
-                .flex_none()
-                .child(
-                    BurnButton::new("burn")
-                        .disabled_because(reason)
-                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.open_burn_dialog(window, cx)
-                        })),
-                ),
+            div().flex_none().child(
+                BurnButton::new("burn")
+                    .disabled_because(reason)
+                    .focus(focus)
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.open_burn_dialog(window, cx)
+                    })),
+            ),
         )
 }
 
@@ -1063,6 +1060,14 @@ fn drop_tint() -> gpui::Rgba {
     }
 }
 
+/// The `.track-row.is-playing` fill: magenta at 8%.
+fn play_tint() -> gpui::Rgba {
+    gpui::Rgba {
+        a: 0.08,
+        ..color::NEON_PLAY
+    }
+}
+
 /// `.dropzone`, after the last row. `lit` while files are dragged over the
 /// window (`.is-over`).
 fn dropzone(lit: bool) -> impl IntoElement {
@@ -1132,8 +1137,11 @@ fn empty_state(cx: &mut Context<MainWindow>) -> impl IntoElement {
     )
 }
 
+/// `.track-row`'s corners.
+const ROW_RADIUS: Pixels = px(3.);
+
 /// Widths of the `.track-row` columns that don't stretch.
-const PREVIEW_WIDTH: f32 = 40.;
+const PREVIEW_WIDTH: f32 = 44.;
 const NUM_WIDTH: f32 = 48.;
 const GRIP_WIDTH: f32 = 28.;
 const FILE_WIDTH: f32 = 220.;
@@ -1385,34 +1393,28 @@ impl MainWindow {
             .flex()
             .flex_col()
             .justify_center()
-            .rounded(px(3.))
+            .rounded(ROW_RADIUS)
             .when(!playing, |el| el.hover(|style| style.bg(color::DENIM_600)))
             .when(playing, |el| {
-                // `.is-playing`: a magenta fill, inner ring and glow.
-                el.bg(gpui::Rgba {
-                    a: 0.08,
-                    ..color::NEON_PLAY
-                })
-                .shadow(vec![gpui::BoxShadow {
-                    color: gpui::Rgba {
-                        a: 0.3,
-                        ..color::NEON_PLAY
-                    }
-                    .into(),
-                    offset: gpui::point(px(0.), px(0.)),
-                    blur_radius: px(14.),
-                    spread_radius: px(0.),
-                    inset: false,
-                }])
-                .child(
-                    div()
-                        .debug_selector(move || format!("track-row-{ix}-playing"))
-                        .absolute()
-                        .inset_0()
-                        .rounded(px(3.))
-                        .border_1()
-                        .border_color(color::NEON_PLAY),
-                )
+                // `.is-playing`: a magenta fill, inner ring and soft glow;
+                // the hot glow is its button's.
+                el.bg(play_tint())
+                    .shadow(vec![gpui::BoxShadow {
+                        color: color::NEON_PLAY_GLOW.into(),
+                        offset: gpui::point(px(0.), px(0.)),
+                        blur_radius: glow::SOFT_BLUR,
+                        spread_radius: px(0.),
+                        inset: false,
+                    }])
+                    .child(
+                        div()
+                            .debug_selector(move || format!("track-row-{ix}-playing"))
+                            .absolute()
+                            .inset_0()
+                            .rounded(ROW_RADIUS)
+                            .border_1()
+                            .border_color(color::NEON_PLAY),
+                    )
             })
             .when(selected && !playing, |el| {
                 el.bg(color::DENIM_600).child(
@@ -1437,7 +1439,7 @@ impl MainWindow {
                     div()
                         .absolute()
                         .inset_0()
-                        .rounded(px(3.))
+                        .rounded(ROW_RADIUS)
                         .border(focus::WIDTH)
                         .border_color(focus::COLOR),
                 )
@@ -1520,7 +1522,7 @@ impl Render for LiftedRow {
             .flex()
             .flex_col()
             .justify_center()
-            .rounded(px(3.))
+            .rounded(ROW_RADIUS)
             .bg(color::DENIM_500)
             // Translucent, so the drop line shows through.
             .opacity(opacity::LIFT)

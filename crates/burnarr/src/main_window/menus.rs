@@ -2,13 +2,13 @@
 //! item dispatches the same action as its shortcut, and an item that's off
 //! says why in the menu, unless the list already shows it.
 
-use burnarr_project::{Direction, MoveBlocked, ReadState, TrackId};
+use burnarr_project::{Direction, MoveBlocked, ReadError, ReadState, TrackId};
 use burnarr_ui::{ContextMenu, FocusMenuBar, Menu, MenuBar, MenuItem, OpenMenu, PreviewLook};
 use gpui::{App, Context, Focusable, KeyBinding, Pixels, Point, Window, actions, prelude::*};
 
 use crate::about::{self, AboutDialog};
 
-use super::preview::{PreviewMenuTrack, previewable};
+use super::preview::{PAUSE_PREVIEW, PreviewMenuTrack, previewable};
 use super::project_file::{NewProject, OpenProject, SaveProject, SaveProjectAs};
 use super::properties::OpenProperties;
 use super::settings::OpenSettings;
@@ -29,8 +29,11 @@ actions!(
 
 /// Why Remove is off with nothing selected.
 const SELECT_TO_REMOVE: &str = "Select tracks to remove";
-/// Why Preview is off on a row still being read.
+/// Why Preview is off on a row still being read, or whose file is missing
+/// or can't be read: the row's own words.
 const STILL_READING: &str = "Still reading this track";
+const FILE_NOT_FOUND: &str = "File not found";
+const CANT_READ: &str = "Can't read this file";
 
 /// Alt+F, Alt+E, Alt+D and Alt+H open the menus; F10 focuses File.
 /// Bound to the main window's context, so a modal, which takes focus out of
@@ -152,18 +155,20 @@ impl MainWindow {
     /// The track context menu: Preview (Pause preview while the
     /// right-clicked row previews) on its own, then the track items.
     pub(super) fn track_menu_items(&self) -> Menu {
-        let track = self
-            .menu_track
-            .and_then(|id| self.project.tracks().iter().find(|t| t.id() == id));
+        let track = self.menu_track.and_then(|id| self.project.track(id));
         let playing = self
             .menu_track
             .is_some_and(|id| self.preview_look(id) == PreviewLook::Playing);
-        let label = if playing { "Pause preview" } else { "Preview" };
-        // A row being read says so; an error row already shows its reason.
-        let reading = track.is_some_and(|t| matches!(t.read_state(), ReadState::Reading));
+        let label = if playing { PAUSE_PREVIEW } else { "Preview" };
+        let reason = track.and_then(|t| match t.read_state() {
+            ReadState::Reading => Some(STILL_READING),
+            ReadState::Error(ReadError::Missing) => Some(FILE_NOT_FOUND),
+            ReadState::Error(ReadError::Unreadable) => Some(CANT_READ),
+            ReadState::Ready(_) => None,
+        });
         let item = MenuItem::new(label, PreviewMenuTrack)
             .shortcut("SPACE")
-            .disabled_because(reading.then_some(STILL_READING))
+            .disabled_because(reason)
             .disabled(!track.is_some_and(previewable));
         self.track_items(Menu::new("Track").item(item).separator())
     }
@@ -214,8 +219,8 @@ impl MainWindow {
             cx.listener(|this, _: &OpenProperties, window, cx| this.open_properties(window, cx)),
         )
         .on_action(cx.listener(|this, _: &OpenTrackDetails, window, cx| {
-            // On the deck's button Enter presses it.
-            if this.deck_has_focus(window) {
+            // On a focused footer button Enter presses it.
+            if this.footer_has_focus(window) {
                 cx.propagate();
                 return;
             }
