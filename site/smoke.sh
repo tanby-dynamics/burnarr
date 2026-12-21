@@ -33,26 +33,14 @@ expect_status() {
 html="$(curl -s "$base/")"
 [ -n "$html" ] || { echo "FAIL: nothing served at $base/"; exit 1; }
 
-# The page and every file it is made of.
+# Files the reference check below can't reach: nothing links them, or the page
+# names them only by absolute URL (og:image).
 assets=(
-  /
   /index.html
   /robots.txt
-  /favicon.svg
-  /css/tokens.css
-  /css/components.css
-  /css/site.css
-  /img/screenshot.png
-  /img/burnarr-logo-1024.png
   /img/burnarr-social-preview.png
-  /fonts/Audiowide-Regular.ttf
   /fonts/Audiowide-OFL.txt
-  /fonts/ChakraPetch-Regular.ttf
-  /fonts/ChakraPetch-Medium.ttf
-  /fonts/ChakraPetch-SemiBold.ttf
-  /fonts/ChakraPetch-Bold.ttf
   /fonts/ChakraPetch-OFL.txt
-  /fonts/VT323-Regular.ttf
   /fonts/VT323-OFL.txt
 )
 for path in "${assets[@]}"; do
@@ -76,7 +64,7 @@ done
 # Nothing is fetched from another origin: no remote src, stylesheet, icon or
 # font. Links (<a href>) and the absolute og:image/og:url are not requests.
 echo "$html" | grep -qE 'src="https?:' && fail "the page loads something from another origin (src)"
-echo "$html" | grep -E '<link[^>]*href="https?:' | grep -vE 'rel="canonical"' | grep -q . &&
+echo "$html" | grep -qE '<link[^>]*href="https?:' &&
   fail "the page links a stylesheet or icon from another origin"
 echo "$css" | grep -qE '@import|https?:' && fail "a stylesheet imports or references another origin"
 echo "$html" | grep -qE '<script' && fail "the page has a script"

@@ -61,6 +61,7 @@ docs/
   testing/          the checklist for burning on a real drive
   releasing.md      versions, the installer and cutting a release
 installer/          the Inno Setup script for the Windows installer
+site/               the microsite at burnarr.tanbydynamics.co; see site/README.md
 GLOSSARY.md         what we call things: project, track, disc, drive and so on
 CLAUDE.md           guidance for AI coding agents; also a good quick reference
 ```
