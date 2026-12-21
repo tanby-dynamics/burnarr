@@ -1,0 +1,14 @@
+# Only the site and the shared files it serves go into the build context.
+*
+!site/index.html
+!site/site.css
+!site/robots.txt
+!site/nginx.conf
+!docs/design/tokens.css
+!docs/design/components.css
+!docs/design/logo/burnarr-logo.svg
+!docs/design/logo/burnarr-logo-1024.png
+!docs/design/logo/burnarr-social-preview.png
+!docs/screenshot.png
+!crates/burnarr-ui/assets/fonts/*.ttf
+!crates/burnarr-ui/assets/fonts/*-OFL.txt

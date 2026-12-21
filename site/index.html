@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Burnarr · a CD burner made for 1983</title>
+<meta name="description" content="Burnarr is a free, open-source app for burning audio CDs on Windows.">
+
+<meta property="og:title" content="Burnarr · a CD burner made for 1983">
+<meta property="og:description" content="Burnarr is a free, open-source app for burning audio CDs on Windows.">
+<meta property="og:url" content="https://burnarr.tanbydynamics.co/">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://burnarr.tanbydynamics.co/img/burnarr-social-preview.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="The Burnarr logo, a cyan disc on a dark tile, beside the wordmark BURNARR">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" sizes="1024x1024" href="/img/burnarr-logo-1024.png">
+<link rel="apple-touch-icon" href="/img/burnarr-logo-1024.png">
+
+<link rel="preload" href="/fonts/Audiowide-Regular.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/components.css">
+<link rel="stylesheet" href="/css/site.css">
+</head>
+<body class="denim">
+
+<svg width="0" height="0" class="sprite" aria-hidden="true">
+  <defs>
+    <symbol id="i-logo" viewBox="0 0 76 76" fill="none" stroke="currentColor" stroke-width="5"><circle cx="38" cy="38" r="34"/><circle cx="38" cy="38" r="9"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+    <symbol id="i-track" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M9 18V6l11-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+    <symbol id="i-disc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 12h.01M12 12h.01M18 12h.01"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 4h12l4 4v12H4zM8 4v5h7V4M7 20v-7h10v7"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></symbol>
+  </defs>
+</svg>
+
+<header class="hero">
+  <svg class="hero__logo" aria-hidden="true"><use href="#i-logo"/></svg>
+  <h1 class="hero__wordmark">BURNARR</h1>
+  <p class="hero__tag">A CD burner made for 1983.</p>
+  <div class="hero__cta">
+    <a class="btn btn--primary" href="https://github.com/tanby-dynamics/burnarr/releases/latest"><svg aria-hidden="true"><use href="#i-down"/></svg>Download for Windows</a>
+    <a class="btn btn--secondary" href="https://github.com/tanby-dynamics/burnarr">View on GitHub</a>
+  </div>
+  <p class="small">Windows · 64-bit · free and open source</p>
+</header>
+
+<main>
+  <img class="shot" src="/img/screenshot.png" width="1920" height="1200" alt="Burnarr's main window: a ten-track project called Midnight Mixtape, previewing Cassette Weather, with a meter showing 48:15 of 80:00 used and the Burn button">
+
+  <section class="features" aria-labelledby="features-title">
+    <h2 id="features-title" class="visually-hidden">Features</h2>
+    <article class="panel feature">
+      <h3><svg class="ico" aria-hidden="true"><use href="#i-track"/></svg>Bring any audio</h3>
+      <p>WAV, FLAC, MP3, OGG and AIFF. Burnarr converts every track to CD audio when you burn, so there's nothing to prepare first.</p>
+    </article>
+    <article class="panel feature">
+      <h3><svg class="ico" aria-hidden="true"><use href="#i-disc"/></svg>See what fits</h3>
+      <p>A meter fills as you add tracks, against an 80-minute CD-R, so you know you're over before you start.</p>
+    </article>
+    <article class="panel feature">
+      <h3><svg class="ico" aria-hidden="true"><use href="#i-play"/></svg>Preview before you burn</h3>
+      <p>Play any track from the list to check it's the right one, and skip around in it.</p>
+    </article>
+    <article class="panel feature">
+      <h3><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg>Gapless or gaps</h3>
+      <p>Burn tracks back to back for live albums and mixes, or with two seconds of silence between them.</p>
+    </article>
+    <article class="panel feature">
+      <h3><svg class="ico" aria-hidden="true"><use href="#i-edit"/></svg>Titles on the disc</h3>
+      <p>Album and track titles and artists go on the disc as CD-Text, for players that show them. Burnarr fills them in from your files' tags.</p>
+    </article>
+    <article class="panel feature">
+      <h3><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg>Projects you can keep</h3>
+      <p>Save your track list as a .burn project, open it later, and burn it again.</p>
+    </article>
+  </section>
+
+  <section class="alert alert--info install" aria-labelledby="install-title">
+    <svg aria-hidden="true"><use href="#i-info"/></svg>
+    <div class="alert__text">
+      <h2 id="install-title" class="alert__title">Installing</h2>
+      <p class="alert__body">You need a drive that can burn and a blank CD-R. The installer isn't signed yet, so Windows SmartScreen may warn about an unknown publisher: choose More info, then Run anyway.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot small">
+  <p>Burnarr is free and open source, under the MIT licence.</p>
+  <nav aria-label="Project">
+    <a href="https://github.com/tanby-dynamics/burnarr">GitHub</a>
+    <a href="https://github.com/tanby-dynamics/burnarr/releases">Releases</a>
+    <a href="https://github.com/tanby-dynamics/burnarr/issues">Issues</a>
+    <a href="https://github.com/tanby-dynamics/burnarr/blob/main/LICENSE">Licence</a>
+  </nav>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,2 @@
+# smoke.sh runs in bash, which needs LF line endings even in a Windows checkout.
+*.sh text eol=lf
