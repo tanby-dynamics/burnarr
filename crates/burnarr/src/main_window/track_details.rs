@@ -461,6 +461,15 @@ mod tests {
     }
 
     #[gpui::test]
+    fn shift_backspace_edits_the_field_and_never_removes_the_track(cx: &mut TestAppContext) {
+        let (view, _, cx) = one(cx, Some("Denim Heart"), None);
+        cx.simulate_keystrokes("f2 end");
+        cx.simulate_input("S");
+        cx.simulate_keystrokes("shift-backspace shift-backspace enter");
+        assert_eq!(row(&view, cx, 0), ("Denim Hear".to_owned(), None));
+    }
+
+    #[gpui::test]
     fn a_tag_with_a_line_break_or_over_80_characters_is_left_alone_too(cx: &mut TestAppContext) {
         let long = "a".repeat(81);
         let (view, _, cx) = one(cx, Some("Side A\r\nSide B"), Some(&long));
